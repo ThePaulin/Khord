@@ -160,7 +160,7 @@ public:
         }
         g.setColour(black ? ivory : charcoal);
         g.setFont(face(black ? 9 : 11, true));
-        g.drawText(getButtonText(), bounds.withTrimmedTop(bounds.getHeight() - 17), juce::Justification::centred);
+        g.drawFittedText(getButtonText(), bounds.withTrimmedTop(bounds.getHeight() - 17), juce::Justification::centred, 1, 0.65f);
         if (!isEnabled() && role == 0)
         {
             g.setColour(charcoal.withAlpha(0.48f));
