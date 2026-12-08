@@ -27,6 +27,17 @@ struct Mappings
     SwitchMode defaultMode = SwitchMode::momentary;
 };
 
+enum class KeyboardMode { full, singleOctave };
+inline constexpr std::array<const char*, 2> keyboardModeNames { "Full keyboard", "C5 Only" };
+inline constexpr int playableOctaveStart = 72;
+inline constexpr int qualitySwitchStart = 36;
+inline constexpr int inversionSwitchStart = 60;
+inline constexpr int minTransposeOctaves = -playableOctaveStart / 12;
+inline constexpr int maxTransposeOctaves = (127 - (playableOctaveStart + 11)) / 12;
+
+inline bool inPlayableOctave(int note) noexcept { return note >= playableOctaveStart && note < playableOctaveStart + 12; }
+Mappings defaultOctaveMappings() noexcept;
+
 struct Settings
 {
     Harmony harmony;
@@ -36,6 +47,15 @@ struct Settings
     bool sustain = false;
     int inputChannel = 0;
     int outputChannel = 1;
+    KeyboardMode keyboardMode = KeyboardMode::full;
+    int transposeOctaves = 0;
+    Mappings octaveMappings = defaultOctaveMappings();
+
+    bool singleOctave() const noexcept { return keyboardMode == KeyboardMode::singleOctave; }
+    bool freePlay() const noexcept { return performance.mode == PerformanceMode::freePlay; }
+    int transpose() const noexcept { return singleOctave() ? transposeOctaves * 12 : 0; }
+    Mappings& activeMappings() noexcept { return singleOctave() ? octaveMappings : mappings; }
+    const Mappings& activeMappings() const noexcept { return singleOctave() ? octaveMappings : mappings; }
 };
 
 bool operator==(const Mappings&, const Mappings&) noexcept;

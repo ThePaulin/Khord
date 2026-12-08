@@ -10,7 +10,7 @@ namespace khord::presets
 {
 namespace
 {
-constexpr int schema = 2;
+constexpr int schema = 3;
 constexpr int maxBytes = 64 * 1024;
 std::mutex libraryWrites;
 
@@ -21,19 +21,24 @@ juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> v
     return juce::var(node.release());
 }
 
+juce::var jsonMappings(const Mappings& mappings)
+{
+    juce::Array<juce::var> entries;
+    for (std::size_t i = 0; i < mappings.count; ++i)
+    {
+        const auto& m = mappings.entries[i];
+        entries.add(object({{"note", m.note}, {"target", static_cast<int>(m.target)},
+                             {"value", m.value}, {"mode", static_cast<int>(m.mode)}}));
+    }
+    return juce::var(entries);
+}
+
 juce::var json(const Preset& preset)
 {
     const auto& s = preset.settings;
     const auto& h = s.harmony;
     const auto& v = s.voicing;
     const auto& p = s.performance;
-    juce::Array<juce::var> mappings;
-    for (std::size_t i = 0; i < s.mappings.count; ++i)
-    {
-        const auto& m = s.mappings.entries[i];
-        mappings.add(object({{"note", m.note}, {"target", static_cast<int>(m.target)},
-                             {"value", m.value}, {"mode", static_cast<int>(m.mode)}}));
-    }
     return object({{"format", "KhordPreset"}, {"version", schema}, {"name", preset.name},
         {"settings", object({
             {"harmony", object({{"key", h.tonic}, {"scale", static_cast<int>(h.scale)},
@@ -44,7 +49,9 @@ juce::var json(const Preset& preset)
                                     {"gatePercent", p.gatePercent}, {"velocityPercent", p.velocityPercent},
                                     {"humanTimeMs", p.humanTimeMs}, {"humanVelocity", p.humanVelocity}})},
             {"sustain", s.sustain}, {"inputChannel", s.inputChannel}, {"outputChannel", s.outputChannel},
-            {"switchDefault", static_cast<int>(s.mappings.defaultMode)}, {"mappings", juce::var(mappings)}
+            {"switchDefault", static_cast<int>(s.mappings.defaultMode)}, {"mappings", jsonMappings(s.mappings)},
+            {"keyboardMode", static_cast<int>(s.keyboardMode)}, {"transposeOctaves", s.transposeOctaves},
+            {"octaveSwitchDefault", static_cast<int>(s.octaveMappings.defaultMode)}, {"octaveMappings", jsonMappings(s.octaveMappings)}
         })}
     });
 }
@@ -92,6 +99,21 @@ private:
     const juce::DynamicObject::Ptr values;
 };
 
+bool readMappings(const juce::var& list, Mappings& mappings)
+{
+    const auto* entries = list.getArray();
+    if (entries == nullptr || entries->size() > static_cast<int>(Mappings::capacity)) return false;
+    mappings.count = 0;
+    for (const auto& contents : *entries)
+    {
+        auto& mapping = mappings.entries[mappings.count++];
+        const Reader item(contents);
+        if (!item.read("note", mapping.note) || !item.read("target", mapping.target)
+            || !item.read("value", mapping.value) || !item.read("mode", mapping.mode)) return false;
+    }
+    return true;
+}
+
 juce::Result readJson(const juce::var& value, Preset& target)
 {
     const Reader root(value);
@@ -99,7 +121,7 @@ juce::Result readJson(const juce::var& value, Preset& target)
     juce::String format;
     Preset next;
     if (!root.read("format", format) || format != "KhordPreset" || !root.read("version", version)
-        || (version != 1 && version != schema))
+        || version < 1 || version > schema)
         return juce::Result::fail("This Khord preset version is unsupported.");
     if (!root.read("name", next.name) || !validName(next.name))
         return juce::Result::fail("The preset name is missing or invalid.");
@@ -115,25 +137,19 @@ juce::Result readJson(const juce::var& value, Preset& target)
         || !settings.read("switchDefault", s.mappings.defaultMode))
         return juce::Result::fail("The preset contains missing or invalid settings.");
     // The initial schema used block playback and unity velocity without performance fields.
-    if (version == schema && (!performance.read("mode", s.performance.mode)
+    if (version >= 2 && (!performance.read("mode", s.performance.mode)
         || !performance.read("intervalMs", s.performance.intervalMs)
         || !performance.read("gatePercent", s.performance.gatePercent)
         || !performance.read("velocityPercent", s.performance.velocityPercent)
         || !performance.read("humanTimeMs", s.performance.humanTimeMs)
-        || !performance.read("humanVelocity", s.performance.humanVelocity)))
+        || !performance.read("humanVelocity", s.performance.humanVelocity)
+        || (version == 2 && s.freePlay())))
         return juce::Result::fail("The performance settings are invalid.");
-    const auto list = settings.get("mappings");
-    const auto* mappings = list.getArray();
-    if (mappings == nullptr || mappings->size() > static_cast<int>(Mappings::capacity))
+    if (!readMappings(settings.get("mappings"), s.mappings))
         return juce::Result::fail("The keyswitch list is invalid.");
-    for (const auto& contents : *mappings)
-    {
-        auto& mapping = s.mappings.entries[s.mappings.count++];
-        const Reader item(contents);
-        if (!item.read("note", mapping.note) || !item.read("target", mapping.target)
-            || !item.read("value", mapping.value) || !item.read("mode", mapping.mode))
-            return juce::Result::fail("A keyswitch is missing settings.");
-    }
+    if (version >= 3 && (!settings.read("keyboardMode", s.keyboardMode) || !settings.read("transposeOctaves", s.transposeOctaves)
+        || !settings.read("octaveSwitchDefault", s.octaveMappings.defaultMode) || !readMappings(settings.get("octaveMappings"), s.octaveMappings)))
+        return juce::Result::fail("The keyboard settings are invalid.");
     if (!valid(s)) return juce::Result::fail("A setting is out of range or keyswitch notes are duplicated.");
     target = std::move(next);
     return juce::Result::ok();
@@ -185,6 +201,7 @@ bool sameSettings(const Settings& a, const Settings& b) noexcept
         && a.voicing.inversion == b.voicing.inversion && a.voicing.spread == b.voicing.spread
         && a.voicing.smooth == b.voicing.smooth && a.voicing.autoBass == b.voicing.autoBass
         && a.voicing.bassOctave == b.voicing.bassOctave && a.mappings == b.mappings
+        && a.keyboardMode == b.keyboardMode && a.transposeOctaves == b.transposeOctaves && a.octaveMappings == b.octaveMappings
         && a.sustain == b.sustain && a.inputChannel == b.inputChannel && a.outputChannel == b.outputChannel
         && x.mode == y.mode && x.intervalMs == y.intervalMs && x.gatePercent == y.gatePercent
         && x.velocityPercent == y.velocityPercent && x.humanTimeMs == y.humanTimeMs

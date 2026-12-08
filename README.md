@@ -5,8 +5,14 @@ MIDI keyboard or the editor, choose scale and voicing, and route the generated
 notes to a separate instrument. Khord itself produces silent audio.
 
 The harmony engine, performance editor, strum and arpeggiation, chord history,
-suggestions, and preset library are implemented. Windows Cubase routing,
-generated-MIDI recording, and host project verification remain pending.
+suggestions, and preset library are implemented. The project owner verified MIDI
+routing in Windows Cubase. Generated-MIDI recording and project restoration
+still need host verification.
+
+Choose **Keyboard → C5 Only** to play C5–B5 (MIDI 72–83). Quality switches start
+at C2 and inversion switches start at C4. **Octave −/+** transposes the output
+of the playable keys. Choose **Play style → Free Play** to play single notes or
+chords directly. See [keyboard and play style details](CHORD_ENGINE.md#c5-only-and-free-play).
 
 - [Milestone status and evidence](docs/IMPLEMENTATION_PLAN.md)
 - [Build instructions and dependency pins](docs/BUILDING.md)

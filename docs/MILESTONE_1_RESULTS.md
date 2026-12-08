@@ -1,7 +1,8 @@
 # Milestone 1 validation — 2026-12-08
 
-Status: **IN PROGRESS.** Local scaffold/build/tests are implemented. Windows
-compilation and the actual Cubase routing/recordability gate remain pending.
+Local scaffold, build and tests are implemented. The project owner verified MIDI
+routing in Windows Cubase on December 8, 2026. Generated-MIDI recording remains
+open. See the [routing evidence](CUBASE_ROUTING_TEST.md).
 
 ## Implemented scope
 
@@ -39,7 +40,8 @@ target 12.0. Exact commands and the temporary tool paths are in BUILDING.md.
 | AddressSanitizer + UBSan | **Unverified**: startup hangs before main; timed out |
 | CMake configure/build/test preset parsing | Passed on local platform; Windows generator not executed |
 | Windows build and CI execution | Pending |
-| Cubase scan, event buses, route to second synth, generated MIDI recording | Pending |
+| Cubase MIDI routing | Verified by the project owner. Host version and exact route settings pending. |
+| Cubase scan details and generated MIDI recording | Pending |
 
 Engine assertions cover exact C4 major pitches/velocity/offset, note-on zero,
 replacement ordering, overlapping channels, previous-held restoration, inactive
@@ -91,7 +93,8 @@ stop, disable, removal and project-close behavior require host testing. Arbitrar
 transport seeks/loop discontinuities, UI focus lifecycle, scheduling, keyswitches,
 sustain, bass, other chord qualities, presets and UI acceptance belong to later
 milestones and are not claimed by these tests. No active chord is restored from
-state. No host was used; Cubase compatibility and MIDI recordability are untested.
+state. The automated tests ran outside a host. The owner's Cubase routing check
+is recorded separately above.
 
 Follow CUBASE_ROUTING_TEST.md and fill the evidence form before closing milestone
 1. If Cubase does not expose/record the event output, report observed limits and

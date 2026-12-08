@@ -4,3 +4,31 @@ Represent pitches as MIDI integers 0–127, pitch classes 0–11; avoid ambiguou
 Proposed first implementation: last-trigger priority, one active chord; track held triggers and exact emitted notes. Release current trigger restores previous held trigger if any, otherwise stops unless sustain latch enabled. New trigger replaces latched chord. Panic clears all owned notes, scheduled events and held state. Consume keyswitches; reject duplicate mappings and warn about overlap. Momentary switch restores previous effective value on release, including overlapping switches; latch persists until changed. Parameter changes affect next trigger by default; live revoicing is a later option. Inversions rotate chord tones upward; spread moves selected voices by octaves. Voice leading minimizes total pitch movement with deterministic tie breaks and respects explicit inversion/bass constraints. Never emit out-of-range notes; octave-fit or report impossible voicing. Auto bass adds root in configurable lower register, deduplicate shared pitches.
 
 Strum/arp schedule sample-offset MIDI events across blocks; cancel stale pending events on release/retrigger/panic. Humanization bounded and seedable for tests. Suggestions rank in-key and borrowed candidates using harmonic function and voice-leading distance, no automatic playback. History stores chord identity, exact voicing, optional relative timing and velocity; bounded buffer. Replay through same note ownership path. These detailed defaults are proposals, not user-approved exact Orchid behavior.
+
+## C5 Only and Free Play
+
+The keyboard defaults to Full keyboard. C5 Only reserves MIDI 72–83 for live
+playing and consumes keyswitches outside that range. Other notes are idle.
+Edit the active keyboard's mappings in Settings. The two keyboard layouts save
+their mappings separately in presets and project state.
+
+| Default bank | MIDI notes | Assignment |
+| --- | --- | --- |
+| C2–A3 | 36–57 | All 22 chord qualities in menu order |
+| C4–F♯4 | 60–66 | Root position, then first through sixth inversion |
+| C5–B5 | 72–83 | Playable keys |
+
+The default switches latch. Free and Guided harmony use the chosen quality.
+Diatonic harmony continues to build its chords from the selected scale.
+Octave −/+ shifts newly played notes or the entire generated voicing, including
+auto bass. Held notes finish at their original output pitches. A chord beyond
+the MIDI range is rejected. In Full keyboard the octave buttons scroll the
+editor keyboard.
+
+Free Play passes polyphonic note events with their original timing, velocity,
+and physical input channels. Editor notes use the selected output channel.
+The selected keyboard layout still applies, including its C5 transpose and
+reserved switches. In Full keyboard every allowed input note is playable.
+Chord generation, history capture and replay, suggestions, and performance
+effects are inactive in Free Play. The plug-in's input channel filter and
+all-notes-off handling still apply.

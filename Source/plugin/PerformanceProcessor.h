@@ -82,6 +82,12 @@ private:
     khord::ChordEngine engine;
     std::uint32_t lastHistoryRevision = 0;
     khord::ChordEngine::Output output;
+    juce::MidiBuffer largeMidiOutput;
+    bool transferredMidiStorage = false;
+    // JUCE's VST3 conversion accepts at most 2048 events per callback.
+    static constexpr std::size_t vstEventLimit = 2048;
+    std::array<khord::Event, khord::ChordEngine::maxOutputEvents - vstEventLimit> deferredOutput {};
+    std::size_t nDeferredOutput = 0;
     bool wasPlaying = false;
     juce::Optional<juce::int64> expectedPosition;
 

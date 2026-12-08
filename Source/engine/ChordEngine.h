@@ -16,6 +16,7 @@ struct ChordSnapshot
     bool diatonic = false;
     bool sustained = false;
     std::array<std::uint8_t, 128> switches {};
+    std::array<bool, 128> manualInputs {}, manualOutputs {};
 };
 
 class ChordEngine
@@ -38,7 +39,8 @@ public:
     ChordSnapshot snapshot() const noexcept;
 
 private:
-    static constexpr int midiCapacity = 16 * 128;
+    static constexpr int midiCapacity = midiNoteAddresses;
+    static constexpr int manualCapacity = midiCapacity + 128;
     static constexpr int heldCapacity = midiCapacity + 2 * 128; // Keyboard and suggestions use separate sources.
     using Clock = PerformanceScheduler::Clock;
     struct Held
@@ -56,6 +58,8 @@ private:
     void remove(int id) noexcept;
     void push(int id, const Held&) noexcept;
     void handle(const Event&, Output&) noexcept;
+    void manualNote(const Event&, int id, int inputChannel, bool pressed, Output&) noexcept;
+    void releaseManual(int id, int sample, int type, int velocity, Output&) noexcept;
     void start(int note, const Held&, int sample, Output&, bool audition = false) noexcept;
     void advance(Clock until, std::size_t& budget, Output&) noexcept;
     void replay(std::uint32_t id, int sample, Output&) noexcept;
@@ -66,6 +70,10 @@ private:
 
     Settings settings;
     Keyswitches switches;
+    // Source addresses include the editor. Destinations use physical MIDI channels only.
+    std::array<std::uint16_t, manualCapacity> manualDestinations {};
+    std::array<std::uint16_t, midiCapacity> manualOwners {};
+    int manualActive = 0;
     std::array<Held, heldCapacity> held {};
     int last = -1;
     int rejected = -1;

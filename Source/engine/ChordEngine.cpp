@@ -7,7 +7,8 @@ namespace khord
 bool ChordEngine::configure(const Settings& next, bool recall) noexcept
 {
     if (!valid(next)) return false;
-    flush = flush || recall || !(settings.mappings == next.mappings) || settings.inputChannel != next.inputChannel;
+    flush = flush || recall || settings.keyboardMode != next.keyboardMode || settings.freePlay() != next.freePlay()
+        || !(settings.activeMappings() == next.activeMappings()) || settings.inputChannel != next.inputChannel;
     switches.configure(next);
     if (recall) switches.clear();
     settings = next;
@@ -20,6 +21,13 @@ ChordSnapshot ChordEngine::snapshot() const noexcept
     result.switches = switches.indicators();
     result.generated = scheduler.sounding();
     result.rejected = rejected;
+    if (manualActive > 0)
+        for (int id = 0; id < manualCapacity; ++id)
+            if (const int destination = manualDestinations[id])
+            {
+                result.manualInputs[id % 128] = true;
+                result.manualOutputs[(destination - 1) % 128] = true;
+            }
     return result;
 }
 
@@ -77,6 +85,8 @@ void ChordEngine::panic(int sample, Output& out) noexcept
 {
     stop(sample, out);
     stopReplay();
+    if (manualActive > 0)
+        for (int id = 0; id < manualCapacity; ++id) releaseManual(id, sample, 0x80, 0, out);
     while (last >= 0) remove(last);
     switches.clearHeld();
     previous.size = 0;
@@ -91,7 +101,9 @@ void ChordEngine::handle(const Event& event, Output& out) noexcept
         switch (event.status)
         {
             case releaseEditor: releaseUi(event.sample, out); return;
-            case replayHistory: replay(event.argument, event.sample, out); return;
+            case replayHistory:
+                if (!settings.freePlay()) replay(event.argument, event.sample, out);
+                return;
             case clearHistory: history.clear(); return;
             default: break;
         }
@@ -109,21 +121,32 @@ void ChordEngine::handle(const Event& event, Output& out) noexcept
         return;
 
     const bool pressed = type == 0x90 && event.velocity != 0;
-    if (!suggestion && switches.consume(event.note, inputChannel, pressed)) return;
+    if (!suggestion && (!settings.freePlay() || settings.singleOctave())
+        && switches.consume(event.note, inputChannel, pressed)) return;
+    if (!suggestion && settings.singleOctave() && !inPlayableOctave(event.note)) return;
 
     const int id = (inputChannel - 1) * 128 + event.note;
+    if (settings.freePlay())
+    {
+        if (!suggestion) manualNote(event, id, inputChannel, pressed, out);
+        return;
+    }
     if (pressed)
     {
         auto current = effective();
         if (suggestion && current.harmony.mode != Mode::diatonic)
             current.harmony.quality = static_cast<Quality>(event.argument);
         const auto chord = makeChord(event.note, current.harmony);
-        const auto pitches = voice(chord, current.voicing, previous);
-        if (pitches.pitches.size == 0)
+        auto pitches = voice(chord, current.voicing, previous);
+        const int shift = suggestion ? 0 : current.transpose();
+        auto& notes = pitches.pitches;
+        if (notes.size == 0 || notes.notes[0] + shift < 0 || notes.notes[notes.size - 1] + shift > 127)
         {
             rejected = event.note;
             return;
         }
+        for (std::size_t i = 0; i < notes.size; ++i)
+            notes.notes[i] = static_cast<std::uint8_t>(notes.notes[i] + shift);
         rejected = -1;
         stopReplay();
         Held data;
@@ -143,9 +166,43 @@ void ChordEngine::handle(const Event& event, Output& out) noexcept
     if (currentReleased) releaseCurrent(event.sample, out);
 }
 
+void ChordEngine::manualNote(const Event& event, int id, int inputChannel, bool pressed, Output& out) noexcept
+{
+    if (!pressed)
+    {
+        releaseManual(id, event.sample, event.status & 0xf0, event.velocity, out);
+        return;
+    }
+
+    releaseManual(id, event.sample, 0x80, 0, out);
+    const int channel = event.fromUi ? settings.outputChannel : inputChannel;
+    const auto note = static_cast<std::uint8_t>(event.note + settings.transpose());
+    const int destination = (channel - 1) * 128 + note;
+    manualDestinations[id] = static_cast<std::uint16_t>(destination + 1);
+    ++manualActive;
+    if (++manualOwners[destination] == 1)
+        out.events[out.size++] = {event.sample, static_cast<std::uint8_t>(0x90 | (channel - 1)), note, event.velocity};
+}
+
+void ChordEngine::releaseManual(int id, int sample, int type, int velocity, Output& out) noexcept
+{
+    const int destination = manualDestinations[id] - 1;
+    if (destination < 0) return;
+    manualDestinations[id] = 0;
+    --manualActive;
+    if (--manualOwners[destination] == 0)
+        out.events[out.size++] = {sample, static_cast<std::uint8_t>(type | (destination / 128)),
+                                  static_cast<std::uint8_t>(destination % 128), static_cast<std::uint8_t>(velocity)};
+}
+
 void ChordEngine::releaseUi(int sample, Output& out) noexcept
 {
     switches.releaseUi();
+    if (settings.freePlay())
+    {
+        for (int id = midiCapacity; id < manualCapacity; ++id) releaseManual(id, sample, 0x80, 0, out);
+        return;
+    }
     if (replayAt != PerformanceScheduler::never)
     {
         stopReplay();
@@ -240,15 +297,16 @@ void ChordEngine::advance(Clock until, std::size_t& budget, Output& out) noexcep
 void ChordEngine::process(const Event* input, std::size_t count, Output& out,
                           bool panicRequested, int samples) noexcept
 {
+    const auto inputLimit = settings.freePlay() ? maxManualInputEvents : maxInputEvents;
     if (samples <= 0)
-        samples = count > 0 && count <= maxInputEvents ? input[count - 1].sample + 1 : 1;
+        samples = count > 0 && count <= inputLimit ? input[count - 1].sample + 1 : 1;
     now = blockStart;
     out.size = 0;
-    if (panicRequested || flush || count > maxInputEvents) panic(0, out);
+    if (panicRequested || flush || count > inputLimit) panic(0, out);
     flush = false;
     if (!settings.sustain && active.sustained) stop(0, out);
 
-    if (count <= maxInputEvents)
+    if (count <= inputLimit)
     {
         auto budget = timedEventBudget;
         for (std::size_t i = 0; i < count; ++i)

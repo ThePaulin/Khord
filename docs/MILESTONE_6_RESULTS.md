@@ -1,7 +1,7 @@
 # Milestone 6 integration results
 
 The product is a silent instrument-class VST3 with MIDI input and output. The
-Windows Cubase acceptance remains pending. The Windows, macOS, and Linux
+project owner verified Windows Cubase routing. Windows, macOS, and Linux
 installers are available in the [release folder](../release/README.md).
 
 | Check | Evidence |
@@ -12,7 +12,7 @@ installers are available in the [release folder](../release/README.md).
 | Ubuntu 22.04 ARM64 Release | CTest, installer execution and byte-for-byte module verification passed on the native Ubuntu 22.04 ARM64 runner. [CI job](https://github.com/ThePaulin/Khord/actions/runs/48142320466/job/147747020859) |
 | Ubuntu 22.04 x86-64 Release | CTest, installer execution and byte-for-byte module verification passed on the native Ubuntu 22.04 x86-64 runner. [CI job](https://github.com/ThePaulin/Khord/actions/runs/48142320466/job/147747020493) |
 | Windows x64 Release and Setup | Visual Studio 2022 build and CTest passed on the Windows Server 2022 runner. Inno Setup compiled the installer, which ran successfully and installed the module, manifest and notices with matching SHA-256 hashes. [CI job](https://github.com/ThePaulin/Khord/actions/runs/48142320466/job/147747020826) |
-| Windows Cubase | Scan, generated-event output, MIDI recording, host reopen, transport/panic and host DPI checks pending. |
+| Windows Cubase | MIDI routing verified by the project owner. Scan details, MIDI recording, host reopen, transport/panic and host DPI checks pending. |
 
 The processor harness checks dense trigger blocks, UI overflow, output buffer
 stability, release ordering, a held physical note surviving editor release,
@@ -33,8 +33,8 @@ outside the owned callback may have separate allocation behavior.
 
 ## Windows acceptance remaining
 
-Run the [routing probe protocol](CUBASE_ROUTING_TEST.md) first. With the release
-build of **Khord**, repeat scan and routing, verify silent audio and generated
+Use the [routing protocol](CUBASE_ROUTING_TEST.md) to record the host and build
+details. With the release build of **Khord**, verify silent audio and generated
 MIDI recording, and reopen a project with edited settings and a nondefault
 mapping. Check 100%, 150% and 200% Windows display scaling with the editor at
 minimum and default sizes. Test tab navigation, switching windows while

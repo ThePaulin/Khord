@@ -5,9 +5,9 @@
 
 namespace khord
 {
-enum class PerformanceMode { block, strumUp, strumDown, arpUp, arpDown, count };
-inline constexpr std::array<const char*, 5> performanceNames
-    { "Chord", "Strum up", "Strum down", "Arp up", "Arp down" };
+enum class PerformanceMode { block, strumUp, strumDown, arpUp, arpDown, freePlay, count };
+inline constexpr std::array<const char*, 6> performanceNames
+    { "Chord", "Strum up", "Strum down", "Arp up", "Arp down", "Free Play" };
 
 struct Performance
 {
@@ -30,11 +30,14 @@ inline bool valid(const Performance& p) noexcept
 }
 
 inline constexpr std::size_t maxInputEvents = 12;
+inline constexpr std::size_t maxManualInputEvents = 128;
 inline constexpr std::size_t timedEventBudget = 24;
+inline constexpr int midiNoteAddresses = 16 * 128;
 
 struct EventOutput
 {
-    static constexpr std::size_t capacity = 16 * maxInputEvents + 8 + timedEventBudget;
+    static constexpr std::size_t chordCapacity = 16 * maxInputEvents + 8 + timedEventBudget;
+    static constexpr std::size_t capacity = midiNoteAddresses + 2 * maxManualInputEvents + chordCapacity;
     std::array<Event, capacity> events {};
     std::size_t size = 0;
 };

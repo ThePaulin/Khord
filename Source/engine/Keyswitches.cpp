@@ -59,13 +59,21 @@ bool operator==(const Mappings& a, const Mappings& b) noexcept
     return true;
 }
 
-bool valid(const Settings& settings) noexcept
+Mappings defaultOctaveMappings() noexcept
 {
-    const auto& mappings = settings.mappings;
-    if (!valid(settings.harmony) || !valid(settings.voicing) || !valid(settings.performance)
-        || settings.inputChannel < 0 || settings.inputChannel > 16
-        || settings.outputChannel < 1 || settings.outputChannel > 16
-        || mappings.count > Mappings::capacity
+    Mappings mappings;
+    mappings.defaultMode = SwitchMode::latch;
+    const auto qualities = targetValues(SwitchTarget::quality);
+    for (int i = 0; i < qualities; ++i)
+        mappings.entries[mappings.count++] = {qualitySwitchStart + i, SwitchTarget::quality, i};
+    for (int i = 0; i < targetValues(SwitchTarget::inversion); ++i)
+        mappings.entries[mappings.count++] = {inversionSwitchStart + i, SwitchTarget::inversion, i};
+    return mappings;
+}
+
+static bool validMappings(const Mappings& mappings, bool reservePlayableOctave) noexcept
+{
+    if (mappings.count > Mappings::capacity
         || (mappings.defaultMode != SwitchMode::latch && mappings.defaultMode != SwitchMode::momentary))
         return false;
 
@@ -73,7 +81,8 @@ bool valid(const Settings& settings) noexcept
     for (std::size_t i = 0; i < mappings.count; ++i)
     {
         const auto& m = mappings.entries[i];
-        if (m.note < 0 || m.note > 127 || assigned[m.note] || m.value < 0 || m.value >= targetValues(m.target)
+        if (m.note < 0 || m.note > 127 || (reservePlayableOctave && inPlayableOctave(m.note)) || assigned[m.note]
+            || m.value < 0 || m.value >= targetValues(m.target)
             || m.mode < SwitchMode::inherit || m.mode > SwitchMode::momentary)
             return false;
         assigned[m.note] = true;
@@ -81,11 +90,22 @@ bool valid(const Settings& settings) noexcept
     return true;
 }
 
+bool valid(const Settings& settings) noexcept
+{
+    return valid(settings.harmony) && valid(settings.voicing) && valid(settings.performance)
+        && settings.inputChannel >= 0 && settings.inputChannel <= 16
+        && settings.outputChannel >= 1 && settings.outputChannel <= 16
+        && (settings.keyboardMode == KeyboardMode::full || settings.singleOctave())
+        && settings.transposeOctaves >= minTransposeOctaves && settings.transposeOctaves <= maxTransposeOctaves
+        && validMappings(settings.mappings, false) && validMappings(settings.octaveMappings, true);
+}
+
 Keyswitches::Keyswitches() noexcept { clear(); }
 
 void Keyswitches::configure(const Settings& next) noexcept
 {
-    if (!(next.mappings == settings.mappings) || next.inputChannel != settings.inputChannel) clear();
+    if (!(next.activeMappings() == settings.activeMappings()) || next.keyboardMode != settings.keyboardMode
+        || next.freePlay() != settings.freePlay() || next.inputChannel != settings.inputChannel) clear();
     for (std::size_t i = 0; i < targets; ++i)
     {
         const auto target = static_cast<SwitchTarget>(i);
@@ -96,8 +116,9 @@ void Keyswitches::configure(const Settings& next) noexcept
 
 void Keyswitches::releaseUi() noexcept
 {
-    for (std::size_t i = 0; i < settings.mappings.count; ++i)
-        if (held[i] & (1u << 16)) consume(settings.mappings.entries[i].note, 17, false);
+    const auto& mappings = settings.activeMappings();
+    for (std::size_t i = 0; i < mappings.count; ++i)
+        if (held[i] & (1u << 16)) consume(mappings.entries[i].note, 17, false);
 }
 
 void Keyswitches::clearHeld() noexcept
@@ -125,11 +146,12 @@ void Keyswitches::remove(std::size_t index) noexcept
 
 bool Keyswitches::consume(int note, int channel, bool pressed) noexcept
 {
-    for (std::size_t i = 0; i < settings.mappings.count; ++i)
+    const auto& mappings = settings.activeMappings();
+    for (std::size_t i = 0; i < mappings.count; ++i)
     {
-        const auto& m = settings.mappings.entries[i];
+        const auto& m = mappings.entries[i];
         if (m.note != note) continue;
-        const auto mode = m.mode == SwitchMode::inherit ? settings.mappings.defaultMode : m.mode;
+        const auto mode = m.mode == SwitchMode::inherit ? mappings.defaultMode : m.mode;
         if (mode == SwitchMode::latch)
         {
             if (pressed) latched[static_cast<std::size_t>(m.target)] = static_cast<int>(i);
@@ -167,17 +189,19 @@ Settings Keyswitches::effective() const noexcept
 {
     auto result = settings;
     for (const auto index : selected())
-        if (index >= 0) apply(result, settings.mappings.entries[static_cast<std::size_t>(index)]);
+        if (index >= 0) apply(result, settings.activeMappings().entries[static_cast<std::size_t>(index)]);
     return result;
 }
 
 std::array<std::uint8_t, 128> Keyswitches::indicators() const noexcept
 {
     std::array<std::uint8_t, 128> result {};
-    for (std::size_t i = 0; i < settings.mappings.count; ++i)
-        result[settings.mappings.entries[i].note] = 1;
+    if (settings.freePlay() && !settings.singleOctave()) return result;
+    const auto& mappings = settings.activeMappings();
+    for (std::size_t i = 0; i < mappings.count; ++i)
+        result[mappings.entries[i].note] = 1;
     for (const auto index : selected())
-        if (index >= 0) result[settings.mappings.entries[static_cast<std::size_t>(index)].note] = 2;
+        if (index >= 0) result[mappings.entries[static_cast<std::size_t>(index)].note] = 2;
     return result;
 }
 }

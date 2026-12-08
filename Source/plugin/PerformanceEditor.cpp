@@ -105,12 +105,13 @@ public:
         };
     }
 
-    void showRole(int currentRole, bool inKey)
+    void showRole(int currentRole, bool inKey, bool enabled)
     {
-        if (role == currentRole && guided == inKey) return;
+        if (role == currentRole && guided == inKey && isEnabled() == enabled) return;
+        setEnabled(enabled);
         role = currentRole;
         guided = inKey;
-        juce::String description = "Hold to play.";
+        juce::String description = enabled ? "Hold to play." : "Outside the playable C5 octave.";
         if (role & 1) description = "Assigned keyswitch.";
         if (role & 2) description += " Switch active.";
         if (role & 4) description += " Active trigger.";
@@ -160,6 +161,11 @@ public:
         g.setColour(black ? ivory : charcoal);
         g.setFont(face(black ? 9 : 11, true));
         g.drawText(getButtonText(), bounds.withTrimmedTop(bounds.getHeight() - 17), juce::Justification::centred);
+        if (!isEnabled() && role == 0)
+        {
+            g.setColour(charcoal.withAlpha(0.48f));
+            g.fillRoundedRectangle(bounds.toFloat(), 3);
+        }
     }
 
 private:
@@ -172,36 +178,59 @@ class Keyboard final : public juce::Component
 public:
     explicit Keyboard(PerformanceProcessor& processor)
     {
+        for (int note = 0; note < 128; ++note)
+        {
+            const auto black = isAccidental(note);
+            auto key = std::make_unique<Key>(processor, note, black);
+            addAndMakeVisible(*key);
+            if (!black) key->toBack();
+            keys[note] = std::move(key);
+        }
+        setOctaveLayout(false);
+    }
+
+    void setOctaveLayout(bool singleOctave)
+    {
+        // Fit C2–B5 at the minimum editor width so all default switches are visible.
+        const int width = singleOctave ? 27 : 30;
         int x = 0;
         for (int note = 0; note < 128; ++note)
         {
-            const auto pitch = note % 12;
-            const bool black = pitch == 1 || pitch == 3 || pitch == 6 || pitch == 8 || pitch == 10;
-            auto key = std::make_unique<Key>(processor, note, black);
             positions[note] = x;
-            addAndMakeVisible(*key);
-            if (black)
-                key->setBounds(x - width / 3, 0, 2 * width / 3, 72);
+            if (isAccidental(note))
+                keys[note]->setBounds(x - width / 3, 0, 2 * width / 3, 72);
             else
             {
-                key->setBounds(x, 0, width, 112);
+                keys[note]->setBounds(x, 0, width, 112);
                 x += width;
-                key->toBack();
             }
-            keys[note] = std::move(key);
         }
         setSize(x, 112);
     }
 
-    void show(const khord::ChordSnapshot& snapshot, const khord::Harmony& harmony)
+    void show(const khord::ChordSnapshot& snapshot, const khord::Settings& config)
     {
         std::array<int, 128> roles {};
-        for (int i = 0; i < 128; ++i) roles[i] = snapshot.switches[i] == 2 ? 3 : snapshot.switches[i];
+        if (!config.freePlay() || config.singleOctave())
+        {
+            const auto& mappings = config.activeMappings();
+            for (std::size_t i = 0; i < mappings.count; ++i)
+            {
+                const auto note = mappings.entries[i].note;
+                roles[note] = snapshot.switches[note] == 2 ? 3 : 1;
+            }
+        }
         if (snapshot.trigger >= 0) roles[snapshot.trigger] |= 4;
         if (snapshot.rejected >= 0) roles[snapshot.rejected] |= 16;
         for (std::size_t i = 0; i < snapshot.generated.size; ++i) roles[snapshot.generated.notes[i]] |= 8;
         for (int note = 0; note < 128; ++note)
-            keys[note]->showRole(roles[note], harmony.mode != khord::Mode::free && khord::inScale(note, harmony));
+        {
+            const bool enabled = !config.singleOctave() || khord::inPlayableOctave(note) || (roles[note] & 1);
+            if (snapshot.manualInputs[note]) roles[note] |= 4;
+            if (snapshot.manualOutputs[note]) roles[note] |= 8;
+            keys[note]->showRole(roles[note], enabled && !config.freePlay()
+                && config.harmony.mode != khord::Mode::free && khord::inScale(note, config.harmony), enabled);
+        }
     }
 
     void releaseAll() { for (auto& key : keys) key->release(); }
@@ -214,7 +243,11 @@ public:
     }
 
 private:
-    static constexpr int width = 30;
+    static bool isAccidental(int note)
+    {
+        const auto pitch = note % 12;
+        return pitch == 1 || pitch == 3 || pitch == 6 || pitch == 8 || pitch == 10;
+    }
     std::array<std::unique_ptr<Key>, 128> keys;
     std::array<int, 128> positions {};
 };
@@ -274,8 +307,18 @@ public:
         toggle(bass, "Auto bass", "Add the root in the bass register.", [&](bool b) { modify([&](auto& s) { s.voicing.autoBass = b; }); });
         toggle(sustain, "Sustain", "Hold the current chord after the trigger is released.", [&](bool b) { modify([&](auto& s) { s.sustain = b; }); });
 
-        control(performanceMode, "Play style", "Play the chord in a block, as a strum, or as an arpeggio.", khord::performanceNames,
-                [&](int i) { modify([&](auto& s) { s.performance.mode = static_cast<khord::PerformanceMode>(i); }); });
+        control(keyboardMode, "Keyboard", "Choose the full keyboard or play only C5-B5, with separate keyswitches.",
+                khord::keyboardModeNames, [&](int i)
+        {
+            modify([&](auto& s) { s.keyboardMode = static_cast<khord::KeyboardMode>(i); });
+            poll();
+        });
+        control(performanceMode, "Play style", "Choose how Khord plays chords, or play your own notes with Free Play.",
+                khord::performanceNames, [&](int i)
+        {
+            modify([&](auto& s) { s.performance.mode = static_cast<khord::PerformanceMode>(i); });
+            poll();
+        });
         numeric(interval, "Step time", "Time between strummed notes or arpeggio steps.", 5, 1000, " ms",
                 [&](int i) { modify([&](auto& s) { s.performance.intervalMs = i; }); });
         numeric(gate, "Arp gate", "Duration as a percentage of each arpeggio step.", 10, 100, "%",
@@ -345,7 +388,7 @@ public:
         control(displayScale, "UI scale", "Scale the editor controls.", std::array{"75%", "100%", "125%", "150%"},
                 [&](int i) { processor.setUiScale(75 + i * 25); if (auto* owner = getParentComponent()) owner->resized(); });
         control(globalSwitch, "Switch default", "Behavior for mappings set to Default.", std::array{"Latch", "Momentary"},
-                [&](int i) { modify([&](auto& s) { s.mappings.defaultMode = static_cast<khord::SwitchMode>(i + 1); }); });
+                [&](int i) { modify([&](auto& s) { s.activeMappings().defaultMode = static_cast<khord::SwitchMode>(i + 1); }); });
 
         identify(mappingTable, "Keyswitch mapping table", "Select a row to edit its MIDI note, function, value and behavior.");
         mappingTable.setModel(this);
@@ -357,8 +400,9 @@ public:
         addAndMakeVisible(mappingTable);
         setupButton(addMapping, "New mapping", "Create a keyswitch assignment.", [&]
         {
-            selected = static_cast<int>(processor.readSettings().mappings.count);
-            refreshMapping(processor.readSettings());
+            const auto config = processor.readSettings();
+            selected = static_cast<int>(config.activeMappings().count);
+            refreshMapping(config);
         });
         control(mappingFunction, "Function", "Setting controlled by this keyswitch.", khord::switchTargets,
                 [&](int) { fillMappingValues(0); });
@@ -372,10 +416,11 @@ public:
         setupButton(remove, "Remove", "Remove the selected mapping.", [&]
         {
             auto s = processor.readSettings();
-            if (selected < 0 || static_cast<std::size_t>(selected) >= s.mappings.count) return;
-            for (auto i = static_cast<std::size_t>(selected + 1); i < s.mappings.count; ++i)
-                s.mappings.entries[i - 1] = s.mappings.entries[i];
-            --s.mappings.count;
+            auto& mappings = s.activeMappings();
+            if (selected < 0 || static_cast<std::size_t>(selected) >= mappings.count) return;
+            for (auto i = static_cast<std::size_t>(selected + 1); i < mappings.count; ++i)
+                mappings.entries[i - 1] = mappings.entries[i];
+            --mappings.count;
             selected = 0;
             processor.updateSettings(s);
             refreshMapping(s);
@@ -391,15 +436,16 @@ public:
         keyboardView.setScrollBarsShown(false, true);
         keyboardView.setScrollBarThickness(12);
         addAndMakeVisible(keyboardView);
-        setupButton(lo, "Octave -", "Scroll down by an octave.", [&] { scrollKeys(-12); });
-        setupButton(hi, "Octave +", "Scroll up by an octave.", [&] { scrollKeys(12); });
+        setupButton(lo, "Octave -", "Scroll down by an octave.", [&] { changeOctave(-1); });
+        setupButton(hi, "Octave +", "Scroll up by an octave.", [&] { changeOctave(1); });
 
-        for (auto* item : {&mainDisplay, &noteDisplay, &legend, &mappingStatus, &mappingHeader, &mappingHint})
+        for (auto* item : {&mainDisplay, &noteDisplay, &legend, &transposeLabel, &mappingStatus, &mappingHeader, &mappingHint})
             addAndMakeVisible(*item);
+        caption(transposeLabel, "Transpose 0");
         refreshMapping(processor.readSettings());
         refreshHistory();
-        showSettings(false);
         keyboardView.setViewPosition(keyboard.positionOf(48), 0);
+        showSettings(false);
         juce::Desktop::getInstance().addFocusChangeListener(this);
     }
 
@@ -430,6 +476,7 @@ public:
         }
 
         select(mode, static_cast<int>(config.harmony.mode));
+        select(keyboardMode, static_cast<int>(config.keyboardMode));
         select(tonic, config.harmony.tonic);
         select(scale, static_cast<int>(config.harmony.scale));
         select(quality, static_cast<int>(config.harmony.quality));
@@ -437,13 +484,28 @@ public:
         select(inputChannel, config.inputChannel);
         select(outputChannel, config.outputChannel - 1);
         select(bassRegister, config.voicing.bassOctave / 12);
-        select(globalSwitch, static_cast<int>(config.mappings.defaultMode) - 1);
+        select(globalSwitch, static_cast<int>(config.activeMappings().defaultMode) - 1);
         select(displayScale, (processor.getUiScale() - 75) / 25);
         spread.setToggleState(config.voicing.spread, juce::dontSendNotification);
         smooth.setToggleState(config.voicing.smooth, juce::dontSendNotification);
         bass.setToggleState(config.voicing.autoBass, juce::dontSendNotification);
         sustain.setToggleState(config.sustain, juce::dontSendNotification);
-        if (!(config.mappings == shownMappings)) refreshMapping(config);
+        if (config.keyboardMode != shownKeyboardMode)
+        {
+            shownKeyboardMode = config.keyboardMode;
+            selected = 0;
+            keyboard.setOctaveLayout(config.singleOctave());
+            keyboardView.setViewPosition(keyboard.positionOf(config.singleOctave() ? khord::qualitySwitchStart : 48), 0);
+            identify(lo, "Octave -", config.singleOctave() ? "Transpose C5 down an octave." : "Scroll down by an octave.");
+            identify(hi, "Octave +", config.singleOctave() ? "Transpose C5 up an octave." : "Scroll up by an octave.");
+            refreshMapping(config);
+            resized();
+        }
+        else if (!(config.activeMappings() == shownMappings)) refreshMapping(config);
+        const auto octaves = config.transposeOctaves;
+        transposeLabel.setText("Transpose " + juce::String(octaves > 0 ? "+" : "") + juce::String(octaves), juce::dontSendNotification);
+        lo.setEnabled(!config.singleOctave() || octaves > khord::minTransposeOctaves);
+        hi.setEnabled(!config.singleOctave() || octaves < khord::maxTransposeOctaves);
         select(performanceMode, static_cast<int>(config.performance.mode));
         setNumber(interval, config.performance.intervalMs);
         setNumber(gate, config.performance.gatePercent);
@@ -456,12 +518,14 @@ public:
         showSuggestions.setToggleState(processor.getSuggestionsEnabled(), juce::dontSendNotification);
         setNumber(historyCapacity, preferences.capacity);
         if (processor.takeHistory(history)) refreshHistory();
+        replayAll.setEnabled(!config.freePlay() && history.count != 0);
+        for (auto& button : historyButtons) button->setEnabled(!config.freePlay());
         const bool updated = processor.takeSnapshot(snapshot);
         updateSuggestions(config, updated);
-        keyboard.show(snapshot, config.harmony);
-        juce::String title = "Ready";
+        keyboard.show(snapshot, config);
+        juce::String title = config.freePlay() ? "Free Play" : "Ready";
         juce::String notes;
-        if (snapshot.trigger >= 0)
+        if (!config.freePlay() && snapshot.trigger >= 0)
         {
             title = noteName(snapshot.trigger) + "  "
                 + (snapshot.diatonic ? "Diatonic" : khord::qualityNames[static_cast<std::size_t>(snapshot.quality)]);
@@ -611,6 +675,12 @@ private:
     void updateSuggestions(const khord::Settings& config, bool updated)
     {
         if (editing || managing || !processor.getSuggestionsEnabled()) return;
+        if (config.freePlay())
+        {
+            for (auto& button : suggestionButtons) button.setEnabled(false);
+            suggestionsInitialized = false;
+            return;
+        }
         const auto root = snapshot.trigger >= 0 ? snapshot.trigger : lastSuggestionRoot;
         const auto& h = config.harmony;
         const auto& v = config.voicing;
@@ -689,15 +759,15 @@ private:
 
     void refreshMapping(const khord::Settings& config)
     {
-        shownMappings = config.mappings;
-        const int count = static_cast<int>(config.mappings.count);
+        shownMappings = config.activeMappings();
+        const int count = static_cast<int>(shownMappings.count);
         selected = juce::jlimit(0, count, selected);
         refreshingTable = true;
         mappingTable.updateContent();
         if (selected < count) mappingTable.selectRow(selected);
         else mappingTable.deselectAllRows();
         refreshingTable = false;
-        const auto item = selected < count ? config.mappings.entries[static_cast<std::size_t>(selected)]
+        const auto item = selected < count ? shownMappings.entries[static_cast<std::size_t>(selected)]
                                             : khord::Mapping {24, khord::SwitchTarget::quality, 0, khord::SwitchMode::inherit};
         select(mappingFunction, static_cast<int>(item.target));
         select(mappingNote, item.note);
@@ -760,17 +830,24 @@ private:
     void saveMapping()
     {
         auto s = processor.readSettings();
+        auto& mappings = s.activeMappings();
         const auto index = static_cast<std::size_t>(selected);
-        if (index > s.mappings.count || index >= khord::Mappings::capacity)
+        if (index > mappings.count || index >= khord::Mappings::capacity)
         {
             mappingStatus.setText("Mapping limit reached.", juce::dontSendNotification);
             return;
         }
-        s.mappings.entries[index] = {mappingNote.value.getSelectedId() - 1,
+        const int note = mappingNote.value.getSelectedId() - 1;
+        if (s.singleOctave() && khord::inPlayableOctave(note))
+        {
+            mappingStatus.setText("C5-B5 is reserved for playing.", juce::dontSendNotification);
+            return;
+        }
+        mappings.entries[index] = {note,
             static_cast<khord::SwitchTarget>(mappingFunction.value.getSelectedId() - 1),
             mappingValue.value.getSelectedId() - 1,
             static_cast<khord::SwitchMode>(mappingMode.value.getSelectedId() - 1)};
-        if (index == s.mappings.count) ++s.mappings.count;
+        if (index == mappings.count) ++mappings.count;
         if (!processor.updateSettings(s))
         {
             mappingStatus.setText("Choose a MIDI note that is not assigned to another switch.", juce::dontSendNotification);
@@ -797,7 +874,7 @@ private:
         presetsButton.setVisible(performance);
         back.setVisible(!performance);
         presetPanel.setVisible(managing);
-        for (auto* field : {&mode, &tonic, &scale, &quality, &inversion, &performanceMode}) field->visible(performance);
+        for (auto* field : {&keyboardMode, &mode, &tonic, &scale, &quality, &inversion, &performanceMode}) field->visible(performance);
         for (auto* field : {&inputChannel, &outputChannel, &bassRegister, &displayScale, &globalSwitch,
                             &mappingFunction, &mappingValue, &mappingNote, &mappingMode}) field->visible(editing);
         for (auto* item : {&spread, &smooth, &bass, &sustain}) item->setVisible(performance);
@@ -818,14 +895,24 @@ private:
         keyboardView.setVisible(performance);
         lo.setVisible(performance);
         hi.setVisible(performance);
+        transposeLabel.setVisible(performance && shownKeyboardMode == khord::KeyboardMode::singleOctave);
         resized();
         repaint();
     }
 
-    void scrollKeys(int semitones)
+    void changeOctave(int octaves)
     {
+        auto config = processor.readSettings();
+        if (config.singleOctave())
+        {
+            config.transposeOctaves = std::clamp(config.transposeOctaves + octaves,
+                                                 khord::minTransposeOctaves, khord::maxTransposeOctaves);
+            processor.updateSettings(config);
+            poll();
+            return;
+        }
         const auto note = keyboard.noteAt(keyboardView.getViewPositionX());
-        keyboardView.setViewPosition(keyboard.positionOf(juce::jlimit(0, 127, note + semitones)), 0);
+        keyboardView.setViewPosition(keyboard.positionOf(juce::jlimit(0, 127, note + 12 * octaves)), 0);
     }
 
     template <std::size_t N>
@@ -841,9 +928,12 @@ private:
         auto noteGuide = keyboardArea.removeFromTop(30);
         hi.setBounds(noteGuide.removeFromRight(86));
         lo.setBounds(noteGuide.removeFromRight(86).withTrimmedRight(6));
+        const bool transposing = shownKeyboardMode == khord::KeyboardMode::singleOctave;
+        transposeLabel.setVisible(transposing);
+        if (transposing) transposeLabel.setBounds(noteGuide.removeFromRight(102));
         legend.setBounds(noteGuide);
         keyboardView.setBounds(keyboardArea.withTrimmedTop(5));
-        fields(content.removeFromTop(57), std::array{&mode, &tonic, &scale, &quality, &inversion});
+        fields(content.removeFromTop(57), std::array{&keyboardMode, &mode, &tonic, &scale, &quality, &inversion});
         content.removeFromTop(11);
         display = content.removeFromTop(94);
         auto readout = display.reduced(16, 7);
@@ -898,8 +988,8 @@ private:
     PerformanceProcessor& processor;
     HardwareLook look;
     juce::TextButton settingsButton, presetsButton, back, panic, lo, hi, apply, remove, learn, addMapping;
-    juce::Label brand, subtitle, mainDisplay, noteDisplay, legend, mappingHeader, mappingStatus, mappingHint;
-    Field mode, tonic, scale, quality, inversion, inputChannel, outputChannel, bassRegister, displayScale, globalSwitch;
+    juce::Label brand, subtitle, mainDisplay, noteDisplay, legend, transposeLabel, mappingHeader, mappingStatus, mappingHint;
+    Field keyboardMode, mode, tonic, scale, quality, inversion, inputChannel, outputChannel, bassRegister, displayScale, globalSwitch;
     juce::TableListBox mappingTable;
     Field mappingFunction, mappingValue, mappingNote, mappingMode;
     juce::ToggleButton spread, smooth, bass, sustain, showSuggestions, captureHistory, captureTiming;
@@ -926,6 +1016,7 @@ private:
     juce::Rectangle<int> surface, display;
     khord::ChordSnapshot snapshot;
     khord::Mappings shownMappings;
+    khord::KeyboardMode shownKeyboardMode = khord::KeyboardMode::full;
     int selected = 0;
     bool editing = false, managing = false, refreshingTable = false, focused = false;
 };

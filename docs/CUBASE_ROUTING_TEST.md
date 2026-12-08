@@ -1,9 +1,9 @@
 # Manual Windows/Cubase milestone 1 gate
 
-Status: **PENDING — no Windows Cubase session was available.**
-This protocol is a test to discover supported routing, not a claim that Cubase
-exposes the needed event output. The owner approved work on the editor and
-later milestones while this check is pending.
+**MIDI routing verified by the project owner on December 8, 2026.** The owner
+reported that Windows Cubase routing worked. The Cubase version, Khord build,
+and routing settings were not supplied. Generated-MIDI recording and the other
+host checks below still need evidence.
 
 ## Setup and route
 
@@ -59,7 +59,7 @@ later milestones while this check is pending.
 
 | Field | Actual result |
 | --- | --- |
-| Date / tester | Pending |
+| Date / tester | December 8, 2026 / project owner (reported) |
 | Source revision or source archive hash | Pending |
 | JUCE commit | e929d107f59a7d14d826236bbe66fcc4ee46fdc8 |
 | Windows / CPU / VS / MSVC / SDK / CMake | Pending |
@@ -67,14 +67,14 @@ later milestones while this check is pending.
 | Driver / sample rates / buffer sizes | Pending |
 | VST3 scan and load | Pending |
 | Exposed MIDI input/output buses | Pending |
-| Exact destination route / screenshot | Pending |
+| Exact destination route / screenshot | Working routing reported. Route details and screenshots pending. |
 | Triad heard only through second synth | Pending |
 | Generated MIDI recorded / event-list evidence | Pending |
 | Release/overlap/velocity zero/channels/boundaries | Pending |
 | Stop/panic/bypass/reset/removal | Pending |
 | Save/reopen without active notes | Pending |
 | Overload | Pending |
-| Overall gate / unresolved issues | Pending |
+| Overall gate / unresolved issues | Routing verified by owner. Recording and remaining host checks pending. |
 
 If routing or recording is blocked, document the observed limitation and discuss
 alternatives before changing the Cubase/VST3 target. Possibilities to investigate

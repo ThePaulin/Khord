@@ -152,6 +152,7 @@ int main(int argc, char** argv)
     record.preset.settings.performance.humanVelocity = 7;
     record.preset.settings.mappings.count = 1;
     record.preset.settings.mappings.entries[0] = {24, khord::SwitchTarget::inversion, 2, khord::SwitchMode::momentary};
+    record.preset.settings.octaveMappings.entries[0].mode = khord::SwitchMode::momentary;
     CHECK(library.save(record, true).wasOk());
     const auto items = library.list();
     CHECK(items.size() == 1 && items[0].id == record.id && sameSettings(items[0].preset.settings, record.preset.settings));
@@ -162,9 +163,12 @@ int main(int argc, char** argv)
     CHECK(writePreset(exported, record.preset).wasOk());
     Preset parsed;
     CHECK(readPreset(exported, parsed).wasOk() && sameSettings(parsed.settings, record.preset.settings));
-    CHECK(decode(encode(record.preset).replace("\"version\": 2", "\"version\": 1"), parsed).wasOk());
+    CHECK(decode(encode(record.preset).replace("\"version\": 3", "\"version\": 1"), parsed).wasOk());
     CHECK(parsed.settings.performance.humanVelocity == 0);
-    CHECK(decode(encode(record.preset).replace("\"version\": 2", "\"version\": 99"), parsed).failed());
+    CHECK(decode(encode(record.preset).replace("\"version\": 3", "\"version\": 2"), parsed).wasOk());
+    CHECK(parsed.settings.performance.humanVelocity == 7 && !parsed.settings.singleOctave()
+        && parsed.settings.transposeOctaves == 0 && parsed.settings.octaveMappings == khord::defaultOctaveMappings());
+    CHECK(decode(encode(record.preset).replace("\"version\": 3", "\"version\": 99"), parsed).failed());
     CHECK(decode("{\"format\":\"KhordPreset\"}", parsed).failed());
     auto invalid = record.preset;
     invalid.settings.outputChannel = 17;
@@ -222,4 +226,68 @@ int main(int argc, char** argv)
     editor->setScaleFactor(1.0f);
     if (argc > 1)
         screenshot(*editor, juce::File(juce::String(argv[1])).getChildFile("settings.png"));
+
+    back->onClick();
+    auto* layout = dynamic_cast<juce::ComboBox*>(find(*editor, "Keyboard"));
+    auto* style = dynamic_cast<juce::ComboBox*>(find(*editor, "Play style"));
+    auto* octaveUp = dynamic_cast<juce::TextButton*>(find(*editor, "Octave +"));
+    auto* switchKey = dynamic_cast<juce::TextButton*>(find(*editor, "C2 MIDI 36"));
+    auto* silentKey = dynamic_cast<juce::TextButton*>(find(*editor, "G4 MIDI 67"));
+    auto* playableKey = dynamic_cast<juce::TextButton*>(find(*editor, "C5 MIDI 72"));
+    CHECK(layout && style && octaveUp && switchKey && silentKey && playableKey);
+    layout->setSelectedId(static_cast<int>(khord::KeyboardMode::singleOctave) + 1, juce::sendNotificationSync);
+    CHECK(processor.readSettings().singleOctave());
+    CHECK(switchKey->isEnabled());
+    CHECK(!silentKey->isEnabled());
+    CHECK(playableKey->isEnabled());
+    if (argc > 1)
+        screenshot(*editor, juce::File(juce::String(argv[1])).getChildFile("c5-only.png"));
+    octaveUp->onClick();
+    CHECK(processor.readSettings().transposeOctaves == 1);
+    style->setSelectedId(static_cast<int>(khord::PerformanceMode::freePlay) + 1, juce::sendNotificationSync);
+    playableKey->setState(juce::Button::buttonDown);
+    run();
+    CHECK(midi.getNumEvents() == 1 && (*midi.begin()).data[1] == 84);
+    midi.clear();
+    playableKey->setState(juce::Button::buttonNormal);
+    run();
+    CHECK(midi.getNumEvents() == 1 && (*midi.begin()).data[0] == 0x80 && (*midi.begin()).data[1] == 84);
+    processor.getStateInformation(state);
+    PerformanceProcessor restored(juce::File{});
+    restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    CHECK(sameSettings(restored.readSettings(), processor.readSettings()));
+
+    // Dense panics use the storage reserved during prepareToPlay, even after repeated use.
+    restored.prepareToPlay(48000, 128);
+    auto manual = restored.readSettings();
+    manual.keyboardMode = khord::KeyboardMode::full;
+    CHECK(restored.updateSettings(manual));
+    const juce::uint8* enlargedStorage = nullptr;
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        for (int channel = 1; channel <= 16; ++channel)
+        {
+            midi.clear();
+            for (int note = 0; note < 128; ++note)
+                midi.addEvent(juce::MidiMessage::noteOn(channel, note, static_cast<juce::uint8>(71)), note);
+            restored.processBlock(audio, midi);
+            CHECK(midi.getNumEvents() == 128);
+            for (const auto event : midi) CHECK(event.data[0] == (0x90 | (channel - 1)) && event.data[1] == event.samplePosition);
+        }
+        midi.clear();
+        restored.panic();
+        if (pass == 1) midi.addEvent(juce::MidiMessage::noteOn(3, 72, static_cast<juce::uint8>(99)), 8);
+        restored.processBlock(audio, midi);
+        CHECK(midi.getNumEvents() == khord::midiNoteAddresses);
+        if (pass == 0) enlargedStorage = midi.data.getRawDataPointer();
+        CHECK(enlargedStorage == midi.data.getRawDataPointer());
+    }
+    midi.clear();
+    midi.addEvent(juce::MidiMessage::noteOff(3, 72), 3);
+    restored.processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 2);
+    auto deferred = midi.begin();
+    CHECK((*deferred).data[0] == 0x92 && (*deferred).data[1] == 72 && (*deferred).samplePosition == 0);
+    ++deferred;
+    CHECK((*deferred).data[0] == 0x82 && (*deferred).data[1] == 72 && (*deferred).samplePosition == 3);
 }

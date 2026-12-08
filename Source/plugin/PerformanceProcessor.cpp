@@ -18,6 +18,9 @@ PerformanceProcessor::PerformanceProcessor(juce::File preferences)
 void PerformanceProcessor::prepareToPlay(double rate, int)
 {
     engine.prepare(rate);
+    // Three MIDI bytes, a sample position and a length per event in JUCE's buffer.
+    largeMidiOutput.ensureSize(vstEventLimit * 9);
+    transferredMidiStorage = false;
     panic();
 }
 void PerformanceProcessor::releaseResources() { panic(); }
@@ -228,13 +231,14 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
         physicalDown.fill(false);
     }
 
-    std::array<khord::Event, khord::ChordEngine::maxInputEvents> input {};
+    std::array<khord::Event, khord::maxManualInputEvents> input {};
+    const auto limit = applied.settings.freePlay() ? input.size() : khord::ChordEngine::maxInputEvents;
     std::size_t count = 0;
     auto add = [&](khord::Event event)
     {
-        if (count < input.size()) input[count] = event;
+        if (count < limit) input[count] = event;
         ++count;
-        return count <= input.size();
+        return count <= limit;
     };
 
     auto read = readIndex.load(std::memory_order_relaxed);
@@ -244,7 +248,7 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
             if (!add(queued[read])) break;
     readIndex.store(end, std::memory_order_release);
 
-    if (!bypassed && !overflow && count <= input.size())
+    if (!bypassed && !overflow && count <= limit)
     {
         std::size_t inspected = 0;
         for (const auto message : midi)
@@ -252,7 +256,7 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
             // Bound even a flood of messages that this plug-in consumes.
             if (++inspected > 128)
             {
-                count = input.size() + 1;
+                count = limit + 1;
                 break;
             }
             if (message.numBytes != 3) continue;
@@ -287,19 +291,34 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
             if (!add({sample, status, note, velocity})) break;
         }
     }
-    if (count > input.size())
+    if (count > limit)
     {
         capturedNotes.fill(false);
         physicalDown.fill(false);
     }
     engine.process(input.data(), count, output, flush, block);
     midi.clear();
-    for (std::size_t i = 0; i < output.size; ++i)
+    // The VST3 adapter reuses its MIDI buffer. Give it preallocated storage
+    // on the first Free Play burst that exceeds its normal 2048-byte reserve.
+    if (!transferredMidiStorage && output.size + nDeferredOutput > khord::EventOutput::chordCapacity)
     {
-        const auto& event = output.events[i];
-        const std::uint8_t bytes[] {event.status, event.note, event.velocity};
-        midi.addEvent(bytes, 3, event.sample);
+        midi.swapWith(largeMidiOutput);
+        transferredMidiStorage = true;
     }
+    const auto write = [&midi](const khord::Event& event, int sample)
+    {
+        const std::uint8_t bytes[] {event.status, event.note, event.velocity};
+        midi.addEvent(bytes, 3, sample);
+    };
+    for (std::size_t i = 0; i < nDeferredOutput; ++i) write(deferredOutput[i], 0);
+    const auto written = std::min(output.size, vstEventLimit - nDeferredOutput);
+    for (std::size_t i = 0; i < written; ++i) write(output.events[i], output.events[i].sample);
+
+    // Only a panic of a very large held set can fill a VST3 block. It clears
+    // the held set, leaving at most one input block of notes to release next
+    // time. The next callback therefore has room for the entire remainder.
+    nDeferredOutput = output.size - written;
+    std::copy_n(output.events.begin() + written, nDeferredOutput, deferredOutput.begin());
     snapshots.publish(engine.snapshot());
     const auto revision = engine.historyRevision();
     if (revision != lastHistoryRevision)

@@ -9,8 +9,8 @@ documents the bundle format and scan locations in its
 
 | Platform | Package | Destination |
 | --- | --- | --- |
-| Windows x64 | `Khord-0.1.0-Windows-x64.exe` | The installer uses `C:\Program Files\Common Files\VST3\Khord.vst3` by default |
-| macOS 12 or later, Apple Silicon and Intel | `Khord-0.1.0-macOS-universal.pkg` | `/Library/Audio/Plug-Ins/VST3/Khord.vst3` |
+| Windows x64 | Windows x64 `.exe` | The installer uses `C:\Program Files\Common Files\VST3\Khord.vst3` by default |
+| macOS 12 or later, Apple Silicon and Intel | Universal macOS `.pkg` | `/Library/Audio/Plug-Ins/VST3/Khord.vst3` |
 | Linux x86-64 or ARM64 | Architecture-specific `.tar.gz` | Extract, then run `Khord/install.sh` to install to `~/.vst3/Khord.vst3` |
 
 The Windows installer is unsigned and requests administrator access. Use
@@ -21,8 +21,8 @@ Your per-user presets and preferences are separate from the bundle.
 
 Use a MIDI source for Khord and select its generated event output on the
 destination instrument track if your DAW exposes VST3 event output. The
-Windows Cubase routing and recording checks remain open. See the
-[verification protocol](CUBASE_ROUTING_TEST.md).
+project owner verified MIDI routing in Windows Cubase. Generated-MIDI
+recording still needs host verification. See the [test protocol](CUBASE_ROUTING_TEST.md).
 
 ## Packaging a local build
 
