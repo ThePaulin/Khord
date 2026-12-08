@@ -1,17 +1,17 @@
 # Milestone 6 integration results
 
 The product is a silent instrument-class VST3 with MIDI input and output. The
-Windows Cubase acceptance remains pending. The macOS and Linux candidates are
-available in the [release folder](../release/README.md).
+Windows Cubase acceptance remains pending. The Windows, macOS, and Linux
+installers are available in the [release folder](../release/README.md).
 
 | Check | Evidence |
 | --- | --- |
 | macOS Apple Silicon Debug | Five CTest suites passed, including the processor and editor harness. |
 | Sanitized engine | Four macOS UBSan suites passed. Four Linux ARM64 ASan/UBSan suites passed. The macOS ASan runtime timed out. |
 | Universal macOS Release | Built both Intel and Apple Silicon slices. The unsigned package was expanded and its payload, architectures, dependency notices and ad-hoc VST3 signature were checked. |
-| Ubuntu 22.04 ARM64 Release | Five CTest suites passed under Xvfb. The installer passed extract, install, reinstall and byte-for-byte payload checks. |
-| Ubuntu 22.04 x86-64 Release | Built under Rosetta in the Linux VM with GCC 11.4 and Release `-O2`. Four engine suites passed. The wrapper generated its manifest and the installer passed install, reinstall and payload checks. The processor/editor harness ran on macOS and Linux ARM64. |
-| Windows x64 Release and Setup | The preset requests static MSVC runtime linking. The CI smoke test compares the installed module, manifest, and notices against the build inputs by SHA-256. Native build and installer execution pending. |
+| Ubuntu 22.04 ARM64 Release | CTest, installer execution and byte-for-byte module verification passed on the native Ubuntu 22.04 ARM64 runner. [CI job](https://github.com/ThePaulin/Khord/actions/runs/48142320466/job/147747020859) |
+| Ubuntu 22.04 x86-64 Release | CTest, installer execution and byte-for-byte module verification passed on the native Ubuntu 22.04 x86-64 runner. [CI job](https://github.com/ThePaulin/Khord/actions/runs/48142320466/job/147747020493) |
+| Windows x64 Release and Setup | Visual Studio 2022 build and CTest passed on the Windows Server 2022 runner. Inno Setup compiled the installer, which ran successfully and installed the module, manifest and notices with matching SHA-256 hashes. [CI job](https://github.com/ThePaulin/Khord/actions/runs/48142320466/job/147747020826) |
 | Windows Cubase | Scan, generated-event output, MIDI recording, host reopen, transport/panic and host DPI checks pending. |
 
 The processor harness checks dense trigger blocks, UI overflow, output buffer

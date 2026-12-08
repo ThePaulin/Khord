@@ -1,6 +1,6 @@
 # Manual Windows/Cubase milestone 1 gate
 
-Status: **PENDING — no Windows or Cubase session was available.**
+Status: **PENDING — no Windows Cubase session was available.**
 This protocol is a test to discover supported routing, not a claim that Cubase
 exposes the needed event output. The owner approved work on the editor and
 later milestones while this check is pending.

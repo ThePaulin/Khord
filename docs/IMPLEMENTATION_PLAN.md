@@ -7,7 +7,7 @@
 | 3. Performance editor and settings | Implemented and locally tested. Windows host DPI and resize checks are in milestone 6. | [Editor results](MILESTONE_3_RESULTS.md) |
 | 4. Scheduling, suggestions and history | Implemented and locally tested. | [Performance results](MILESTONE_4_RESULTS.md) |
 | 5. Presets and project state | Implemented and locally tested. Cubase project save/reopen is in milestone 6. | [Preset results](MILESTONE_5_RESULTS.md) |
-| 6. Integration and packaging | Installer candidates and integration evidence are tracked below. Native Windows/Cubase acceptance remains pending. | [Integration results](MILESTONE_6_RESULTS.md), [installation](INSTALLING.md) |
+| 6. Integration and packaging | Windows, macOS, and Linux installer candidates are available. Windows Cubase acceptance remains pending. | [Integration results](MILESTONE_6_RESULTS.md), [installation](INSTALLING.md) |
 
 The project owner approved editor and later milestone implementation while
 the Windows Cubase check is pending. The probe retains its distinct VST3

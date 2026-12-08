@@ -13,8 +13,9 @@ documents the bundle format and scan locations in its
 | macOS 12 or later, Apple Silicon and Intel | `Khord-0.1.0-macOS-universal.pkg` | `/Library/Audio/Plug-Ins/VST3/Khord.vst3` |
 | Linux x86-64 or ARM64 | Architecture-specific `.tar.gz` | Extract, then run `Khord/install.sh` to install to `~/.vst3/Khord.vst3` |
 
-The Windows candidate requires a run on a Windows builder. Its installer requests administrator access. Use Windows Apps to
-uninstall. The macOS installer is unsigned and the module is ad-hoc signed.
+The Windows installer is unsigned and requests administrator access. Use
+Windows Apps to uninstall. The macOS installer is unsigned and the module is
+ad-hoc signed.
 On macOS or Linux, uninstall by removing the installed `Khord.vst3` bundle.
 Your per-user presets and preferences are separate from the bundle.
 
