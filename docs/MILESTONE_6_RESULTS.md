@@ -23,13 +23,20 @@ was inspected at its default logical dimensions and at its minimum width, and
 the JUCE harness exercises 100%, 150% and 200% scale factors. Windows DPI
 scaling and size negotiation require a Windows DAW window.
 
-The pinned JUCE wrapper reserves 2,048 bytes for its MIDI buffer. The callback
-writes at most 224 short events occupying 2,016 bytes. Dense supported input
-can trigger a fail-closed release above 12 events per block. The processor
-also bounds the scan of consumed input and its editor queue. Delayed
-performance events use a reserved budget. Notes can only reach the downstream
-instrument while the host provides processing callbacks. JUCE and DAW code
-outside the owned callback may have separate allocation behavior.
+The pinned JUCE wrapper reserves 2,048 bytes for its MIDI buffer. Chord playback
+writes at most 224 short events occupying 2,016 bytes, with a fail-closed
+release above 12 playable input events per block. Free Play in 0.2.0 allows up
+to 128 note events per block. Its processor reserves space during preparation
+for releases of all 2,048 MIDI note addresses and defers excess events across
+the VST3 per-callback event limit. The processor also bounds the input scan and
+editor queue. Delayed performance events use a reserved budget. Notes can only
+reach the downstream instrument while the host provides processing callbacks.
+JUCE and DAW code outside the owned callback may have separate allocation behavior.
+
+The 0.2.0 macOS Debug and universal Release builds passed all five CTest
+suites. The four engine suites also passed with UBSan on macOS. The processor
+tests exercise the editor's C5 Only and Free Play controls, project state
+round trips, and all-channel panic. See the [0.2.0 installer checks](https://github.com/ThePaulin/Khord/actions/runs/48158350333).
 
 ## Windows acceptance remaining
 
