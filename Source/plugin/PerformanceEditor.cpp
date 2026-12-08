@@ -1,0 +1,961 @@
+#include "PerformanceEditor.h"
+#include "PresetPanel.h"
+
+#include <functional>
+
+namespace
+{
+const juce::Colour ivory(0xffe6d9bd), charcoal(0xff292a2b), panel(0xff353637), amber(0xffffb340);
+const juce::Colour teal(0xff49c5b1), orange(0xffe77735), violet(0xffbba0e8), blue(0xff9bc6fb);
+
+juce::Font face(float size, bool bold = false)
+{
+    return juce::Font(juce::FontOptions(size, bold ? juce::Font::bold : juce::Font::plain));
+}
+
+juce::String noteName(int note)
+{
+    return juce::String(khord::pitchNames[static_cast<std::size_t>(note % 12)]) + juce::String(note / 12 - 1);
+}
+
+void caption(juce::Label& label, const juce::String& text)
+{
+    label.setText(text, juce::dontSendNotification);
+    label.setColour(juce::Label::textColourId, ivory);
+    label.setFont(face(13.0f, true));
+    label.setBorderSize({0, 0, 0, 0});
+}
+
+void identify(juce::Component& control, const juce::String& name, const juce::String& tooltip)
+{
+    control.setName(name);
+    control.setTitle(name);
+    control.setDescription(tooltip);
+    if (auto* client = dynamic_cast<juce::SettableTooltipClient*>(&control)) client->setTooltip(tooltip);
+}
+
+template <typename Names>
+void populate(juce::ComboBox& box, const Names& names)
+{
+    int id = 1;
+    for (const auto* name : names) box.addItem(name, id++);
+}
+
+void drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds)
+{
+    g.setColour(panel);
+    g.fillRoundedRectangle(bounds.toFloat(), 6.0f);
+    g.setColour(ivory.withAlpha(0.17f));
+    g.drawRoundedRectangle(bounds.toFloat().reduced(0.5f), 6.0f, 1.0f);
+}
+
+class HardwareLook final : public juce::LookAndFeel_V4
+{
+public:
+    HardwareLook()
+    {
+        setColour(juce::ComboBox::backgroundColourId, juce::Colour(0xff1e2021));
+        setColour(juce::ComboBox::outlineColourId, ivory.withAlpha(0.45f));
+        setColour(juce::ComboBox::textColourId, ivory);
+        setColour(juce::ComboBox::arrowColourId, amber);
+        setColour(juce::PopupMenu::backgroundColourId, charcoal);
+        setColour(juce::PopupMenu::textColourId, ivory);
+        setColour(juce::PopupMenu::highlightedBackgroundColourId, teal);
+        setColour(juce::PopupMenu::highlightedTextColourId, charcoal);
+        setColour(juce::TextButton::buttonColourId, juce::Colour(0xff414243));
+        setColour(juce::TextButton::buttonOnColourId, teal);
+        setColour(juce::TextButton::textColourOffId, ivory);
+        setColour(juce::TextButton::textColourOnId, charcoal);
+        setColour(juce::ToggleButton::textColourId, ivory);
+        setColour(juce::ToggleButton::tickColourId, teal);
+        setColour(juce::ToggleButton::tickDisabledColourId, ivory.withAlpha(0.5f));
+        setColour(juce::ScrollBar::thumbColourId, ivory.withAlpha(0.55f));
+    }
+
+    void drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& colour,
+                              bool hover, bool down) override
+    {
+        const auto bounds = button.getLocalBounds().toFloat().reduced(1);
+        auto background = down ? colour.darker(0.2f) : colour;
+        if (hover && !down) background = background.brighter(0.12f);
+        g.setColour(background);
+        g.fillRoundedRectangle(bounds, 4);
+        g.setColour(button.hasKeyboardFocus(false) ? amber : ivory.withAlpha(0.32f));
+        g.drawRoundedRectangle(bounds, 4, button.hasKeyboardFocus(false) ? 2.0f : 1.0f);
+        g.setColour(juce::Colours::black.withAlpha(0.25f));
+        g.fillRect(bounds.withTrimmedTop(bounds.getHeight() - 4).reduced(3, 0));
+    }
+};
+
+class Key final : public juce::TextButton
+{
+public:
+    Key(PerformanceProcessor& processor, int noteNumber, bool accidental)
+        : juce::TextButton(noteName(noteNumber)), midi(noteNumber), black(accidental)
+    {
+        identify(*this, noteName(midi) + " MIDI " + juce::String(midi), "Hold to play or activate a keyswitch.");
+        setExplicitFocusOrder(midi + 1);
+        setTriggeredOnMouseDown(true);
+        onStateChange = [this, &processor]
+        {
+            const auto pressed = isDown();
+            if (pressed == sounding) return;
+            sounding = pressed;
+            processor.uiNote(midi, pressed);
+        };
+    }
+
+    void showRole(int currentRole, bool inKey)
+    {
+        if (role == currentRole && guided == inKey) return;
+        role = currentRole;
+        guided = inKey;
+        juce::String description = "Hold to play.";
+        if (role & 1) description = "Assigned keyswitch.";
+        if (role & 2) description += " Switch active.";
+        if (role & 4) description += " Active trigger.";
+        if (role & 8) description += " Generated note.";
+        if (role & 16) description += " Outside the selected scale or voicing range.";
+        if (guided) description += " In scale.";
+        setTooltip(description);
+        setDescription(description);
+        repaint();
+    }
+
+    void release() { if (isDown()) setState(buttonNormal); }
+
+    void focusLost(FocusChangeType cause) override
+    {
+        juce::TextButton::focusLost(cause);
+        release();
+    }
+
+    void paintButton(juce::Graphics& g, bool hover, bool pressed) override
+    {
+        const auto fill = black ? juce::Colour(0xff16191a) : ivory;
+        const auto bounds = getLocalBounds().reduced(1);
+        g.setColour(pressed || hover ? fill.interpolatedWith(teal, pressed ? 0.35f : 0.16f) : fill);
+        g.fillRoundedRectangle(bounds.toFloat(), 3);
+        g.setColour(hasKeyboardFocus(false) ? amber : juce::Colours::black.withAlpha(0.65f));
+        g.drawRoundedRectangle(bounds.toFloat().reduced(0.5f), 3, hasKeyboardFocus(false) ? 2.0f : 1.0f);
+        auto markers = bounds.reduced(2, 3);
+        const auto mark = [&](juce::Colour colour, const char* letter)
+        {
+            const auto row = markers.removeFromTop(13);
+            g.setColour(colour);
+            g.fillRect(row.reduced(1, 0));
+            g.setColour(charcoal);
+            g.setFont(face(10, true));
+            g.drawText(letter, row, juce::Justification::centred);
+        };
+        if (role & 1) mark(violet, role & 2 ? "S*" : "S");
+        if (role & 4) mark(teal, "T");
+        if (role & 8) mark(blue, "O");
+        if (role & 16) mark(orange, "!");
+        if (guided)
+        {
+            g.setColour(black ? teal : teal.darker(0.45f));
+            g.fillEllipse(bounds.getCentreX() - 2.5f, bounds.getBottom() - 25.0f, 5, 5);
+        }
+        g.setColour(black ? ivory : charcoal);
+        g.setFont(face(black ? 9 : 11, true));
+        g.drawText(getButtonText(), bounds.withTrimmedTop(bounds.getHeight() - 17), juce::Justification::centred);
+    }
+
+private:
+    int midi, role = 0;
+    bool black, sounding = false, guided = false;
+};
+
+class Keyboard final : public juce::Component
+{
+public:
+    explicit Keyboard(PerformanceProcessor& processor)
+    {
+        int x = 0;
+        for (int note = 0; note < 128; ++note)
+        {
+            const auto pitch = note % 12;
+            const bool black = pitch == 1 || pitch == 3 || pitch == 6 || pitch == 8 || pitch == 10;
+            auto key = std::make_unique<Key>(processor, note, black);
+            positions[note] = x;
+            addAndMakeVisible(*key);
+            if (black)
+                key->setBounds(x - width / 3, 0, 2 * width / 3, 72);
+            else
+            {
+                key->setBounds(x, 0, width, 112);
+                x += width;
+                key->toBack();
+            }
+            keys[note] = std::move(key);
+        }
+        setSize(x, 112);
+    }
+
+    void show(const khord::ChordSnapshot& snapshot, const khord::Harmony& harmony)
+    {
+        std::array<int, 128> roles {};
+        for (int i = 0; i < 128; ++i) roles[i] = snapshot.switches[i] == 2 ? 3 : snapshot.switches[i];
+        if (snapshot.trigger >= 0) roles[snapshot.trigger] |= 4;
+        if (snapshot.rejected >= 0) roles[snapshot.rejected] |= 16;
+        for (std::size_t i = 0; i < snapshot.generated.size; ++i) roles[snapshot.generated.notes[i]] |= 8;
+        for (int note = 0; note < 128; ++note)
+            keys[note]->showRole(roles[note], harmony.mode != khord::Mode::free && khord::inScale(note, harmony));
+    }
+
+    void releaseAll() { for (auto& key : keys) key->release(); }
+    int positionOf(int note) const { return positions[note]; }
+    int noteAt(int x) const
+    {
+        for (int note = 127; note >= 0; --note)
+            if (positions[note] <= x) return note;
+        return 0;
+    }
+
+private:
+    static constexpr int width = 30;
+    std::array<std::unique_ptr<Key>, 128> keys;
+    std::array<int, 128> positions {};
+};
+}
+
+class PerformanceEditor::Interface final : public juce::Component, private juce::TableListBoxModel,
+                                           private juce::FocusChangeListener
+{
+public:
+    explicit Interface(PerformanceProcessor& p)
+        : processor(p), keyboard(p), presetPanel(p)
+    {
+        setLookAndFeel(&look);
+        caption(brand, "Khord");
+        brand.setFont(face(33, true));
+        caption(subtitle, "MIDI CHORD GENERATOR");
+        addAndMakeVisible(brand);
+        addAndMakeVisible(subtitle);
+        setupButton(settingsButton, "Settings", "Open MIDI, keyswitch and display settings.", [&] { showSettings(true); });
+        setupButton(back, "Performance", "Return to the keyboard.", [&] { showSettings(false); });
+        setupButton(presetsButton, "Presets", "Open the preset library.", [&]
+        {
+            release();
+            managing = true;
+            presetPanel.refresh();
+            layoutVisibility();
+        });
+        addAndMakeVisible(presetPanel);
+        setupButton(panic, "Panic", "Send note-offs and clear held triggers.", [&] { processor.panic(); keyboard.releaseAll(); });
+        panic.setColour(juce::TextButton::buttonColourId, orange.darker(0.55f));
+        caption(mainDisplay, "Ready");
+        mainDisplay.setFont(face(48, true));
+        mainDisplay.setColour(juce::Label::textColourId, amber);
+        caption(noteDisplay, {});
+        noteDisplay.setFont(face(18));
+        caption(legend, "S  Switch   S*  Active switch   T  Trigger   O  Output   !  Rejected");
+        caption(mappingStatus, {});
+        mappingStatus.setFont(face(13));
+        caption(mappingHeader, "KEYSWITCH MAPPING");
+        caption(mappingHint, "Assigned notes are reserved for switches and will not trigger chords.");
+        mappingHint.setFont(face(13));
+
+        control(mode, "Harmony mode", "Free, Guided, or scale-derived Diatonic chords.", khord::modeNames,
+                [&](int i) { modify([&](auto& s) { s.harmony.mode = static_cast<khord::Mode>(i); }); });
+        control(tonic, "Key", "Tonic of the selected scale.", khord::pitchNames,
+                [&](int i) { modify([&](auto& s) { s.harmony.tonic = i; }); });
+        control(scale, "Scale", "Scale used by Guided and Diatonic modes.", khord::scaleNames,
+                [&](int i) { modify([&](auto& s) { s.harmony.scale = static_cast<khord::Scale>(i); }); });
+        control(quality, "Chord quality", "Chord formula, or chord depth in Diatonic mode.", khord::qualityNames,
+                [&](int i) { modify([&](auto& s) { s.harmony.quality = static_cast<khord::Quality>(i); }); });
+        control(inversion, "Inversion", "Select which chord tone is lowest above the auto bass.",
+                std::array{"Root position", "First", "Second", "Third", "Fourth", "Fifth", "Sixth"},
+                [&](int i) { modify([&](auto& s) { s.voicing.inversion = i; }); });
+
+        toggle(spread, "Spread", "Move alternating upper voices up an octave.", [&](bool b) { modify([&](auto& s) { s.voicing.spread = b; }); });
+        toggle(smooth, "Voice leading", "Minimize pitch movement from the last voicing.", [&](bool b) { modify([&](auto& s) { s.voicing.smooth = b; }); });
+        toggle(bass, "Auto bass", "Add the root in the bass register.", [&](bool b) { modify([&](auto& s) { s.voicing.autoBass = b; }); });
+        toggle(sustain, "Sustain", "Hold the current chord after the trigger is released.", [&](bool b) { modify([&](auto& s) { s.sustain = b; }); });
+
+        control(performanceMode, "Play style", "Play the chord in a block, as a strum, or as an arpeggio.", khord::performanceNames,
+                [&](int i) { modify([&](auto& s) { s.performance.mode = static_cast<khord::PerformanceMode>(i); }); });
+        numeric(interval, "Step time", "Time between strummed notes or arpeggio steps.", 5, 1000, " ms",
+                [&](int i) { modify([&](auto& s) { s.performance.intervalMs = i; }); });
+        numeric(gate, "Arp gate", "Duration as a percentage of each arpeggio step.", 10, 100, "%",
+                [&](int i) { modify([&](auto& s) { s.performance.gatePercent = i; }); });
+        numeric(velocity, "Velocity", "Scale incoming velocity.", 1, 150, "%",
+                [&](int i) { modify([&](auto& s) { s.performance.velocityPercent = i; }); });
+        numeric(humanTime, "Timing variation", "Maximum timing randomization.", 0, 50, " ms",
+                [&](int i) { modify([&](auto& s) { s.performance.humanTimeMs = i; }); });
+        numeric(humanVelocity, "Velocity variation", "Maximum velocity randomization.", 0, 30, "",
+                [&](int i) { modify([&](auto& s) { s.performance.humanVelocity = i; }); });
+
+        toggle(showSuggestions, "Suggestions", "Show four chord suggestions in the performance view.",
+               [&](bool enabled) { processor.setSuggestionsEnabled(enabled); layoutVisibility(); });
+        toggle(captureHistory, "Capture history", "Add played chords to history.",
+               [&](bool enabled) { modifyHistory([&](auto& h) { h.enabled = enabled; }); });
+        toggle(captureTiming, "Capture timing", "Capture chord onsets and lengths for replay.",
+               [&](bool enabled) { modifyHistory([&](auto& h) { h.timing = enabled; }); });
+        numeric(historyCapacity, "History capacity", "Maximum number of chords kept in history.", 1, 64, " chords",
+                [&](int i) { modifyHistory([&](auto& h) { h.capacity = i; }); });
+        caption(suggestionLabel, "NEXT CHORD");
+        addAndMakeVisible(suggestionLabel);
+        for (std::size_t i = 0; i < suggestionButtons.size(); ++i)
+        {
+            auto& button = suggestionButtons[i];
+            button.setTriggeredOnMouseDown(true);
+            button.setColour(juce::TextButton::buttonColourId, teal.darker(0.56f));
+            identify(button, "Chord suggestion " + juce::String(static_cast<int>(i + 1)), "Hold to play this suggestion.");
+            button.onStateChange = [this, i]
+            {
+                const bool down = suggestionButtons[i].isDown();
+                if (down == suggestionHeld[i]) return;
+                if (down) playingSuggestions[i] = suggested[i];
+                suggestionHeld[i] = down;
+                processor.triggerSuggestion(playingSuggestions[i], down);
+            };
+            addAndMakeVisible(button);
+        }
+        setupButton(historyToggle, "Show history", "Open or collapse the chord history.", [&]
+        {
+            historyOpen = !historyOpen;
+            historyToggle.setButtonText(historyOpen ? "Hide history" : "Show history");
+            layoutVisibility();
+        });
+        setupButton(replayAll, "Replay all", "Replay the captured sequence.", [&] { processor.replayHistory(); });
+        setupButton(clearHistory, "Clear", "Clear captured chords.", [&] { processor.clearHistory(); });
+        historyView.setViewedComponent(&historyRow, false);
+        historyView.setScrollBarsShown(false, true);
+        historyView.setScrollBarThickness(10);
+        addAndMakeVisible(historyView);
+        caption(historyHint, "No chords captured yet.");
+        historyRow.addAndMakeVisible(historyHint);
+
+
+        control(inputChannel, "MIDI input", "Filter physical MIDI by channel.", std::array{"Omni"},
+                [&](int i) { modify([&](auto& s) { s.inputChannel = i; }); });
+        control(outputChannel, "MIDI output", "Channel for generated MIDI notes.", std::array<const char*, 0>{},
+                [&](int i) { modify([&](auto& s) { s.outputChannel = i + 1; }); });
+        for (int i = 1; i <= 16; ++i)
+        {
+            inputChannel.value.addItem("Channel " + juce::String(i), i + 1);
+            outputChannel.value.addItem("Channel " + juce::String(i), i);
+        }
+        control(bassRegister, "Bass register", "Octave used by auto bass.", std::array<const char*, 0>{},
+                [&](int i) { modify([&](auto& s) { s.voicing.bassOctave = i * 12; }); });
+        for (int i = 0; i <= 9; ++i)
+            bassRegister.value.addItem(noteName(i * 12) + " to " + noteName(i * 12 + 11), i + 1);
+        control(displayScale, "UI scale", "Scale the editor controls.", std::array{"75%", "100%", "125%", "150%"},
+                [&](int i) { processor.setUiScale(75 + i * 25); if (auto* owner = getParentComponent()) owner->resized(); });
+        control(globalSwitch, "Switch default", "Behavior for mappings set to Default.", std::array{"Latch", "Momentary"},
+                [&](int i) { modify([&](auto& s) { s.mappings.defaultMode = static_cast<khord::SwitchMode>(i + 1); }); });
+
+        identify(mappingTable, "Keyswitch mapping table", "Select a row to edit its MIDI note, function, value and behavior.");
+        mappingTable.setModel(this);
+        mappingTable.getHeader().addColumn("MIDI note", 1, 135);
+        mappingTable.getHeader().addColumn("Function", 2, 190);
+        mappingTable.getHeader().addColumn("Value", 3, 170);
+        mappingTable.getHeader().addColumn("Behavior", 4, 150);
+        mappingTable.setColour(juce::ListBox::backgroundColourId, charcoal);
+        addAndMakeVisible(mappingTable);
+        setupButton(addMapping, "New mapping", "Create a keyswitch assignment.", [&]
+        {
+            selected = static_cast<int>(processor.readSettings().mappings.count);
+            refreshMapping(processor.readSettings());
+        });
+        control(mappingFunction, "Function", "Setting controlled by this keyswitch.", khord::switchTargets,
+                [&](int) { fillMappingValues(0); });
+        control(mappingValue, "Value", "Value applied by this keyswitch.", std::array<const char*, 0>{}, [](int) {});
+        control(mappingMode, "Behavior", "Override the global default for this keyswitch.", khord::switchModes, [](int) {});
+        control(mappingNote, "MIDI note", "Numeric trigger, from MIDI 0 to 127.", std::array<const char*, 0>{}, [](int) {});
+        for (int note = 0; note < 128; ++note)
+            mappingNote.value.addItem(juce::String(note) + "  " + noteName(note), note + 1);
+
+        setupButton(apply, "Apply", "Apply changes to this mapping.", [&] { saveMapping(); });
+        setupButton(remove, "Remove", "Remove the selected mapping.", [&]
+        {
+            auto s = processor.readSettings();
+            if (selected < 0 || static_cast<std::size_t>(selected) >= s.mappings.count) return;
+            for (auto i = static_cast<std::size_t>(selected + 1); i < s.mappings.count; ++i)
+                s.mappings.entries[i - 1] = s.mappings.entries[i];
+            --s.mappings.count;
+            selected = 0;
+            processor.updateSettings(s);
+            refreshMapping(s);
+            mappingStatus.setText("Mapping removed.", juce::dontSendNotification);
+        });
+        setupButton(learn, "Learn note", "Capture the next physical MIDI note.", [&]
+        {
+            processor.armLearn(true);
+            mappingStatus.setText("Play a MIDI note, then apply the mapping.", juce::dontSendNotification);
+        });
+
+        keyboardView.setViewedComponent(&keyboard, false);
+        keyboardView.setScrollBarsShown(false, true);
+        keyboardView.setScrollBarThickness(12);
+        addAndMakeVisible(keyboardView);
+        setupButton(lo, "Octave -", "Scroll down by an octave.", [&] { scrollKeys(-12); });
+        setupButton(hi, "Octave +", "Scroll up by an octave.", [&] { scrollKeys(12); });
+
+        for (auto* item : {&mainDisplay, &noteDisplay, &legend, &mappingStatus, &mappingHeader, &mappingHint})
+            addAndMakeVisible(*item);
+        refreshMapping(processor.readSettings());
+        refreshHistory();
+        showSettings(false);
+        keyboardView.setViewPosition(keyboard.positionOf(48), 0);
+        juce::Desktop::getInstance().addFocusChangeListener(this);
+    }
+
+    ~Interface() override
+    {
+        juce::Desktop::getInstance().removeFocusChangeListener(this);
+        release();
+        processor.armLearn(false);
+        mappingTable.setModel(nullptr);
+        setLookAndFeel(nullptr);
+    }
+
+    void poll()
+    {
+        const auto state = processor.presetState();
+        const auto& config = state.preset.settings;
+        const auto presetTitle = "Presets  |  " + state.preset.name + (state.dirty ? "  *" : "");
+        if (presetsButton.getButtonText() != presetTitle)
+        {
+            presetsButton.setButtonText(presetTitle);
+            presetsButton.setTitle(presetTitle);
+        }
+        const int learned = processor.takeLearnedNote();
+        if (learned >= 0)
+        {
+            mappingNote.value.setSelectedId(learned + 1, juce::dontSendNotification);
+            mappingStatus.setText("Captured MIDI " + juce::String(learned) + ". Apply to save.", juce::dontSendNotification);
+        }
+
+        select(mode, static_cast<int>(config.harmony.mode));
+        select(tonic, config.harmony.tonic);
+        select(scale, static_cast<int>(config.harmony.scale));
+        select(quality, static_cast<int>(config.harmony.quality));
+        select(inversion, config.voicing.inversion);
+        select(inputChannel, config.inputChannel);
+        select(outputChannel, config.outputChannel - 1);
+        select(bassRegister, config.voicing.bassOctave / 12);
+        select(globalSwitch, static_cast<int>(config.mappings.defaultMode) - 1);
+        select(displayScale, (processor.getUiScale() - 75) / 25);
+        spread.setToggleState(config.voicing.spread, juce::dontSendNotification);
+        smooth.setToggleState(config.voicing.smooth, juce::dontSendNotification);
+        bass.setToggleState(config.voicing.autoBass, juce::dontSendNotification);
+        sustain.setToggleState(config.sustain, juce::dontSendNotification);
+        if (!(config.mappings == shownMappings)) refreshMapping(config);
+        select(performanceMode, static_cast<int>(config.performance.mode));
+        setNumber(interval, config.performance.intervalMs);
+        setNumber(gate, config.performance.gatePercent);
+        setNumber(velocity, config.performance.velocityPercent);
+        setNumber(humanTime, config.performance.humanTimeMs);
+        setNumber(humanVelocity, config.performance.humanVelocity);
+        const auto preferences = processor.readHistoryOptions();
+        captureHistory.setToggleState(preferences.enabled, juce::dontSendNotification);
+        captureTiming.setToggleState(preferences.timing, juce::dontSendNotification);
+        showSuggestions.setToggleState(processor.getSuggestionsEnabled(), juce::dontSendNotification);
+        setNumber(historyCapacity, preferences.capacity);
+        if (processor.takeHistory(history)) refreshHistory();
+        const bool updated = processor.takeSnapshot(snapshot);
+        updateSuggestions(config, updated);
+        keyboard.show(snapshot, config.harmony);
+        juce::String title = "Ready";
+        juce::String notes;
+        if (snapshot.trigger >= 0)
+        {
+            title = noteName(snapshot.trigger) + "  "
+                + (snapshot.diatonic ? "Diatonic" : khord::qualityNames[static_cast<std::size_t>(snapshot.quality)]);
+            for (std::size_t i = 0; i < snapshot.pitches.size; ++i)
+                notes << (i == 0 ? "" : "   ") << noteName(snapshot.pitches.notes[i]);
+            if (snapshot.sustained) notes << "   |   Sustained";
+        }
+        if (snapshot.rejected >= 0) notes << (notes.isEmpty() ? "" : "   |   ") << noteName(snapshot.rejected) << " unavailable";
+        mainDisplay.setText(title, juce::dontSendNotification);
+        noteDisplay.setText(notes, juce::dontSendNotification);
+    }
+
+    int scaledPercent() const { return processor.getUiScale(); }
+    void release()
+    {
+        keyboard.releaseAll();
+        for (auto& button : suggestionButtons)
+            if (button.isDown()) button.setState(juce::Button::buttonNormal);
+        processor.releaseUi();
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.fillAll(charcoal);
+        g.setColour(ivory);
+        g.fillRect(0, 0, getWidth(), 4);
+        g.setColour(teal);
+        g.fillRect(18, 18, 4, 40);
+        drawPanel(g, surface);
+        if (!editing && !managing)
+        {
+            g.setColour(juce::Colour(0xff1a1b1b));
+            g.fillRoundedRectangle(display.toFloat(), 5);
+            g.setColour(amber.withAlpha(0.26f));
+            g.drawRoundedRectangle(display.toFloat().reduced(0.5f), 5, 1);
+        }
+    }
+
+    void resized() override
+    {
+        auto body = getLocalBounds().reduced(20, 14);
+        auto header = body.removeFromTop(64);
+        auto wordmark = header.removeFromLeft(320).withTrimmedLeft(14);
+        brand.setBounds(wordmark.removeFromTop(34));
+        subtitle.setBounds(wordmark.removeFromTop(19));
+        auto headerButtons = header.removeFromRight(433).reduced(0, 13);
+        panic.setBounds(headerButtons.removeFromRight(92));
+        headerButtons.removeFromRight(8);
+        settingsButton.setBounds(headerButtons.removeFromRight(101));
+        headerButtons.removeFromRight(8);
+        presetsButton.setBounds(headerButtons);
+        back.setBounds(headerButtons.removeFromRight(145));
+        body.removeFromTop(8);
+        surface = body;
+        body.reduce(15, 14);
+        if (managing) presetPanel.setBounds(body);
+        else if (editing) layoutSettings(body);
+        else layoutPerformance(body);
+    }
+
+private:
+    void globalFocusChanged(juce::Component* focus) override
+    {
+        const bool inside = focus != nullptr && (focus == this || isParentOf(focus));
+        if (focused && !inside) release();
+        focused = inside;
+    }
+
+    struct Field
+    {
+        juce::Label label;
+        juce::ComboBox value;
+        void place(juce::Rectangle<int> bounds)
+        {
+            label.setBounds(bounds.removeFromTop(20));
+            value.setBounds(bounds.removeFromTop(32));
+        }
+        void visible(bool on) { label.setVisible(on); value.setVisible(on); }
+    };
+
+    struct Number
+    {
+        juce::Label label;
+        juce::Slider value;
+        void place(juce::Rectangle<int> bounds)
+        {
+            label.setBounds(bounds.removeFromTop(18));
+            value.setBounds(bounds.removeFromTop(32));
+        }
+        void visible(bool on) { label.setVisible(on); value.setVisible(on); }
+    };
+
+    void numeric(Number& field, const char* name, const char* description, int low, int high,
+                 const char* unit, std::function<void(int)> action)
+    {
+        caption(field.label, name);
+        identify(field.value, name, description);
+        field.value.setSliderStyle(juce::Slider::LinearHorizontal);
+        field.value.setRange(low, high, 1);
+        field.value.setTextValueSuffix(unit);
+        field.value.setTextBoxStyle(juce::Slider::TextBoxRight, false, 61, 25);
+        field.value.setColour(juce::Slider::textBoxTextColourId, ivory);
+        field.value.setColour(juce::Slider::trackColourId, teal.darker(0.35f));
+        field.value.onValueChange = [&field, action = std::move(action)]
+            { action(static_cast<int>(field.value.getValue())); };
+        addAndMakeVisible(field.label);
+        addAndMakeVisible(field.value);
+    }
+
+    static void setNumber(Number& field, int value)
+    {
+        if (!field.value.isMouseButtonDown())
+            field.value.setValue(value, juce::dontSendNotification);
+    }
+
+    template <typename Update>
+    void modifyHistory(Update update)
+    {
+        auto options = processor.readHistoryOptions();
+        update(options);
+        processor.updateHistoryOptions(options);
+    }
+
+    void refreshHistory()
+    {
+        const bool hasEntries = history.count != 0;
+        historyHint.setVisible(!hasEntries);
+        replayAll.setEnabled(hasEntries);
+        clearHistory.setEnabled(hasEntries);
+        historyButtons.clear();
+        for (std::size_t i = 0; i < history.count; ++i)
+        {
+            const auto& entry = history.entries[i];
+            const auto title = noteName(entry.root) + "  " + (entry.diatonic ? "Diatonic"
+                                        : khord::qualityNames[static_cast<std::size_t>(entry.quality)]);
+            auto button = std::make_unique<juce::TextButton>(title);
+            identify(*button, "Replay " + title, "Replay the captured chord voicing.");
+            button->onClick = [this, id = entry.id] { processor.replayHistory(id); };
+            button->setBounds(static_cast<int>(i) * 130, 3, 125, 28);
+            historyRow.addAndMakeVisible(*button);
+            historyButtons.emplace_back(std::move(button));
+        }
+        historyHint.setBounds(1, 0, 260, 32);
+        historyRow.setSize(std::max(260, static_cast<int>(history.count) * 130), 33);
+    }
+
+    void updateSuggestions(const khord::Settings& config, bool updated)
+    {
+        if (editing || managing || !processor.getSuggestionsEnabled()) return;
+        const auto root = snapshot.trigger >= 0 ? snapshot.trigger : lastSuggestionRoot;
+        const auto& h = config.harmony;
+        const auto& v = config.voicing;
+        if (suggestionsInitialized && root == lastSuggestionRoot && h.tonic == suggestedHarmony.tonic && h.scale == suggestedHarmony.scale
+            && h.mode == suggestedHarmony.mode && h.quality == suggestedHarmony.quality
+            && v.inversion == suggestedVoicing.inversion && v.spread == suggestedVoicing.spread
+            && v.autoBass == suggestedVoicing.autoBass && v.smooth == suggestedVoicing.smooth
+            && v.bassOctave == suggestedVoicing.bassOctave && (!updated || snapshot.pitches.size == 0
+                || (snapshot.pitches.size == suggestedFrom.size && snapshot.pitches.notes == suggestedFrom.notes)))
+            return;
+        suggestionsInitialized = true;
+        lastSuggestionRoot = root;
+        suggestedHarmony = h;
+        suggestedVoicing = v;
+        if (snapshot.pitches.size > 0) suggestedFrom = snapshot.pitches;
+        suggested = khord::suggest(h, v, root, suggestedFrom);
+        for (std::size_t i = 0; i < suggested.size(); ++i)
+        {
+            const auto& next = suggested[i];
+            auto& button = suggestionButtons[i];
+            if (next.root < 0)
+            {
+                button.setEnabled(false);
+                button.setButtonText("Unavailable");
+                continue;
+            }
+            button.setEnabled(true);
+            const auto name = noteName(next.root) + "  "
+                + khord::qualityNames[static_cast<std::size_t>(next.quality)] + (next.borrowed ? "  *" : "");
+            button.setButtonText(name);
+            button.setTooltip(next.borrowed ? "Borrowed chord. Hold to play." : "In the selected scale. Hold to play.");
+        }
+    }
+
+    template <typename Names>
+    void control(Field& field, const char* name, const char* description, const Names& choices,
+                 std::function<void(int)> onChange)
+    {
+        caption(field.label, name);
+        identify(field.value, name, description);
+        populate(field.value, choices);
+        field.value.onChange = [&field, onChange = std::move(onChange)]
+        { if (field.value.getSelectedId() != 0) onChange(field.value.getSelectedId() - 1); };
+        addAndMakeVisible(field.label);
+        addAndMakeVisible(field.value);
+    }
+
+    void setupButton(juce::TextButton& button, const char* name, const char* description, std::function<void()> onClick)
+    {
+        button.setButtonText(name);
+        identify(button, name, description);
+        button.onClick = std::move(onClick);
+        addAndMakeVisible(button);
+    }
+
+    void toggle(juce::ToggleButton& button, const char* name, const char* description, std::function<void(bool)> action)
+    {
+        button.setButtonText(name);
+        identify(button, name, description);
+        button.onClick = [&button, action = std::move(action)] { action(button.getToggleState()); };
+        addAndMakeVisible(button);
+    }
+
+    template <typename Update>
+    void modify(Update update)
+    {
+        auto config = processor.readSettings();
+        update(config);
+        processor.updateSettings(config);
+    }
+
+    static void select(Field& field, int value)
+    {
+        field.value.setSelectedId(value + 1, juce::dontSendNotification);
+    }
+
+    void refreshMapping(const khord::Settings& config)
+    {
+        shownMappings = config.mappings;
+        const int count = static_cast<int>(config.mappings.count);
+        selected = juce::jlimit(0, count, selected);
+        refreshingTable = true;
+        mappingTable.updateContent();
+        if (selected < count) mappingTable.selectRow(selected);
+        else mappingTable.deselectAllRows();
+        refreshingTable = false;
+        const auto item = selected < count ? config.mappings.entries[static_cast<std::size_t>(selected)]
+                                            : khord::Mapping {24, khord::SwitchTarget::quality, 0, khord::SwitchMode::inherit};
+        select(mappingFunction, static_cast<int>(item.target));
+        select(mappingNote, item.note);
+        select(mappingMode, static_cast<int>(item.mode));
+        fillMappingValues(item.value);
+        remove.setEnabled(selected < count);
+    }
+
+    int getNumRows() override { return static_cast<int>(shownMappings.count); }
+
+    void selectedRowsChanged(int row) override
+    {
+        if (!refreshingTable && row >= 0)
+        {
+            selected = row;
+            refreshMapping(processor.readSettings());
+        }
+    }
+
+    void paintRowBackground(juce::Graphics& g, int row, int, int, bool highlighted) override
+    {
+        g.fillAll(highlighted ? teal.darker(0.7f) : row % 2 == 0 ? panel : charcoal);
+    }
+
+    void paintCell(juce::Graphics& g, int row, int column, int width, int height, bool) override
+    {
+        if (row < 0 || row >= getNumRows()) return;
+        const auto& entry = shownMappings.entries[static_cast<std::size_t>(row)];
+        juce::String value;
+        switch (column)
+        {
+            case 1: value = juce::String(entry.note) + "   " + noteName(entry.note); break;
+            case 2: value = khord::switchTargets[static_cast<std::size_t>(entry.target)]; break;
+            case 3:
+                if (entry.target == khord::SwitchTarget::quality)
+                    value = khord::qualityNames[static_cast<std::size_t>(entry.value)];
+                else if (entry.target == khord::SwitchTarget::inversion)
+                    value = entry.value == 0 ? "Root position" : juce::String(entry.value);
+                else value = entry.value ? "On" : "Off";
+                break;
+            case 4: value = khord::switchModes[static_cast<std::size_t>(entry.mode)]; break;
+            default: break;
+        }
+        g.setColour(ivory);
+        g.setFont(face(14));
+        g.drawText(value, 8, 0, width - 12, height, juce::Justification::centredLeft);
+    }
+
+    void fillMappingValues(int selectedValue)
+    {
+        mappingValue.value.clear(juce::dontSendNotification);
+        const auto target = static_cast<khord::SwitchTarget>(mappingFunction.value.getSelectedId() - 1);
+        if (target == khord::SwitchTarget::quality) populate(mappingValue.value, khord::qualityNames);
+        else if (target == khord::SwitchTarget::inversion)
+            populate(mappingValue.value, std::array{"Root position", "First", "Second", "Third", "Fourth", "Fifth", "Sixth"});
+        else populate(mappingValue.value, std::array{"Off", "On"});
+        select(mappingValue, selectedValue);
+    }
+
+    void saveMapping()
+    {
+        auto s = processor.readSettings();
+        const auto index = static_cast<std::size_t>(selected);
+        if (index > s.mappings.count || index >= khord::Mappings::capacity)
+        {
+            mappingStatus.setText("Mapping limit reached.", juce::dontSendNotification);
+            return;
+        }
+        s.mappings.entries[index] = {mappingNote.value.getSelectedId() - 1,
+            static_cast<khord::SwitchTarget>(mappingFunction.value.getSelectedId() - 1),
+            mappingValue.value.getSelectedId() - 1,
+            static_cast<khord::SwitchMode>(mappingMode.value.getSelectedId() - 1)};
+        if (index == s.mappings.count) ++s.mappings.count;
+        if (!processor.updateSettings(s))
+        {
+            mappingStatus.setText("Choose a MIDI note that is not assigned to another switch.", juce::dontSendNotification);
+            return;
+        }
+        refreshMapping(s);
+        mappingStatus.setText("Mapping saved.", juce::dontSendNotification);
+    }
+
+    void showSettings(bool show)
+    {
+        editing = show;
+        managing = false;
+        if (editing) release();
+        else processor.armLearn(false);
+        layoutVisibility();
+        poll();
+    }
+
+    void layoutVisibility()
+    {
+        const bool performance = !editing && !managing;
+        settingsButton.setVisible(performance);
+        presetsButton.setVisible(performance);
+        back.setVisible(!performance);
+        presetPanel.setVisible(managing);
+        for (auto* field : {&mode, &tonic, &scale, &quality, &inversion, &performanceMode}) field->visible(performance);
+        for (auto* field : {&inputChannel, &outputChannel, &bassRegister, &displayScale, &globalSwitch,
+                            &mappingFunction, &mappingValue, &mappingNote, &mappingMode}) field->visible(editing);
+        for (auto* item : {&spread, &smooth, &bass, &sustain}) item->setVisible(performance);
+        for (auto* item : {&mainDisplay, &noteDisplay, &legend}) item->setVisible(performance);
+        for (auto* item : {&mappingStatus, &mappingHeader, &mappingHint}) item->setVisible(editing);
+        for (auto* item : {&apply, &remove, &learn, &addMapping}) item->setVisible(editing);
+        mappingTable.setVisible(editing);
+        for (auto* number : {&interval, &gate, &velocity, &humanTime, &humanVelocity}) number->visible(performance);
+        for (auto* item : {&showSuggestions, &captureHistory, &captureTiming}) item->setVisible(editing);
+        historyCapacity.visible(editing);
+        const bool showChords = performance && processor.getSuggestionsEnabled();
+        suggestionLabel.setVisible(showChords);
+        for (auto& button : suggestionButtons) button.setVisible(showChords);
+        historyToggle.setVisible(performance);
+        replayAll.setVisible(performance && historyOpen);
+        clearHistory.setVisible(performance && historyOpen);
+        historyView.setVisible(performance && historyOpen);
+        keyboardView.setVisible(performance);
+        lo.setVisible(performance);
+        hi.setVisible(performance);
+        resized();
+        repaint();
+    }
+
+    void scrollKeys(int semitones)
+    {
+        const auto note = keyboard.noteAt(keyboardView.getViewPositionX());
+        keyboardView.setViewPosition(keyboard.positionOf(juce::jlimit(0, 127, note + semitones)), 0);
+    }
+
+    template <std::size_t N>
+    static void fields(juce::Rectangle<int> row, const std::array<Field*, N>& controls)
+    {
+        const auto width = row.getWidth() / static_cast<int>(N);
+        for (auto* field : controls) field->place(row.removeFromLeft(width).withTrimmedRight(12));
+    }
+
+    void layoutPerformance(juce::Rectangle<int> content)
+    {
+        auto keyboardArea = content.removeFromBottom(159);
+        auto noteGuide = keyboardArea.removeFromTop(30);
+        hi.setBounds(noteGuide.removeFromRight(86));
+        lo.setBounds(noteGuide.removeFromRight(86).withTrimmedRight(6));
+        legend.setBounds(noteGuide);
+        keyboardView.setBounds(keyboardArea.withTrimmedTop(5));
+        fields(content.removeFromTop(57), std::array{&mode, &tonic, &scale, &quality, &inversion});
+        content.removeFromTop(11);
+        display = content.removeFromTop(94);
+        auto readout = display.reduced(16, 7);
+        mainDisplay.setBounds(readout.removeFromTop(56));
+        noteDisplay.setBounds(readout.removeFromTop(30));
+        content.removeFromTop(7);
+        auto toggles = content.removeFromTop(31);
+        for (auto* item : {&spread, &smooth, &bass, &sustain}) item->setBounds(toggles.removeFromLeft(144));
+        auto controls = content.removeFromTop(56);
+        const auto width = controls.getWidth() / 6;
+        performanceMode.place(controls.removeFromLeft(width).withTrimmedRight(9));
+        for (auto* item : {&interval, &gate, &velocity, &humanTime, &humanVelocity})
+            item->place(controls.removeFromLeft(width).withTrimmedRight(7));
+
+        if (processor.getSuggestionsEnabled())
+        {
+            auto row = content.removeFromTop(32);
+            suggestionLabel.setBounds(row.removeFromLeft(100));
+            const auto chordWidth = row.getWidth() / 4;
+            for (auto& button : suggestionButtons)
+                button.setBounds(row.removeFromLeft(chordWidth).withTrimmedRight(6));
+            content.removeFromTop(5);
+        }
+        auto historyBar = content.removeFromTop(30);
+        historyToggle.setBounds(historyBar.removeFromLeft(128));
+        historyBar.removeFromLeft(6);
+        replayAll.setBounds(historyBar.removeFromLeft(100).withTrimmedRight(5));
+        clearHistory.setBounds(historyBar.removeFromLeft(75));
+        historyView.setBounds(content.removeFromTop(45));
+    }
+
+    void layoutSettings(juce::Rectangle<int> content)
+    {
+        fields(content.removeFromTop(59), std::array{&inputChannel, &outputChannel, &bassRegister, &displayScale, &globalSwitch});
+        auto preferences = content.removeFromTop(56);
+        historyCapacity.place(preferences.removeFromRight(190));
+        for (auto* item : {&showSuggestions, &captureHistory, &captureTiming})
+            item->setBounds(preferences.removeFromLeft(145).withTrimmedTop(18).withTrimmedBottom(6));
+        auto mappingBar = content.removeFromTop(31);
+        addMapping.setBounds(mappingBar.removeFromRight(128));
+        mappingHeader.setBounds(mappingBar);
+        mappingHint.setBounds(content.removeFromTop(23));
+        mappingTable.setBounds(content.removeFromTop(juce::jlimit(96, 220, content.getHeight() - 144)));
+        content.removeFromTop(8);
+        fields(content.removeFromTop(59), std::array{&mappingFunction, &mappingValue, &mappingNote, &mappingMode});
+        auto buttons = content.removeFromTop(34);
+        for (auto* item : {&learn, &apply, &remove})
+            item->setBounds(buttons.removeFromLeft(120).withTrimmedRight(8));
+        mappingStatus.setBounds(content.removeFromTop(28));
+    }
+
+    PerformanceProcessor& processor;
+    HardwareLook look;
+    juce::TextButton settingsButton, presetsButton, back, panic, lo, hi, apply, remove, learn, addMapping;
+    juce::Label brand, subtitle, mainDisplay, noteDisplay, legend, mappingHeader, mappingStatus, mappingHint;
+    Field mode, tonic, scale, quality, inversion, inputChannel, outputChannel, bassRegister, displayScale, globalSwitch;
+    juce::TableListBox mappingTable;
+    Field mappingFunction, mappingValue, mappingNote, mappingMode;
+    juce::ToggleButton spread, smooth, bass, sustain, showSuggestions, captureHistory, captureTiming;
+    Field performanceMode;
+    Number interval, gate, velocity, humanTime, humanVelocity, historyCapacity;
+    juce::Label suggestionLabel, historyHint;
+    std::array<juce::TextButton, 4> suggestionButtons;
+    juce::TextButton historyToggle, replayAll, clearHistory;
+    juce::Component historyRow;
+    juce::Viewport historyView;
+    std::vector<std::unique_ptr<juce::TextButton>> historyButtons;
+    khord::HistorySnapshot history;
+    khord::Harmony suggestedHarmony;
+    khord::Voicing suggestedVoicing;
+    khord::Pitches suggestedFrom;
+    std::array<khord::Suggestion, 4> suggested, playingSuggestions;
+    std::array<bool, 4> suggestionHeld {};
+    int lastSuggestionRoot = -1;
+    bool historyOpen = false, suggestionsInitialized = false;
+    Keyboard keyboard;
+    juce::Viewport keyboardView;
+    PresetPanel presetPanel;
+    juce::TooltipWindow tooltips { this, 650 };
+    juce::Rectangle<int> surface, display;
+    khord::ChordSnapshot snapshot;
+    khord::Mappings shownMappings;
+    int selected = 0;
+    bool editing = false, managing = false, refreshingTable = false, focused = false;
+};
+
+PerformanceEditor::PerformanceEditor(PerformanceProcessor& p)
+    : AudioProcessorEditor(p), ui(std::make_unique<Interface>(p))
+{
+    addAndMakeVisible(*ui);
+    setResizable(true, true);
+    setResizeLimits(840, 680, 2200, 1440);
+    setSize(1100, 700);
+    startTimerHz(24);
+}
+
+PerformanceEditor::~PerformanceEditor() { stopTimer(); }
+void PerformanceEditor::paint(juce::Graphics& g) { g.fillAll(charcoal); }
+
+void PerformanceEditor::resized()
+{
+    if (!ui) return;
+    const auto preferred = ui->scaledPercent() / 100.0f;
+    const auto scale = std::min({preferred, getWidth() / 840.0f, getHeight() / 680.0f});
+    if (scale <= 0) return;
+    ui->setTransform(juce::AffineTransform::scale(scale));
+    ui->setBounds(0, 0, static_cast<int>(getWidth() / scale), static_cast<int>(getHeight() / scale));
+}
+
+void PerformanceEditor::visibilityChanged()
+{
+    if (ui && !isShowing()) ui->release();
+}
+
+void PerformanceEditor::timerCallback() { ui->poll(); }

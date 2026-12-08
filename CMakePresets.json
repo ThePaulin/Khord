@@ -1,0 +1,44 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "windows-vs2022",
+      "displayName": "Windows x64 / VS 2022 v143",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "toolset": "v143,version=14.44",
+      "binaryDir": "${sourceDir}/build/windows-vs2022",
+      "cacheVariables": {
+        "BUILD_TESTING": "ON",
+        "CMAKE_SYSTEM_VERSION": "10.0.26100.0",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+      }
+    },
+    {
+      "name": "windows-routing-probe",
+      "inherits": "windows-vs2022",
+      "binaryDir": "${sourceDir}/build/windows-routing-probe",
+      "cacheVariables": { "KHORD_ROUTING_PROBE": "ON" }
+    },
+    {
+      "name": "engine",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/engine",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "KHORD_BUILD_PLUGIN": "OFF",
+        "BUILD_TESTING": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "windows-vs2022", "configurePreset": "windows-vs2022", "configuration": "Release" },
+    { "name": "windows-routing-probe", "configurePreset": "windows-routing-probe", "configuration": "Release" },
+    { "name": "engine", "configurePreset": "engine" }
+  ],
+  "testPresets": [
+    { "name": "windows-vs2022", "configurePreset": "windows-vs2022", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "windows-routing-probe", "configurePreset": "windows-routing-probe", "configuration": "Release", "output": { "outputOnFailure": true } },
+    { "name": "engine", "configurePreset": "engine", "output": { "outputOnFailure": true } }
+  ]
+}

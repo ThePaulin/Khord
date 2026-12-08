@@ -1,0 +1,7 @@
+# Acceptance tests
+- C4 major emits 60,64,67; minor 60,63,67; first inversion 64,67,72 with spread/voice leading disabled. C major diatonic D gives D minor; Guided permits chromatic roots.
+- Keyswitch latch persists after release; momentary restores prior value; overlapping momentary switches and repeated notes do not corrupt state. No keyswitch note leaks. Sustain off releases; on holds until replacement/panic; auto bass toggles independently.
+- Every emitted note-on has matching note-off under repeated triggers, shared pitches, overlapping input, preset recall, transport stop, UI focus loss and panic. Test MIDI boundaries, velocity zero, variable block sizes, scheduler cancellation and event ordering. Stress bounded queues and real-time safety.
+- History timing on/off, replay, capacity; suggestions do not emit until clicked. Preset round trip, invalid file rejection, migration and host state restoration. No active notes restored.
+- UI mouse and physical MIDI parity, active/inactive feedback, resize minimum, 100/150/200% DPI, keyboard navigation, no clipping.
+- Manual Windows Cubase gate: record version, scan VST3, instantiate, route keyboard to plugin and generated events to separate synth, verify audible synth only, record generated MIDI, save/reopen project, test transport stop and panic. Repeat at multiple buffer sizes. Test another host only after Cubase gate. Mark untested rather than assume success.

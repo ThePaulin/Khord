@@ -1,0 +1,20 @@
+FROM ubuntu:22.04 AS build
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates build-essential ninja-build pkg-config python3-venv \
+    libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev \
+    libxext-dev libxinerama-dev libxi-dev libxrandr-dev libxrender-dev xvfb xauth \
+    && rm -rf /var/lib/apt/lists/*
+RUN python3 -m venv /opt/khord-tools && /opt/khord-tools/bin/pip install cmake==3.31.10
+ENV PATH="/opt/khord-tools/bin:${PATH}"
+WORKDIR /khord
+COPY . .
+RUN cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_SOURCE_DIR_JUCE=/khord/juce \
+    && cmake --build build --parallel 2 \
+    && xvfb-run -a ctest --test-dir build --output-on-failure
+RUN python3 packaging/package.py --bundle build/Khord_artefacts/Release/VST3/Khord.vst3 --juce juce --output /installers \
+    && mkdir /smoke && tar -xzf /installers/*.tar.gz -C /smoke \
+    && /smoke/Khord/install.sh /smoke/installed && /smoke/Khord/install.sh /smoke/installed \
+    && cmp /smoke/Khord/Khord.vst3/Contents/"$(uname -m)"-linux/Khord.so /smoke/installed/Khord.vst3/Contents/"$(uname -m)"-linux/Khord.so
+FROM scratch
+COPY --from=build /installers/ /

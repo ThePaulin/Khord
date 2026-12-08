@@ -1,0 +1,13 @@
+Khord is licensed under the GNU Affero General Public License, version 3.
+The full license is included as AGPL-3.0.txt.
+
+Corresponding Source
+https://github.com/ThePaulin/Khord
+
+Use the repository revision that contains this installer in its release
+folder, or the revision linked from the GitHub Actions run that built it.
+The repository includes the build and installer scripts.
+
+JUCE is pinned to e929d107f59a7d14d826236bbe66fcc4ee46fdc8 and includes the
+VST3 SDK used by Khord. The complete pinned source is available at
+https://github.com/juce-framework/JUCE/archive/e929d107f59a7d14d826236bbe66fcc4ee46fdc8.tar.gz

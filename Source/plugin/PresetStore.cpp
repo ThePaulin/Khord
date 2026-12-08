@@ -1,0 +1,312 @@
+#include "PresetStore.h"
+
+#include <algorithm>
+#include <cstring>
+#include <mutex>
+#include <utility>
+#include <vector>
+
+namespace khord::presets
+{
+namespace
+{
+constexpr int schema = 2;
+constexpr int maxBytes = 64 * 1024;
+std::mutex libraryWrites;
+
+juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> values)
+{
+    auto node = std::make_unique<juce::DynamicObject>();
+    for (const auto& [key, value] : values) node->setProperty(key, value);
+    return juce::var(node.release());
+}
+
+juce::var json(const Preset& preset)
+{
+    const auto& s = preset.settings;
+    const auto& h = s.harmony;
+    const auto& v = s.voicing;
+    const auto& p = s.performance;
+    juce::Array<juce::var> mappings;
+    for (std::size_t i = 0; i < s.mappings.count; ++i)
+    {
+        const auto& m = s.mappings.entries[i];
+        mappings.add(object({{"note", m.note}, {"target", static_cast<int>(m.target)},
+                             {"value", m.value}, {"mode", static_cast<int>(m.mode)}}));
+    }
+    return object({{"format", "KhordPreset"}, {"version", schema}, {"name", preset.name},
+        {"settings", object({
+            {"harmony", object({{"key", h.tonic}, {"scale", static_cast<int>(h.scale)},
+                                {"mode", static_cast<int>(h.mode)}, {"quality", static_cast<int>(h.quality)}})},
+            {"voicing", object({{"inversion", v.inversion}, {"spread", v.spread}, {"smooth", v.smooth},
+                                {"autoBass", v.autoBass}, {"bassOctave", v.bassOctave}})},
+            {"performance", object({{"mode", static_cast<int>(p.mode)}, {"intervalMs", p.intervalMs},
+                                    {"gatePercent", p.gatePercent}, {"velocityPercent", p.velocityPercent},
+                                    {"humanTimeMs", p.humanTimeMs}, {"humanVelocity", p.humanVelocity}})},
+            {"sustain", s.sustain}, {"inputChannel", s.inputChannel}, {"outputChannel", s.outputChannel},
+            {"switchDefault", static_cast<int>(s.mappings.defaultMode)}, {"mappings", juce::var(mappings)}
+        })}
+    });
+}
+
+class Reader
+{
+public:
+    explicit Reader(const juce::var& value) : values(value.getDynamicObject()) {}
+    juce::var get(const char* key) const { return values ? values->getProperty(key) : juce::var {}; }
+
+    bool read(const char* key, bool& value) const
+    {
+        const auto item = get(key);
+        if (!item.isBool()) return false;
+        value = static_cast<bool>(item);
+        return true;
+    }
+
+    bool read(const char* key, int& value) const
+    {
+        const auto item = get(key);
+        if (!item.isInt()) return false;
+        value = static_cast<int>(item);
+        return true;
+    }
+
+    bool read(const char* key, juce::String& value) const
+    {
+        const auto item = get(key);
+        if (!item.isString()) return false;
+        value = item.toString();
+        return true;
+    }
+
+    template <typename Enum>
+    bool read(const char* key, Enum& value) const
+    {
+        int number = 0;
+        if (!read(key, number)) return false;
+        value = static_cast<Enum>(number);
+        return true;
+    }
+
+private:
+    const juce::DynamicObject::Ptr values;
+};
+
+juce::Result readJson(const juce::var& value, Preset& target)
+{
+    const Reader root(value);
+    int version = 0;
+    juce::String format;
+    Preset next;
+    if (!root.read("format", format) || format != "KhordPreset" || !root.read("version", version)
+        || (version != 1 && version != schema))
+        return juce::Result::fail("This Khord preset version is unsupported.");
+    if (!root.read("name", next.name) || !validName(next.name))
+        return juce::Result::fail("The preset name is missing or invalid.");
+    const Reader settings(root.get("settings"));
+    auto& s = next.settings;
+    const Reader harmony(settings.get("harmony")), voicing(settings.get("voicing")), performance(settings.get("performance"));
+    if (!harmony.read("key", s.harmony.tonic) || !harmony.read("scale", s.harmony.scale)
+        || !harmony.read("mode", s.harmony.mode) || !harmony.read("quality", s.harmony.quality)
+        || !voicing.read("inversion", s.voicing.inversion) || !voicing.read("spread", s.voicing.spread)
+        || !voicing.read("autoBass", s.voicing.autoBass) || !voicing.read("smooth", s.voicing.smooth)
+        || !voicing.read("bassOctave", s.voicing.bassOctave) || !settings.read("sustain", s.sustain)
+        || !settings.read("inputChannel", s.inputChannel) || !settings.read("outputChannel", s.outputChannel)
+        || !settings.read("switchDefault", s.mappings.defaultMode))
+        return juce::Result::fail("The preset contains missing or invalid settings.");
+    // The initial schema used block playback and unity velocity without performance fields.
+    if (version == schema && (!performance.read("mode", s.performance.mode)
+        || !performance.read("intervalMs", s.performance.intervalMs)
+        || !performance.read("gatePercent", s.performance.gatePercent)
+        || !performance.read("velocityPercent", s.performance.velocityPercent)
+        || !performance.read("humanTimeMs", s.performance.humanTimeMs)
+        || !performance.read("humanVelocity", s.performance.humanVelocity)))
+        return juce::Result::fail("The performance settings are invalid.");
+    const auto list = settings.get("mappings");
+    const auto* mappings = list.getArray();
+    if (mappings == nullptr || mappings->size() > static_cast<int>(Mappings::capacity))
+        return juce::Result::fail("The keyswitch list is invalid.");
+    for (const auto& contents : *mappings)
+    {
+        auto& mapping = s.mappings.entries[s.mappings.count++];
+        const Reader item(contents);
+        if (!item.read("note", mapping.note) || !item.read("target", mapping.target)
+            || !item.read("value", mapping.value) || !item.read("mode", mapping.mode))
+            return juce::Result::fail("A keyswitch is missing settings.");
+    }
+    if (!valid(s)) return juce::Result::fail("A setting is out of range or keyswitch notes are duplicated.");
+    target = std::move(next);
+    return juce::Result::ok();
+}
+
+juce::String load(const juce::File& file)
+{
+    if (file.getSize() <= 0 || file.getSize() > maxBytes) return {};
+    juce::MemoryBlock bytes;
+    if (!file.loadFileAsData(bytes) || bytes.getSize() > maxBytes) return {};
+    const auto* data = static_cast<const char*>(bytes.getData());
+    if (std::memchr(data, 0, bytes.getSize()) != nullptr) return {};
+    const auto size = static_cast<int>(bytes.getSize());
+    if (!juce::CharPointer_UTF8::isValidString(data, size)) return {};
+    return juce::String::fromUTF8(data, size);
+}
+
+juce::Result write(const juce::File& file, const juce::String& text)
+{
+    if (const auto result = file.getParentDirectory().createDirectory(); result.failed()) return result;
+    if (!file.replaceWithText(text))
+        return juce::Result::fail("Could not replace " + file.getFileName() + ".");
+    return juce::Result::ok();
+}
+}
+
+bool validName(const juce::String& name)
+{
+    if (name.isEmpty() || name.length() > 64 || name != name.trim()) return false;
+    for (auto p = name.getCharPointer(); !p.isEmpty();)
+    {
+        const auto c = p.getAndAdvance();
+        if (c < 32 || (c >= 127 && c <= 159)) return false;
+    }
+    return true;
+}
+
+bool validId(const juce::String& id)
+{
+    return id.length() == 32 && id.containsOnly("0123456789abcdef");
+}
+
+bool sameSettings(const Settings& a, const Settings& b) noexcept
+{
+    const auto& x = a.performance;
+    const auto& y = b.performance;
+    return a.harmony.tonic == b.harmony.tonic && a.harmony.scale == b.harmony.scale
+        && a.harmony.mode == b.harmony.mode && a.harmony.quality == b.harmony.quality
+        && a.voicing.inversion == b.voicing.inversion && a.voicing.spread == b.voicing.spread
+        && a.voicing.smooth == b.voicing.smooth && a.voicing.autoBass == b.voicing.autoBass
+        && a.voicing.bassOctave == b.voicing.bassOctave && a.mappings == b.mappings
+        && a.sustain == b.sustain && a.inputChannel == b.inputChannel && a.outputChannel == b.outputChannel
+        && x.mode == y.mode && x.intervalMs == y.intervalMs && x.gatePercent == y.gatePercent
+        && x.velocityPercent == y.velocityPercent && x.humanTimeMs == y.humanTimeMs
+        && x.humanVelocity == y.humanVelocity;
+}
+
+juce::String encode(const Preset& preset) { return juce::JSON::toString(json(preset)); }
+
+juce::String encodeState(const State& state)
+{
+    return juce::JSON::toString(object({{"format", "KhordState"}, {"version", 1}, {"preset", json(state.preset)},
+                                        {"id", state.id}, {"modified", state.dirty}}), true);
+}
+
+juce::Result decode(const juce::String& text, Preset& target)
+{
+    if (text.isEmpty() || text.getNumBytesAsUTF8() > maxBytes)
+        return juce::Result::fail("The preset file is empty or too large.");
+    juce::var parsed;
+    if (auto result = juce::JSON::parse(text, parsed); result.failed()) return result;
+    return readJson(parsed, target);
+}
+
+juce::Result decodeState(const void* data, int size, State& target)
+{
+    if (data == nullptr || size <= 0 || size > maxBytes) return juce::Result::fail("Invalid project state size.");
+    if (size == 4 && std::memcmp(data, "KHP0", 4) == 0)
+    {
+        target = {};
+        return juce::Result::ok();
+    }
+    if (std::memchr(data, 0, static_cast<std::size_t>(size)) != nullptr)
+        return juce::Result::fail("Invalid project state bytes.");
+    const auto* bytes = static_cast<const char*>(data);
+    if (!juce::CharPointer_UTF8::isValidString(bytes, size))
+        return juce::Result::fail("Invalid project state encoding.");
+    const auto text = juce::String::fromUTF8(bytes, size);
+    juce::var parsed;
+    if (auto result = juce::JSON::parse(text, parsed); result.failed()) return result;
+    const Reader root(parsed);
+    juce::String format;
+    int version = 0;
+    State next;
+    if (!root.read("format", format) || format != "KhordState" || !root.read("version", version) || version != 1
+        || !root.read("id", next.id) || (next.id.isNotEmpty() && !validId(next.id)) || !root.read("modified", next.dirty))
+        return juce::Result::fail("Invalid project state header.");
+    if (auto result = readJson(root.get("preset"), next.preset); result.failed()) return result;
+    target = std::move(next);
+    return juce::Result::ok();
+}
+
+juce::Result readPreset(const juce::File& file, Preset& preset) { return decode(load(file), preset); }
+
+juce::Result writePreset(const juce::File& file, const Preset& preset)
+{
+    if (!validName(preset.name) || !valid(preset.settings)) return juce::Result::fail("Invalid preset name or settings.");
+    return write(file, encode(preset));
+}
+
+juce::File userDirectory()
+{
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("Khord");
+}
+
+Preferences readPreferences(const juce::File& file)
+{
+    const Reader root(juce::JSON::parse(load(file)));
+    Preferences result;
+    int version = 0;
+    if (!root.read("version", version) || version != 1) return {};
+    if (!root.read("scale", result.scale) || result.scale < 75 || result.scale > 150 || result.scale % 25 != 0
+        || !root.read("suggestions", result.suggestions) || !root.read("record", result.history.enabled)
+        || !root.read("timing", result.history.timing) || !root.read("capacity", result.history.capacity)
+        || result.history.capacity < 1 || result.history.capacity > static_cast<int>(HistorySnapshot::limits))
+        return {};
+    return result;
+}
+
+juce::Result writePreferences(const juce::File& file, const Preferences& preferences)
+{
+    return write(file, juce::JSON::toString(object({{"version", 1}, {"scale", preferences.scale},
+        {"suggestions", preferences.suggestions}, {"record", preferences.history.enabled},
+        {"timing", preferences.history.timing}, {"capacity", preferences.history.capacity}})));
+}
+
+Library::Library(juce::File path) : directory(std::move(path)) {}
+
+std::vector<Record> Library::list() const
+{
+    std::vector<Record> result;
+    for (const auto& entry : directory.findChildFiles(juce::File::findFiles, false, "*.khord"))
+    {
+        Record item;
+        item.id = entry.getFileNameWithoutExtension();
+        if (validId(item.id) && readPreset(entry, item.preset).wasOk()) result.push_back(std::move(item));
+    }
+    std::sort(result.begin(), result.end(), [](const Record& a, const Record& b)
+    {
+        return a.preset.name.compareIgnoreCase(b.preset.name) < 0;
+    });
+    return result;
+}
+
+juce::Result Library::save(const Record& record, bool creating)
+{
+    if (!validId(record.id) || !validName(record.preset.name)) return juce::Result::fail("Use a preset name of 1 to 64 characters.");
+    const std::lock_guard<std::mutex> guard(libraryWrites);
+    const auto file = directory.getChildFile(record.id + ".khord");
+    if (!creating && !file.existsAsFile()) return juce::Result::fail("Preset is missing. Save as a new preset.");
+    if (creating && file.exists()) return juce::Result::fail("Preset already exists.");
+    for (const auto& item : list())
+        if (item.id != record.id && item.preset.name.equalsIgnoreCase(record.preset.name))
+            return juce::Result::fail("A preset with that name already exists.");
+    return writePreset(file, record.preset);
+}
+
+juce::Result Library::remove(const juce::String& id)
+{
+    if (!validId(id)) return juce::Result::fail("Invalid preset ID.");
+    const std::lock_guard<std::mutex> guard(libraryWrites);
+    const auto file = directory.getChildFile(id + ".khord");
+    if (!file.existsAsFile() || !file.deleteFile()) return juce::Result::fail("Could not delete the preset.");
+    return juce::Result::ok();
+}
+}

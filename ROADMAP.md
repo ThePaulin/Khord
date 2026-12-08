@@ -1,0 +1,7 @@
+# Milestones
+1. Inspect repo; pin toolchain, scaffold JUCE/CMake VST3 and tests; prove MIDI event routing with simple note-to-triad in Cubase before investing in UI. If no Windows/Cubase access, supply reproducible manual test and mark pending.
+2. Pure harmony/voicing engine, keyswitch state, note lifecycle and sustain/auto bass. Unit tests first.
+3. Interactive resizable main editor, keyboard feedback, settings and mappings. Validate keyboard and mouse equivalence.
+4. Strum/arp scheduler, humanization, suggestions and bounded history/replay with timing option.
+5. Versioned preset library/import/export and host state, preset manager UI.
+6. Host integration, DPI, stress tests, packaging; evaluate optional MIDI drag and drop. Document limitations and installation. Do not mark milestones complete without evidence.

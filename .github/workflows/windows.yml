@@ -1,0 +1,35 @@
+name: Windows milestone 1 build
+on:
+  push:
+    paths-ignore:
+      - 'release/**'
+      - 'docs/**'
+      - 'README.md'
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned CMake
+        run: python -m pip install cmake==3.31.10
+      - name: Configure Windows x64
+        run: cmake --preset windows-routing-probe
+      - name: Build VST3 and tests
+        run: cmake --build --preset windows-routing-probe --parallel 4
+      - name: Run engine and processor tests
+        run: ctest --preset windows-routing-probe
+      - name: Stage license notices for the probe download
+        run: |
+          $notices = "build/windows-routing-probe/Khord_artefacts/Release/VST3/Licenses"
+          $juce = "build/windows-routing-probe/_deps/juce-src"
+          New-Item -Path $notices -ItemType Directory | Out-Null
+          Copy-Item LICENSE "$notices/AGPL-3.0.txt"
+          Copy-Item packaging/Corresponding-Source.txt $notices
+          Copy-Item "$juce/LICENSE.md" "$notices/JUCE.md"
+          Copy-Item "$juce/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt" "$notices/VST3-SDK.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Khord-Windows-routing-probe
+          path: build/windows-routing-probe/Khord_artefacts/Release/VST3/
