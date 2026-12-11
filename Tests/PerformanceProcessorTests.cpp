@@ -21,7 +21,10 @@ static void testEditorPreferences(const juce::File& file)
     using namespace khord::presets;
     CHECK(file.replaceWithText(R"({"version":1,"scale":75,"suggestions":true,"record":false,"timing":true,"capacity":12})"));
 
-    PerformanceProcessor first(file), second(file);
+    const auto firstInstance = std::make_unique<PerformanceProcessor>(file);
+    const auto secondInstance = std::make_unique<PerformanceProcessor>(file);
+    auto& first = *firstInstance;
+    auto& second = *secondInstance;
     juce::MemoryBlock fullProject;
     first.getStateInformation(fullProject);
 
@@ -86,7 +89,8 @@ static void testEditorPreferences(const juce::File& file)
     checkLayout(*editor);
     editor.reset();
 
-    PerformanceProcessor restarted(file);
+    const auto restartedInstance = std::make_unique<PerformanceProcessor>(file);
+    auto& restarted = *restartedInstance;
     CHECK(restarted.readSettings().singleOctave() && !restarted.presetState().dirty);
     editor.reset(restarted.createEditor());
     checkLayout(*editor);
@@ -133,7 +137,8 @@ struct TestPlayHead final : public juce::AudioPlayHead
 
 static void testMoodEditor(const juce::File& screenshotDirectory)
 {
-    PerformanceProcessor processor(juce::File{});
+    const auto instance = std::make_unique<PerformanceProcessor>(juce::File{});
+    auto& processor = *instance;
     auto config = processor.readSettings();
     config.harmony.mode = khord::Mode::diatonic;
     CHECK(processor.updateSettings(config));
@@ -184,7 +189,9 @@ static void testMoodEditor(const juce::File& screenshotDirectory)
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    PerformanceProcessor processor(juce::File{});
+    // Several fixtures coexist. Keep their fixed-capacity MIDI buffers off the test thread stack.
+    const auto instance = std::make_unique<PerformanceProcessor>(juce::File{});
+    auto& processor = *instance;
     CHECK(processor.acceptsMidi() && processor.producesMidi() && processor.hasEditor());
     CHECK(processor.getTotalNumInputChannels() == 0 && processor.getTotalNumOutputChannels() == 2);
     juce::MidiBuffer midi;
@@ -499,7 +506,8 @@ int main(int argc, char** argv)
     run();
     CHECK(midi.getNumEvents() == 1 && (*midi.begin()).data[0] == 0x80 && (*midi.begin()).data[1] == 84);
     processor.getStateInformation(state);
-    PerformanceProcessor restored(juce::File{});
+    const auto restoredInstance = std::make_unique<PerformanceProcessor>(juce::File{});
+    auto& restored = *restoredInstance;
     restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
     CHECK(sameSettings(restored.readSettings(), processor.readSettings()));
 
