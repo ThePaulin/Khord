@@ -2,6 +2,7 @@
 
 #include "Keyswitches.h"
 #include "History.h"
+#include "Suggestions.h"
 
 namespace khord
 {
@@ -9,10 +10,14 @@ struct ChordSnapshot
 {
     Pitches pitches;
     Pitches generated;
+    Pitches previousHarmony;
+    Harmony suggestionHome;
     int trigger = -1;
+    int lastPlayedRoot = -1;
     int rejected = -1;
     int velocity = 0;
     Quality quality = Quality::major;
+    SuggestionKind departure = SuggestionKind::standard;
     bool diatonic = false;
     bool sustained = false;
     std::array<std::uint8_t, 128> switches {};
@@ -47,6 +52,8 @@ private:
     {
         VoicedChord chord;
         Quality quality = Quality::major;
+        SuggestionKind departure = SuggestionKind::standard;
+        unsigned homeRevision = 0;
         std::int16_t before = -1, after = -1;
         std::uint8_t velocity = 0;
         bool diatonic = false;
@@ -77,6 +84,7 @@ private:
     std::array<Held, heldCapacity> held {};
     int last = -1;
     int rejected = -1;
+    unsigned homeRevision = 0;
     Pitches previous;
     ChordSnapshot active;
     PerformanceScheduler scheduler;

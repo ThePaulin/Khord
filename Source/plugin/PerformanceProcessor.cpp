@@ -179,7 +179,7 @@ void PerformanceProcessor::triggerSuggestion(const khord::Suggestion& suggestion
     if (suggestion.root < 0 || suggestion.root > 127) return;
     const auto status = pressed ? khord::ChordEngine::suggestOn : khord::ChordEngine::suggestOff;
     enqueue({0, status, static_cast<std::uint8_t>(suggestion.root), 100, true,
-             static_cast<std::uint32_t>(suggestion.quality)});
+             suggestion.commandArgument()});
 }
 
 void PerformanceProcessor::replayHistory(std::uint32_t id) noexcept

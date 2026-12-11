@@ -470,8 +470,12 @@ public:
                [&](bool enabled) { modifyHistory([&](auto& h) { h.timing = enabled; }); });
         numeric(historyCapacity, "History capacity", "Maximum number of chords kept in history.", 1, 64, " chords",
                 [&](int i) { modifyHistory([&](auto& h) { h.capacity = i; }); });
-        caption(suggestionLabel, "NEXT CHORD");
-        addAndMakeVisible(suggestionLabel);
+        control(mood, "Mood", "Shape chord suggestions around the selected key and scale. Melancholy and Tense can offer departures.",
+                khord::moodNames, [&](int i)
+        {
+            modify([&](auto& s) { s.harmony.mood = static_cast<khord::Mood>(i); });
+            poll();
+        });
         for (std::size_t i = 0; i < suggestionButtons.size(); ++i)
         {
             auto& button = suggestionButtons[i];
@@ -618,6 +622,8 @@ public:
         select(keyboardMode, static_cast<int>(config.keyboardMode));
         select(tonic, config.harmony.tonic);
         select(scale, static_cast<int>(config.harmony.scale));
+        select(mood, static_cast<int>(config.harmony.mood));
+        mood.value.setEnabled(!config.freePlay());
         select(quality, static_cast<int>(config.harmony.quality));
         select(inversion, config.voicing.inversion);
         select(inputChannel, config.inputChannel);
@@ -820,22 +826,30 @@ private:
             suggestionsInitialized = false;
             return;
         }
-        const auto root = snapshot.trigger >= 0 ? snapshot.trigger : lastSuggestionRoot;
         const auto& h = config.harmony;
         const auto& v = config.voicing;
-        if (suggestionsInitialized && root == lastSuggestionRoot && h.tonic == suggestedHarmony.tonic && h.scale == suggestedHarmony.scale
-            && h.mode == suggestedHarmony.mode && h.quality == suggestedHarmony.quality
+        const bool moodActive = h.mood != khord::Mood::off;
+        if (moodActive && std::any_of(suggestionHeld.begin(), suggestionHeld.end(), [](bool held) { return held; })) return;
+        const bool sameHome = khord::sameSuggestionHome(h, suggestedHarmony);
+        const auto root = moodActive ? snapshot.lastPlayedRoot : snapshot.trigger >= 0 ? snapshot.trigger : lastSuggestionRoot;
+        const auto departure = moodActive && khord::sameSuggestionHome(h, snapshot.suggestionHome)
+            ? snapshot.departure : khord::SuggestionKind::standard;
+        const auto& previous = moodActive ? snapshot.previousHarmony : snapshot.pitches;
+        if (suggestionsInitialized && root == lastSuggestionRoot && sameHome && h.quality == suggestedHarmony.quality
+            && departure == suggestedDeparture
             && v.inversion == suggestedVoicing.inversion && v.spread == suggestedVoicing.spread
             && v.autoBass == suggestedVoicing.autoBass && v.smooth == suggestedVoicing.smooth
-            && v.bassOctave == suggestedVoicing.bassOctave && (!updated || snapshot.pitches.size == 0
-                || (snapshot.pitches.size == suggestedFrom.size && snapshot.pitches.notes == suggestedFrom.notes)))
+            && v.bassOctave == suggestedVoicing.bassOctave
+            && ((!moodActive && (!updated || previous.size == 0))
+                || (previous.size == suggestedFrom.size && previous.notes == suggestedFrom.notes)))
             return;
         suggestionsInitialized = true;
         lastSuggestionRoot = root;
         suggestedHarmony = h;
         suggestedVoicing = v;
-        if (snapshot.pitches.size > 0) suggestedFrom = snapshot.pitches;
-        suggested = khord::suggest(h, v, root, suggestedFrom);
+        if (moodActive || previous.size > 0) suggestedFrom = previous;
+        suggestedDeparture = departure;
+        suggested = khord::suggest(h, v, root, suggestedFrom, departure);
         for (std::size_t i = 0; i < suggested.size(); ++i)
         {
             const auto& next = suggested[i];
@@ -847,10 +861,31 @@ private:
                 continue;
             }
             button.setEnabled(true);
-            const auto name = noteName(next.root) + "  "
-                + khord::qualityNames[static_cast<std::size_t>(next.quality)] + (next.borrowed ? "  *" : "");
-            button.setButtonText(name);
-            button.setTooltip(next.borrowed ? "Borrowed chord. Hold to play." : "In the selected scale. Hold to play.");
+            const auto kind = next.kind;
+            const bool borrowed = kind == khord::SuggestionKind::standardBorrowed || khord::leavesHome(kind);
+            const bool home = kind == khord::SuggestionKind::home;
+            const char* qualityName = khord::qualityNames[static_cast<std::size_t>(next.quality)];
+            if (kind == khord::SuggestionKind::inKey || home)
+            {
+                const auto intervals = khord::suggestionChord(h, next).intervals;
+                qualityName = "Diatonic";
+                for (std::size_t j = 0; j < khord::qualityNames.size(); ++j)
+                {
+                    const auto formula = khord::formula(static_cast<khord::Quality>(j));
+                    if (formula.size == intervals.size && formula.notes == intervals.notes)
+                    {
+                        qualityName = khord::qualityNames[j];
+                        break;
+                    }
+                }
+            }
+            const auto name = noteName(next.root) + "  " + qualityName;
+            button.setButtonText(home ? "Home  " + noteName(next.root) : name + (borrowed ? "  *" : ""));
+            const juce::String tooltip = home ? "Return to " + name + " in the selected scale. Hold to play."
+                : kind == khord::SuggestionKind::secondaryDominant ? "Secondary dominant. Leads to the home scale's fifth. Hold to play."
+                : borrowed ? "Borrowed chord. Hold to play." : "In the selected scale. Hold to play.";
+            button.setTooltip(tooltip);
+            button.setDescription(tooltip);
         }
     }
 
@@ -1057,7 +1092,8 @@ private:
         suggestionsSection.setVisible(performance && processor.getSuggestionsEnabled());
         labelsSection.setVisible(performance && shownKeyboardMode == khord::KeyboardMode::singleOctave);
         const bool showChords = suggestionsSection.isVisible() && suggestionsSection.getToggleState();
-        suggestionLabel.setVisible(showChords);
+        mood.label.setVisible(false);
+        mood.value.setVisible(showChords);
         for (auto& button : suggestionButtons)
         {
             if (!showChords && button.isDown()) button.setState(juce::Button::buttonNormal);
@@ -1139,10 +1175,10 @@ private:
                 item->place(controls.removeFromLeft(width).withTrimmedRight(7));
         }
 
-        if (suggestionLabel.isVisible())
+        if (mood.value.isVisible())
         {
             auto row = content.removeFromTop(30);
-            suggestionLabel.setBounds(row.removeFromLeft(100));
+            mood.value.setBounds(row.removeFromLeft(126).withTrimmedRight(8));
             const auto chordWidth = row.getWidth() / 4;
             for (auto& button : suggestionButtons)
                 button.setBounds(row.removeFromLeft(chordWidth).withTrimmedRight(6));
@@ -1200,7 +1236,8 @@ private:
     juce::ToggleButton spread, smooth, bass, sustain, showSuggestions, captureHistory, captureTiming;
     Field performanceMode;
     Number interval, gate, velocity, humanTime, humanVelocity, historyCapacity;
-    juce::Label suggestionLabel, historyHint;
+    Field mood;
+    juce::Label historyHint;
     std::array<juce::TextButton, 4> suggestionButtons;
     juce::TextButton harmonySection, readoutSection, playSection, suggestionsSection, historySection, labelsSection;
     juce::TextButton replayAll, clearHistory;
@@ -1211,6 +1248,7 @@ private:
     khord::Harmony suggestedHarmony;
     khord::Voicing suggestedVoicing;
     khord::Pitches suggestedFrom;
+    khord::SuggestionKind suggestedDeparture = khord::SuggestionKind::standard;
     std::array<khord::Suggestion, 4> suggested, playingSuggestions;
     std::array<bool, 4> suggestionHeld {};
     int lastSuggestionRoot = -1;

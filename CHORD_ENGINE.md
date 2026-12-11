@@ -5,6 +5,29 @@ Proposed first implementation: last-trigger priority, one active chord; track he
 
 Strum/arp schedule sample-offset MIDI events across blocks; cancel stale pending events on release/retrigger/panic. Humanization bounded and seedable for tests. Suggestions rank in-key and borrowed candidates using harmonic function and voice-leading distance, no automatic playback. History stores chord identity, exact voicing, optional relative timing and velocity; bounded buffer. Replay through same note ownership path. These detailed defaults are proposals, not user-approved exact Orchid behavior.
 
+## Mood suggestions
+
+Set **Mood** in the **Suggestions** row. **Mood off** uses the standard
+suggestion ranking. **Calm** favors settled chords and close movement.
+**Bright** favors open-sounding tonic, dominant and major-colored degrees.
+Both use chord tones from the selected scale. **Melancholy** favors the minor
+side of the scale and can offer a borrowed triad from the parallel Major or
+Natural minor scale. **Tense** favors chords with more pull and can offer a
+secondary dominant leading toward the home scale's fifth, or a parallel
+borrowed triad. The four suggestions include at most one departure, marked `*`.
+
+After you play a marked mood chord, **Home** appears first and plays the tonic
+chord from the selected scale. The other choices stay in the scale, with the
+home scale's fifth prioritized after a secondary dominant. The selected key,
+scale, and harmony mode stay in place throughout. Playing an in-scale
+suggestion ends the departure, and manual playing uses the selected harmony
+settings as usual. Every suggestion plays only when you hold its button.
+
+In Diatonic mode, in-scale mood suggestions use the selected chord depth.
+In Free and Guided modes they use mood-specific triads or sevenths built from
+the scale. Presets and project state store Mood. Older files open with
+**Mood off**. Free Play disables suggestions.
+
 ## C5 Only and Free Play
 
 New instances start in the last keyboard mode selected in the editor. Full

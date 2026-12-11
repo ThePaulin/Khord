@@ -19,3 +19,13 @@ On Apple Silicon, all five Debug CTest suites passed. Cases include variable
 block lengths, cancellation on a release coincident with an arp step,
 deterministic humanization, reversed note order, history limits and timing,
 exact-voicing replay, and suggestion playback on explicit input.
+
+## Mood suggestions
+
+The mood tests exercise every scale and harmony mode, alternate chord
+ranking, scale membership, Diatonic chord depth, parallel borrowing, secondary
+dominants, and Home resolution. The JUCE processor suite verifies that changing
+Mood is silent, clicking and releasing a departure or Home produces matching
+MIDI, and Home is available when the editor is reopened. It also verifies mood
+persistence and migration. All five local Debug CTest suites passed on Apple
+Silicon. Mood suggestions still need a manual Cubase session.

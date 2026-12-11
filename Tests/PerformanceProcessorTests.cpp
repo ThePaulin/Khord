@@ -131,6 +131,56 @@ struct TestPlayHead final : public juce::AudioPlayHead
     }
 };
 
+static void testMoodEditor(const juce::File& screenshotDirectory)
+{
+    PerformanceProcessor processor(juce::File{});
+    auto config = processor.readSettings();
+    config.harmony.mode = khord::Mode::diatonic;
+    CHECK(processor.updateSettings(config));
+    processor.prepareToPlay(48000, 128);
+    juce::AudioBuffer<float> audio(2, 128);
+    juce::MidiBuffer midi;
+    std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
+    editor->setSize(840, 680);
+    auto* mood = dynamic_cast<juce::ComboBox*>(find(*editor, "Mood"));
+    auto* last = dynamic_cast<juce::TextButton*>(find(*editor, "Chord suggestion 4"));
+    auto* first = dynamic_cast<juce::TextButton*>(find(*editor, "Chord suggestion 1"));
+    CHECK(mood && last && first && mood->isVisible() && mood->getSelectedId() == 1);
+    CHECK(mood->getRight() < first->getX());
+    mood->setSelectedId(static_cast<int>(khord::Mood::tense) + 1, juce::sendNotificationSync);
+    CHECK(processor.readSettings().harmony.mood == khord::Mood::tense);
+    CHECK(last->getDescription().startsWith("Secondary dominant"));
+    processor.processBlock(audio, midi);
+    CHECK(midi.isEmpty());
+    last->setState(juce::Button::buttonDown);
+    processor.processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 4);
+    midi.clear();
+    last->setState(juce::Button::buttonNormal);
+    processor.processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 4);
+
+    // Reopening the editor between chords still offers the way back.
+    khord::ChordSnapshot consumed;
+    CHECK(processor.takeSnapshot(consumed) && consumed.departure == khord::SuggestionKind::secondaryDominant);
+    editor.reset();
+    editor.reset(processor.createEditor());
+    editor->setSize(840, 680);
+    first = dynamic_cast<juce::TextButton*>(find(*editor, "Chord suggestion 1"));
+    CHECK(first && first->getButtonText() == "Home  C4");
+    if (screenshotDirectory != juce::File{}) screenshot(*editor, screenshotDirectory.getChildFile("mood-home.png"));
+    midi.clear();
+    first->setState(juce::Button::buttonDown);
+    processor.processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 3);
+    for (const auto event : midi) CHECK(event.data[1] == 60 || event.data[1] == 64 || event.data[1] == 67);
+    midi.clear();
+    first->setState(juce::Button::buttonNormal);
+    processor.processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 3);
+    CHECK(processor.readSettings().harmony.mode == khord::Mode::diatonic);
+}
+
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -250,6 +300,7 @@ int main(int argc, char** argv)
     CHECK(temporary.createDirectory().wasOk());
     Library library(temporary.getChildFile("Presets"));
     Record record {juce::Uuid().toString(), {"Extended voicing", config}};
+    record.preset.settings.harmony.mood = khord::Mood::melancholy;
     record.preset.settings.performance.humanVelocity = 7;
     record.preset.settings.mappings.count = 1;
     record.preset.settings.mappings.entries[0] = {24, khord::SwitchTarget::inversion, 2, khord::SwitchMode::momentary};
@@ -264,15 +315,27 @@ int main(int argc, char** argv)
     CHECK(writePreset(exported, record.preset).wasOk());
     Preset parsed;
     CHECK(readPreset(exported, parsed).wasOk() && sameSettings(parsed.settings, record.preset.settings));
-    CHECK(decode(encode(record.preset).replace("\"version\": 3", "\"version\": 1"), parsed).wasOk());
+    const auto encoded = encode(record.preset);
+    const auto legacyPreset = juce::JSON::parse(encoded);
+    const auto legacyHarmony = legacyPreset["settings"]["harmony"];
+    CHECK(legacyHarmony.getDynamicObject() != nullptr);
+    legacyHarmony.getDynamicObject()->removeProperty("mood");
+    const auto legacy = juce::JSON::toString(legacyPreset);
+    CHECK(decode(legacy.replace("\"version\": 4", "\"version\": 1"), parsed).wasOk());
     CHECK(parsed.settings.performance.humanVelocity == 0);
-    CHECK(decode(encode(record.preset).replace("\"version\": 3", "\"version\": 2"), parsed).wasOk());
+    CHECK(decode(legacy.replace("\"version\": 4", "\"version\": 2"), parsed).wasOk());
     CHECK(parsed.settings.performance.humanVelocity == 7 && !parsed.settings.singleOctave()
         && parsed.settings.transposeOctaves == 0 && parsed.settings.octaveMappings == khord::defaultOctaveMappings());
-    CHECK(decode(encode(record.preset).replace("\"version\": 3", "\"version\": 99"), parsed).failed());
+    CHECK(decode(legacy.replace("\"version\": 4", "\"version\": 3"), parsed).wasOk());
+    CHECK(parsed.settings.harmony.mood == khord::Mood::off);
+    CHECK(decode(legacy, parsed).failed());
+    CHECK(decode(encoded.replace("\"version\": 4", "\"version\": 99"), parsed).failed());
     CHECK(decode("{\"format\":\"KhordPreset\"}", parsed).failed());
     auto invalid = record.preset;
     invalid.settings.outputChannel = 17;
+    CHECK(decode(encode(invalid), parsed).failed());
+    invalid = record.preset;
+    invalid.settings.harmony.mood = static_cast<khord::Mood>(8);
     CHECK(decode(encode(invalid), parsed).failed());
 
     processor.recallPreset(record);
@@ -296,6 +359,7 @@ int main(int argc, char** argv)
     CHECK(midi.isEmpty());
     CHECK(library.remove(record.id).wasOk() && library.list().empty());
     testEditorPreferences(temporary.getChildFile("Preferences.json"));
+    testMoodEditor(argc > 1 ? juce::File(juce::String(argv[1])) : juce::File{});
     CHECK(temporary.deleteRecursively());
 
     auto* settings = dynamic_cast<juce::TextButton*>(find(*editor, "Settings"));

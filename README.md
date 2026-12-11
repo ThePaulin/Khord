@@ -14,6 +14,11 @@ at C2 and inversion switches start at C4. **Octave −/+** transposes the output
 of the playable keys. Choose **Play style → Free Play** to play single notes or
 chords directly. See [keyboard and play style details](CHORD_ENGINE.md#c5-only-and-free-play).
 
+Open **Suggestions** and choose a **Mood** to shape the next four chord choices.
+**Calm** and **Bright** stay in the selected scale. **Melancholy** and **Tense**
+can offer a marked departure and then put **Home** first so you can play your
+way back to the selected tonic. [Mood behavior](CHORD_ENGINE.md#mood-suggestions)
+
 - [Milestone status and evidence](docs/IMPLEMENTATION_PLAN.md)
 - [Build instructions and dependency pins](docs/BUILDING.md)
 - [Release candidates](release/README.md)

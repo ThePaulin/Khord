@@ -8,6 +8,7 @@ namespace khord
 {
 enum class Mode { free, guided, diatonic };
 enum class Scale { ionian, dorian, phrygian, lydian, mixolydian, aeolian, locrian, harmonicMinor, count };
+enum class Mood { off, calm, bright, melancholy, tense };
 enum class Quality
 {
     major, minor, diminished, augmented, sus2, sus4, sixth, minor6,
@@ -19,6 +20,7 @@ enum class Quality
 inline constexpr std::array<const char*, 3> modeNames { "Free", "Guided", "Diatonic" };
 inline constexpr std::array<const char*, 8> scaleNames
     { "Major", "Dorian", "Phrygian", "Lydian", "Mixolydian", "Natural minor", "Locrian", "Harmonic minor" };
+inline constexpr std::array moodNames { "Mood off", "Calm", "Bright", "Melancholy", "Tense" };
 inline constexpr std::array<const char*, 22> qualityNames
     { "Major", "Minor", "Diminished", "Augmented", "Sus2", "Sus4", "6", "Minor 6",
       "Major 7", "Minor 7", "Dominant 7", "Half-diminished", "Diminished 7",
@@ -39,6 +41,7 @@ struct Harmony
     Scale scale = Scale::ionian;
     Mode mode = Mode::free;
     Quality quality = Quality::major;
+    Mood mood = Mood::off;
 };
 
 struct Voicing

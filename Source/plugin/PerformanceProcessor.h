@@ -36,7 +36,12 @@ public:
     khord::Settings readSettings() const;
     bool updateSettings(const khord::Settings&, bool recall = false);
     void setKeyboardMode(khord::KeyboardMode);
-    bool takeSnapshot(khord::ChordSnapshot& snapshot) noexcept { return snapshots.take(snapshot); }
+    bool takeSnapshot(khord::ChordSnapshot& snapshot) noexcept
+    {
+        const bool changed = snapshots.take(editorSnapshot);
+        snapshot = editorSnapshot;
+        return changed;
+    }
     void panic() noexcept { panicPending.store(true); }
     khord::HistoryOptions readHistoryOptions() const;
     bool updateHistoryOptions(khord::HistoryOptions);
@@ -85,6 +90,7 @@ private:
     RealtimeMailbox<Configuration> changes;
     RealtimeMailbox<khord::ChordSnapshot> snapshots;
     RealtimeMailbox<khord::HistorySnapshot> histories;
+    khord::ChordSnapshot editorSnapshot;
     khord::HistorySnapshot editorHistory;
     khord::ChordEngine engine;
     std::uint32_t lastHistoryRevision = 0;

@@ -9,6 +9,11 @@ bool ChordEngine::configure(const Settings& next, bool recall) noexcept
     if (!valid(next)) return false;
     flush = flush || recall || settings.keyboardMode != next.keyboardMode || settings.freePlay() != next.freePlay()
         || !(settings.activeMappings() == next.activeMappings()) || settings.inputChannel != next.inputChannel;
+    if (recall || !sameSuggestionHome(settings.harmony, next.harmony))
+    {
+        ++homeRevision;
+        active.departure = SuggestionKind::standard;
+    }
     switches.configure(next);
     if (recall) switches.clear();
     settings = next;
@@ -18,6 +23,8 @@ bool ChordEngine::configure(const Settings& next, bool recall) noexcept
 ChordSnapshot ChordEngine::snapshot() const noexcept
 {
     auto result = active;
+    result.previousHarmony = previous;
+    result.suggestionHome = settings.harmony;
     result.switches = switches.indicators();
     result.generated = scheduler.sounding();
     result.rejected = rejected;
@@ -55,6 +62,8 @@ void ChordEngine::start(int note, const Held& data, int sample, Output& out, boo
     stop(sample, out);
     active.pitches = data.chord.pitches;
     active.trigger = note;
+    active.lastPlayedRoot = note;
+    active.departure = data.homeRevision == homeRevision ? data.departure : SuggestionKind::standard;
     active.velocity = data.velocity;
     active.quality = data.quality;
     active.diatonic = data.diatonic;
@@ -90,6 +99,8 @@ void ChordEngine::panic(int sample, Output& out) noexcept
     while (last >= 0) remove(last);
     switches.clearHeld();
     previous.size = 0;
+    active.lastPlayedRoot = -1;
+    active.departure = SuggestionKind::standard;
     rejected = -1;
 }
 
@@ -133,10 +144,12 @@ void ChordEngine::handle(const Event& event, Output& out) noexcept
     }
     if (pressed)
     {
-        auto current = effective();
-        if (suggestion && current.harmony.mode != Mode::diatonic)
-            current.harmony.quality = static_cast<Quality>(event.argument);
-        const auto chord = makeChord(event.note, current.harmony);
+        const auto current = effective();
+        const Suggestion choice {event.note, static_cast<Quality>(event.argument & 0xff),
+                                 static_cast<SuggestionKind>(event.argument >> 8)};
+        const bool moodSuggestion = suggestion && choice.kind >= SuggestionKind::inKey;
+        if (moodSuggestion && current.harmony.mood == Mood::off) return;
+        const auto chord = suggestion ? suggestionChord(current.harmony, choice) : makeChord(event.note, current.harmony);
         auto pitches = voice(chord, current.voicing, previous);
         const int shift = suggestion ? 0 : current.transpose();
         auto& notes = pitches.pitches;
@@ -151,9 +164,12 @@ void ChordEngine::handle(const Event& event, Output& out) noexcept
         stopReplay();
         Held data;
         data.chord = pitches;
-        data.quality = current.harmony.quality;
+        data.diatonic = moodSuggestion ? choice.kind == SuggestionKind::inKey || choice.kind == SuggestionKind::home
+                                      : current.harmony.mode == Mode::diatonic;
+        data.quality = suggestion && (!data.diatonic || moodSuggestion) ? choice.quality : current.harmony.quality;
+        if (moodSuggestion && leavesHome(choice.kind)) data.departure = choice.kind;
+        data.homeRevision = homeRevision;
         data.velocity = event.velocity;
-        data.diatonic = current.harmony.mode == Mode::diatonic;
         data.fromUi = event.fromUi;
         push(id, data);
         start(event.note, data, event.sample, out);

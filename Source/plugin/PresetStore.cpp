@@ -10,7 +10,7 @@ namespace khord::presets
 {
 namespace
 {
-constexpr int schema = 3;
+constexpr int schema = 4;
 constexpr int maxBytes = 64 * 1024;
 std::mutex libraryWrites;
 std::mutex preferenceWrites;
@@ -43,7 +43,8 @@ juce::var json(const Preset& preset)
     return object({{"format", "KhordPreset"}, {"version", schema}, {"name", preset.name},
         {"settings", object({
             {"harmony", object({{"key", h.tonic}, {"scale", static_cast<int>(h.scale)},
-                                {"mode", static_cast<int>(h.mode)}, {"quality", static_cast<int>(h.quality)}})},
+                                {"mode", static_cast<int>(h.mode)}, {"quality", static_cast<int>(h.quality)},
+                                {"mood", static_cast<int>(h.mood)}})},
             {"voicing", object({{"inversion", v.inversion}, {"spread", v.spread}, {"smooth", v.smooth},
                                 {"autoBass", v.autoBass}, {"bassOctave", v.bassOctave}})},
             {"performance", object({{"mode", static_cast<int>(p.mode)}, {"intervalMs", p.intervalMs},
@@ -151,6 +152,8 @@ juce::Result readJson(const juce::var& value, Preset& target)
     if (version >= 3 && (!settings.read("keyboardMode", s.keyboardMode) || !settings.read("transposeOctaves", s.transposeOctaves)
         || !settings.read("octaveSwitchDefault", s.octaveMappings.defaultMode) || !readMappings(settings.get("octaveMappings"), s.octaveMappings)))
         return juce::Result::fail("The keyboard settings are invalid.");
+    if (version >= 4 && !harmony.read("mood", s.harmony.mood))
+        return juce::Result::fail("The mood setting is invalid.");
     if (!valid(s)) return juce::Result::fail("A setting is out of range or keyswitch notes are duplicated.");
     target = std::move(next);
     return juce::Result::ok();
@@ -198,7 +201,7 @@ bool sameSettings(const Settings& a, const Settings& b) noexcept
     const auto& x = a.performance;
     const auto& y = b.performance;
     return a.harmony.tonic == b.harmony.tonic && a.harmony.scale == b.harmony.scale
-        && a.harmony.mode == b.harmony.mode && a.harmony.quality == b.harmony.quality
+        && a.harmony.mode == b.harmony.mode && a.harmony.quality == b.harmony.quality && a.harmony.mood == b.harmony.mood
         && a.voicing.inversion == b.voicing.inversion && a.voicing.spread == b.voicing.spread
         && a.voicing.smooth == b.voicing.smooth && a.voicing.autoBass == b.voicing.autoBass
         && a.voicing.bassOctave == b.voicing.bassOctave && a.mappings == b.mappings

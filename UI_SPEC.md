@@ -3,6 +3,11 @@ See references/ui-concept.png and the three cropped views. These are illustrativ
 
 Main: header with preset name, settings, preset manager, panic; harmony and chord quality sections around central chord/note readout; voicing and performance controls; bass and sustain toggles; optional four clickable suggestions; collapsible history; keyboard at bottom. Mouse down/up mirrors MIDI note lifecycle; release on focus loss. Highlight assigned switches, active switches, input trigger and output notes distinctly, including overlapping roles. Keyboard range scrollable, mapping labels visible. Controls have tooltips and accessible names.
 
+The Suggestions row contains a Mood menu and up to four hold-to-play chord
+buttons. An asterisk marks a chromatic mood choice. After playing one, the
+first button offers **Home** with the tonic note. The Mood menu is disabled in
+Free Play and follows the Suggestions row's visibility.
+
 The performance toolbar independently toggles Harmony, Chord readout, Play
 controls, Suggestions, History, and C5 Only keyswitch labels. The keyboard and
 its mode selector stay available. In C5 Only, the current mapping names sit below

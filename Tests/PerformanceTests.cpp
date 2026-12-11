@@ -4,8 +4,86 @@
 
 using namespace khord;
 
+static void testMoods()
+{
+    Settings settings;
+    auto& harmony = settings.harmony;
+    harmony.mode = Mode::diatonic;
+    const auto calm = [&] { harmony.mood = Mood::calm; return suggest(harmony, settings.voicing, 60, {}); }();
+    harmony.mood = Mood::bright;
+    const auto bright = suggest(harmony, settings.voicing, 60, {});
+    CHECK(calm.front().root != bright.front().root);
+
+    for (auto mode : {Mode::free, Mode::guided, Mode::diatonic})
+        for (int scale = 0; scale < static_cast<int>(Scale::count); ++scale)
+            for (auto mood : {Mood::calm, Mood::bright, Mood::melancholy, Mood::tense})
+            {
+                Harmony selected {4, static_cast<Scale>(scale), mode, Quality::major9, mood};
+                const auto choices = suggest(selected, settings.voicing, 64, {});
+                int departures = 0;
+                for (const auto& choice : choices)
+                {
+                    const auto chord = suggestionChord(selected, choice);
+                    CHECK(chord.root >= 0);
+                    bool chromatic = false;
+                    for (std::size_t i = 0; i < chord.intervals.size; ++i)
+                        chromatic |= !inScale((chord.root + chord.intervals.notes[i]) % 12, selected);
+                    CHECK(chromatic == leavesHome(choice.kind));
+                    if (chromatic)
+                    {
+                        ++departures;
+                        const auto returns = suggest(selected, settings.voicing, choice.root, {}, choice.kind);
+                        CHECK(returns.front().kind == SuggestionKind::home && returns.front().root % 12 == selected.tonic);
+                        for (const auto& landing : returns) CHECK(!leavesHome(landing.kind));
+                    }
+                    else if (mode == Mode::diatonic) CHECK(chord.intervals.size == 5);
+                }
+                CHECK(departures <= 1);
+                if (mood == Mood::calm || mood == Mood::bright) CHECK(departures == 0);
+            }
+
+    harmony.mood = Mood::melancholy;
+    const auto melancholy = suggest(harmony, settings.voicing, 60, {});
+    CHECK(melancholy.back().kind == SuggestionKind::borrowed);
+    harmony.mood = Mood::tense;
+    const auto tense = suggest(harmony, settings.voicing, 60, {});
+    const auto secondary = tense.back();
+    CHECK(secondary.kind == SuggestionKind::secondaryDominant && secondary.root == 62);
+
+    ChordEngine engine;
+    ChordEngine::Output out;
+    CHECK(engine.configure(settings));
+    auto play = [&](const Suggestion& choice, bool pressed)
+    {
+        const Event event {0, pressed ? ChordEngine::suggestOn : ChordEngine::suggestOff,
+                           static_cast<std::uint8_t>(choice.root), 100, true, choice.commandArgument()};
+        engine.process(&event, 1, out);
+    };
+    play(secondary, true);
+    CHECK(out.size == 4 && out.events[0].note == 62 && out.events[1].note == 66 && out.events[3].note == 72);
+    play(secondary, false);
+    CHECK(out.size == 4 && out.events[1].status == 0x80 && out.events[1].note == 66);
+    const auto departed = engine.snapshot();
+    CHECK(departed.trigger < 0 && departed.lastPlayedRoot == 62 && departed.departure == secondary.kind);
+    CHECK(sameSuggestionHome(engine.effective().harmony, harmony));
+
+    const auto returns = suggest(harmony, settings.voicing, departed.lastPlayedRoot, departed.previousHarmony, departed.departure);
+    CHECK(returns[0].kind == SuggestionKind::home && returns[0].root == 60 && returns[1].root == 67);
+    play(returns[0], true);
+    CHECK(out.size == 3 && out.events[0].note == 60 && out.events[1].note == 64 && out.events[2].note == 67);
+    CHECK(!leavesHome(engine.snapshot().departure));
+    play(returns[0], false);
+    play(secondary, true);
+    harmony.tonic = 4;
+    CHECK(engine.configure(settings));
+    CHECK(!leavesHome(engine.snapshot().departure));
+    play(secondary, false);
+    CHECK(out.size == 4 && engine.snapshot().trigger < 0);
+}
+
 int main()
 {
+    testMoods();
     ChordEngine engine;
     ChordEngine::Output out;
     engine.prepare(1000);

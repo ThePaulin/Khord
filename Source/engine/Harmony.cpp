@@ -123,7 +123,8 @@ bool valid(const Harmony& h) noexcept
 {
     return h.tonic >= 0 && h.tonic < 12 && h.scale >= Scale::ionian && h.scale < Scale::count
         && h.mode >= Mode::free && h.mode <= Mode::diatonic
-        && h.quality >= Quality::major && h.quality < Quality::count;
+        && h.quality >= Quality::major && h.quality < Quality::count
+        && h.mood >= Mood::off && h.mood <= Mood::tense;
 }
 
 bool valid(const Voicing& v) noexcept
