@@ -1,12 +1,15 @@
 #include "PerformanceEditor.h"
 #include "PresetPanel.h"
 
+#include <cmath>
 #include <functional>
 
 namespace
 {
 const juce::Colour ivory(0xffe6d9bd), charcoal(0xff292a2b), panel(0xff353637), amber(0xffffb340);
 const juce::Colour teal(0xff49c5b1), orange(0xffe77735), violet(0xffbba0e8), blue(0xff9bc6fb);
+const juce::Colour activeSwitch(0xffcfff56);
+constexpr std::array inversionNames {"Root position", "First", "Second", "Third", "Fourth", "Fifth", "Sixth"};
 
 juce::Font face(float size, bool bold = false)
 {
@@ -16,6 +19,16 @@ juce::Font face(float size, bool bold = false)
 juce::String noteName(int note)
 {
     return juce::String(khord::pitchNames[static_cast<std::size_t>(note % 12)]) + juce::String(note / 12 - 1);
+}
+
+juce::String switchName(const khord::Mapping& mapping)
+{
+    const auto value = static_cast<std::size_t>(mapping.value);
+    if (mapping.target == khord::SwitchTarget::quality) return khord::qualityNames[value];
+    if (mapping.target == khord::SwitchTarget::inversion)
+        return value == 0 ? inversionNames[0] : juce::String(inversionNames[value]) + " inversion";
+    return juce::String(khord::switchTargets[static_cast<std::size_t>(mapping.target)])
+        + (mapping.value != 0 ? " on" : " off");
 }
 
 void caption(juce::Label& label, const juce::String& text)
@@ -105,14 +118,17 @@ public:
         };
     }
 
-    void showRole(int currentRole, bool inKey, bool enabled)
+    void showRole(int currentRole, bool inKey, bool enabled, const juce::String& assignment, bool highlightSwitch)
     {
-        if (role == currentRole && guided == inKey && isEnabled() == enabled) return;
+        if (role == currentRole && guided == inKey && isEnabled() == enabled
+            && switchAssignment == assignment && neonSwitch == highlightSwitch) return;
         setEnabled(enabled);
         role = currentRole;
         guided = inKey;
+        switchAssignment = assignment;
+        neonSwitch = highlightSwitch;
         juce::String description = enabled ? "Hold to play." : "Outside the playable C5 octave.";
-        if (role & 1) description = "Assigned keyswitch.";
+        if (role & 1) description = "Keyswitch: " + assignment + ".";
         if (role & 2) description += " Switch active.";
         if (role & 4) description += " Active trigger.";
         if (role & 8) description += " Generated note.";
@@ -149,7 +165,7 @@ public:
             g.setFont(face(10, true));
             g.drawText(letter, row, juce::Justification::centred);
         };
-        if (role & 1) mark(violet, role & 2 ? "S*" : "S");
+        if (role & 1) mark(neonSwitch ? activeSwitch : violet, role & 2 ? "S*" : "S");
         if (role & 4) mark(teal, "T");
         if (role & 8) mark(blue, "O");
         if (role & 16) mark(orange, "!");
@@ -170,12 +186,16 @@ public:
 
 private:
     int midi, role = 0;
-    bool black, sounding = false, guided = false;
+    juce::String switchAssignment;
+    bool black, sounding = false, guided = false, neonSwitch = false;
 };
 
 class Keyboard final : public juce::Component
 {
 public:
+    static constexpr int compactHeight = 100, normalHeight = 112;
+    static constexpr int maxLabelHeight = 360;
+
     explicit Keyboard(PerformanceProcessor& processor)
     {
         for (int note = 0; note < 128; ++note)
@@ -186,34 +206,66 @@ public:
             if (!black) key->toBack();
             keys[note] = std::move(key);
         }
-        setOctaveLayout(false);
+        layoutKeys();
     }
 
     void setOctaveLayout(bool singleOctave)
     {
+        compact = singleOctave;
+        layoutKeys();
+    }
+
+    void setLabelHeight(int height)
+    {
+        if (labelHeight == height) return;
+        const bool keyHeightChanged = (labelHeight == 0) != (height == 0);
+        labelHeight = height;
+        if (keyHeightChanged) layoutKeys();
+        else fitLabels();
+        repaint();
+    }
+
+    void layoutKeys()
+    {
         // Fit C2–B5 at the minimum editor width so all default switches are visible.
-        const int width = singleOctave ? 27 : 30;
+        const int width = compact ? 27 : 30;
+        keysHeight = compact && labelHeight > 0 ? compactHeight : normalHeight;
         int x = 0;
         for (int note = 0; note < 128; ++note)
         {
             positions[note] = x;
             if (isAccidental(note))
-                keys[note]->setBounds(x - width / 3, 0, 2 * width / 3, 72);
+                keys[note]->setBounds(x - width / 3, 0, 2 * width / 3, keysHeight * 9 / 14);
             else
             {
-                keys[note]->setBounds(x, 0, width, 112);
+                keys[note]->setBounds(x, 0, width, keysHeight);
                 x += width;
             }
         }
-        setSize(x, 112);
+        pianoWidth = x;
+        fitLabels();
     }
 
     void show(const khord::ChordSnapshot& snapshot, const khord::Settings& config)
     {
+        const auto& mappings = config.activeMappings();
+        if (!(namedMappings == mappings))
+        {
+            namedMappings = mappings;
+            names.fill({});
+            for (std::size_t i = 0; i < mappings.count; ++i)
+                names[mappings.entries[i].note] = switchName(mappings.entries[i]);
+            fitLabels();
+            repaint();
+        }
+        if (switchIndicators != snapshot.switches)
+        {
+            switchIndicators = snapshot.switches;
+            repaint();
+        }
         std::array<int, 128> roles {};
         if (!config.freePlay() || config.singleOctave())
         {
-            const auto& mappings = config.activeMappings();
             for (std::size_t i = 0; i < mappings.count; ++i)
             {
                 const auto note = mappings.entries[i].note;
@@ -229,7 +281,40 @@ public:
             if (snapshot.manualInputs[note]) roles[note] |= 4;
             if (snapshot.manualOutputs[note]) roles[note] |= 8;
             keys[note]->showRole(roles[note], enabled && !config.freePlay()
-                && config.harmony.mode != khord::Mode::free && khord::inScale(note, config.harmony), enabled);
+                && config.harmony.mode != khord::Mode::free && khord::inScale(note, config.harmony), enabled,
+                names[note], config.singleOctave() && (roles[note] & 2) != 0);
+        }
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        if (labelHeight == 0) return;
+        g.setColour(juce::Colour(0xff222324));
+        g.fillRect(0, keysHeight, getWidth(), labelHeight);
+        const auto style = labelStyle();
+        const auto regular = face(style.fontSize);
+        const auto bold = face(style.fontSize, true);
+        for (std::size_t i = 0; i < namedMappings.count; ++i)
+        {
+            const auto note = namedMappings.entries[i].note;
+            const auto active = switchIndicators[note] == 2;
+            const auto x = static_cast<float>(keys[note]->getBounds().getCentreX());
+            const auto y = static_cast<float>(keysHeight);
+            const auto lead = style.leadFor(note);
+            const auto labelOrigin = juce::Point<float>{x + lead * style.run, y + 5.0f + lead * style.rise};
+            juce::Path connector;
+            connector.startNewSubPath(x, y);
+            connector.lineTo(x, y + 5.0f);
+            connector.lineTo(labelOrigin);
+            g.setColour(active ? activeSwitch : violet.withAlpha(0.72f));
+            g.strokePath(connector, juce::PathStrokeType(active ? 2.0f : 1.0f));
+
+            const juce::Graphics::ScopedSaveState state(g);
+            g.addTransform(juce::AffineTransform::rotation(style.angle).translated(labelOrigin));
+            g.setColour(active ? activeSwitch : violet);
+            g.setFont(active ? bold : regular);
+            g.drawText(names[note], LabelStyle::textGap, -style.textHeight / 2, style.textWidth, style.textHeight,
+                       juce::Justification::centredLeft, false);
         }
     }
 
@@ -243,6 +328,46 @@ public:
     }
 
 private:
+    struct LabelStyle
+    {
+        static constexpr float angle = juce::degreesToRadians(62.0f);
+        static constexpr int textGap = 3;
+        float fontSize, stagger;
+        int textWidth, textHeight;
+        float run = std::cos(angle), rise = std::sin(angle);
+
+        float leadFor(int note) const { return 4.0f + (note % 2 != 0 ? stagger : 0.0f); }
+    };
+
+    LabelStyle labelStyle() const
+    {
+        constexpr float minHeight = 96.0f;
+        const auto height = std::max(minHeight, static_cast<float>(labelHeight));
+        const auto scale = (height - minHeight) / (maxLabelHeight - minHeight);
+        const auto fontSize = juce::jmap(scale, 11.5f, 20.5f);
+        // Stagger adjacent labels further along their lines as the type grows.
+        return {fontSize, juce::jmap(scale, 8.0f, 160.0f),
+                juce::roundToInt(fontSize * 9.6f), juce::roundToInt(fontSize) + 3};
+    }
+
+    void fitLabels()
+    {
+        int width = pianoWidth;
+        if (labelHeight > 0)
+        {
+            const auto style = labelStyle();
+            // Keep the longest label scrollable even at the right edge of the piano.
+            for (std::size_t i = 0; i < namedMappings.count; ++i)
+            {
+                const auto note = namedMappings.entries[i].note;
+                const auto reach = (style.leadFor(note) + LabelStyle::textGap + style.textWidth) * style.run
+                    + style.textHeight * 0.5f * style.rise;
+                width = std::max(width, keys[note]->getBounds().getCentreX() + static_cast<int>(std::ceil(reach)));
+            }
+        }
+        setSize(width, keysHeight + labelHeight);
+    }
+
     static bool isAccidental(int note)
     {
         const auto pitch = note % 12;
@@ -250,12 +375,19 @@ private:
     }
     std::array<std::unique_ptr<Key>, 128> keys;
     std::array<int, 128> positions {};
+    std::array<juce::String, 128> names;
+    std::array<std::uint8_t, 128> switchIndicators {};
+    khord::Mappings namedMappings;
+    int labelHeight = 0, keysHeight = normalHeight, pianoWidth = 0;
+    bool compact = false;
 };
 }
 
 class PerformanceEditor::Interface final : public juce::Component, private juce::TableListBoxModel,
                                            private juce::FocusChangeListener
 {
+    using Sections = khord::presets::PerformanceSections;
+
 public:
     explicit Interface(PerformanceProcessor& p)
         : processor(p), keyboard(p), presetPanel(p)
@@ -299,7 +431,7 @@ public:
         control(quality, "Chord quality", "Chord formula, or chord depth in Diatonic mode.", khord::qualityNames,
                 [&](int i) { modify([&](auto& s) { s.harmony.quality = static_cast<khord::Quality>(i); }); });
         control(inversion, "Inversion", "Select which chord tone is lowest above the auto bass.",
-                std::array{"Root position", "First", "Second", "Third", "Fourth", "Fifth", "Sixth"},
+                inversionNames,
                 [&](int i) { modify([&](auto& s) { s.voicing.inversion = i; }); });
 
         toggle(spread, "Spread", "Move alternating upper voices up an octave.", [&](bool b) { modify([&](auto& s) { s.voicing.spread = b; }); });
@@ -310,7 +442,7 @@ public:
         control(keyboardMode, "Keyboard", "Choose the full keyboard or play only C5-B5, with separate keyswitches.",
                 khord::keyboardModeNames, [&](int i)
         {
-            modify([&](auto& s) { s.keyboardMode = static_cast<khord::KeyboardMode>(i); });
+            processor.setKeyboardMode(static_cast<khord::KeyboardMode>(i));
             poll();
         });
         control(performanceMode, "Play style", "Choose how Khord plays chords, or play your own notes with Free Play.",
@@ -330,7 +462,7 @@ public:
         numeric(humanVelocity, "Velocity variation", "Maximum velocity randomization.", 0, 30, "",
                 [&](int i) { modify([&](auto& s) { s.performance.humanVelocity = i; }); });
 
-        toggle(showSuggestions, "Suggestions", "Show four chord suggestions in the performance view.",
+        toggle(showSuggestions, "Show suggestions", "Show four chord suggestions in the performance view.",
                [&](bool enabled) { processor.setSuggestionsEnabled(enabled); layoutVisibility(); });
         toggle(captureHistory, "Capture history", "Add played chords to history.",
                [&](bool enabled) { modifyHistory([&](auto& h) { h.enabled = enabled; }); });
@@ -356,12 +488,19 @@ public:
             };
             addAndMakeVisible(button);
         }
-        setupButton(historyToggle, "Show history", "Open or collapse the chord history.", [&]
-        {
-            historyOpen = !historyOpen;
-            historyToggle.setButtonText(historyOpen ? "Hide history" : "Show history");
-            layoutVisibility();
-        });
+        const auto sections = processor.readSections();
+        section(harmonySection, "Harmony", "Show or collapse harmony, key, scale, chord quality and inversion.",
+                sections, &Sections::harmony);
+        section(readoutSection, "Chord readout", "Show or collapse the current chord and notes.",
+                sections, &Sections::readout);
+        section(playSection, "Play controls", "Show or collapse the voicing and play style controls.",
+                sections, &Sections::playControls);
+        section(suggestionsSection, "Suggestions", "Show or collapse the chord suggestions.",
+                sections, &Sections::suggestions);
+        section(historySection, "History", "Show or collapse the chord history.",
+                sections, &Sections::history);
+        section(labelsSection, "Keyswitch labels", "Show or collapse C5 Only keyswitch labels.",
+                sections, &Sections::keyswitchLabels);
         setupButton(replayAll, "Replay all", "Replay the captured sequence.", [&] { processor.replayHistory(); });
         setupButton(clearHistory, "Clear", "Clear captured chords.", [&] { processor.clearHistory(); });
         historyView.setViewedComponent(&historyRow, false);
@@ -499,7 +638,7 @@ public:
             identify(lo, "Octave -", config.singleOctave() ? "Transpose C5 down an octave." : "Scroll down by an octave.");
             identify(hi, "Octave +", config.singleOctave() ? "Transpose C5 up an octave." : "Scroll up by an octave.");
             refreshMapping(config);
-            resized();
+            layoutVisibility();
         }
         else if (!(config.activeMappings() == shownMappings)) refreshMapping(config);
         const auto octaves = config.transposeOctaves;
@@ -555,7 +694,7 @@ public:
         g.setColour(teal);
         g.fillRect(18, 18, 4, 40);
         drawPanel(g, surface);
-        if (!editing && !managing)
+        if (!editing && !managing && readoutSection.getToggleState())
         {
             g.setColour(juce::Colour(0xff1a1b1b));
             g.fillRoundedRectangle(display.toFloat(), 5);
@@ -736,6 +875,27 @@ private:
         addAndMakeVisible(button);
     }
 
+    void section(juce::TextButton& button, const char* name, const char* description,
+                 const Sections& sections, bool Sections::* field)
+    {
+        const auto setOpen = [&button](bool expanded)
+        {
+            button.setToggleState(expanded, juce::dontSendNotification);
+            button.setButtonText((expanded ? "-  " : "+  ") + button.getName());
+        };
+        setupButton(button, name, description, [this, &button, setOpen, field]
+        {
+            const auto expanded = !button.getToggleState();
+            setOpen(expanded);
+            processor.setSectionOpen(field, expanded);
+            layoutVisibility();
+        });
+        button.setToggleable(true);
+        button.setColour(juce::TextButton::buttonOnColourId, teal.darker(0.68f));
+        button.setColour(juce::TextButton::textColourOnId, ivory);
+        setOpen(sections.*field);
+    }
+
     void toggle(juce::ToggleButton& button, const char* name, const char* description, std::function<void(bool)> action)
     {
         button.setButtonText(name);
@@ -822,7 +982,7 @@ private:
         const auto target = static_cast<khord::SwitchTarget>(mappingFunction.value.getSelectedId() - 1);
         if (target == khord::SwitchTarget::quality) populate(mappingValue.value, khord::qualityNames);
         else if (target == khord::SwitchTarget::inversion)
-            populate(mappingValue.value, std::array{"Root position", "First", "Second", "Third", "Fourth", "Fifth", "Sixth"});
+            populate(mappingValue.value, inversionNames);
         else populate(mappingValue.value, std::array{"Off", "On"});
         select(mappingValue, selectedValue);
     }
@@ -874,24 +1034,39 @@ private:
         presetsButton.setVisible(performance);
         back.setVisible(!performance);
         presetPanel.setVisible(managing);
-        for (auto* field : {&keyboardMode, &mode, &tonic, &scale, &quality, &inversion, &performanceMode}) field->visible(performance);
+        const bool showHarmony = performance && harmonySection.getToggleState();
+        const bool showReadout = performance && readoutSection.getToggleState();
+        const bool showPlay = performance && playSection.getToggleState();
+        keyboardMode.label.setVisible(false);
+        keyboardMode.value.setVisible(performance);
+        for (auto* field : {&mode, &tonic, &scale, &quality, &inversion}) field->visible(showHarmony);
+        performanceMode.visible(showPlay);
         for (auto* field : {&inputChannel, &outputChannel, &bassRegister, &displayScale, &globalSwitch,
                             &mappingFunction, &mappingValue, &mappingNote, &mappingMode}) field->visible(editing);
-        for (auto* item : {&spread, &smooth, &bass, &sustain}) item->setVisible(performance);
-        for (auto* item : {&mainDisplay, &noteDisplay, &legend}) item->setVisible(performance);
+        for (auto* item : {&spread, &smooth, &bass, &sustain}) item->setVisible(showPlay);
+        mainDisplay.setVisible(showReadout);
+        noteDisplay.setVisible(showReadout);
+        legend.setVisible(performance);
         for (auto* item : {&mappingStatus, &mappingHeader, &mappingHint}) item->setVisible(editing);
         for (auto* item : {&apply, &remove, &learn, &addMapping}) item->setVisible(editing);
         mappingTable.setVisible(editing);
-        for (auto* number : {&interval, &gate, &velocity, &humanTime, &humanVelocity}) number->visible(performance);
+        for (auto* number : {&interval, &gate, &velocity, &humanTime, &humanVelocity}) number->visible(showPlay);
         for (auto* item : {&showSuggestions, &captureHistory, &captureTiming}) item->setVisible(editing);
         historyCapacity.visible(editing);
-        const bool showChords = performance && processor.getSuggestionsEnabled();
+        for (auto* item : {&harmonySection, &readoutSection, &playSection, &historySection}) item->setVisible(performance);
+        suggestionsSection.setVisible(performance && processor.getSuggestionsEnabled());
+        labelsSection.setVisible(performance && shownKeyboardMode == khord::KeyboardMode::singleOctave);
+        const bool showChords = suggestionsSection.isVisible() && suggestionsSection.getToggleState();
         suggestionLabel.setVisible(showChords);
-        for (auto& button : suggestionButtons) button.setVisible(showChords);
-        historyToggle.setVisible(performance);
-        replayAll.setVisible(performance && historyOpen);
-        clearHistory.setVisible(performance && historyOpen);
-        historyView.setVisible(performance && historyOpen);
+        for (auto& button : suggestionButtons)
+        {
+            if (!showChords && button.isDown()) button.setState(juce::Button::buttonNormal);
+            button.setVisible(showChords);
+        }
+        const bool showHistory = performance && historySection.getToggleState();
+        replayAll.setVisible(showHistory);
+        clearHistory.setVisible(showHistory);
+        historyView.setVisible(showHistory);
         keyboardView.setVisible(performance);
         lo.setVisible(performance);
         hi.setVisible(performance);
@@ -924,45 +1099,75 @@ private:
 
     void layoutPerformance(juce::Rectangle<int> content)
     {
-        auto keyboardArea = content.removeFromBottom(159);
-        auto noteGuide = keyboardArea.removeFromTop(30);
-        hi.setBounds(noteGuide.removeFromRight(86));
-        lo.setBounds(noteGuide.removeFromRight(86).withTrimmedRight(6));
-        const bool transposing = shownKeyboardMode == khord::KeyboardMode::singleOctave;
-        transposeLabel.setVisible(transposing);
-        if (transposing) transposeLabel.setBounds(noteGuide.removeFromRight(102));
-        legend.setBounds(noteGuide);
-        keyboardView.setBounds(keyboardArea.withTrimmedTop(5));
-        fields(content.removeFromTop(57), std::array{&keyboardMode, &mode, &tonic, &scale, &quality, &inversion});
-        content.removeFromTop(11);
-        display = content.removeFromTop(94);
-        auto readout = display.reduced(16, 7);
-        mainDisplay.setBounds(readout.removeFromTop(56));
-        noteDisplay.setBounds(readout.removeFromTop(30));
-        content.removeFromTop(7);
-        auto toggles = content.removeFromTop(31);
-        for (auto* item : {&spread, &smooth, &bass, &sustain}) item->setBounds(toggles.removeFromLeft(144));
-        auto controls = content.removeFromTop(56);
-        const auto width = controls.getWidth() / 6;
-        performanceMode.place(controls.removeFromLeft(width).withTrimmedRight(9));
-        for (auto* item : {&interval, &gate, &velocity, &humanTime, &humanVelocity})
-            item->place(controls.removeFromLeft(width).withTrimmedRight(7));
-
-        if (processor.getSuggestionsEnabled())
+        auto toolbar = content.removeFromTop(32);
+        keyboardMode.value.setBounds(toolbar.removeFromLeft(130).withTrimmedRight(8));
+        const std::array sections {&harmonySection, &readoutSection, &playSection,
+                                   &suggestionsSection, &historySection, &labelsSection};
+        int visibleSections = 0;
+        for (const auto* item : sections)
+            if (item->isVisible()) ++visibleSections;
+        const int labelButtonExtra = labelsSection.isVisible() ? 18 : 0;
+        const auto sectionWidth = juce::jlimit(0, 132, (toolbar.getWidth() - labelButtonExtra) / std::max(1, visibleSections));
+        for (auto* item : sections)
         {
-            auto row = content.removeFromTop(32);
+            if (!item->isVisible()) continue;
+            const auto width = sectionWidth + (item == &labelsSection ? labelButtonExtra : 0);
+            item->setBounds(toolbar.removeFromLeft(width).withTrimmedRight(4));
+        }
+        content.removeFromTop(4);
+
+        const bool showLabels = labelsSection.isVisible() && labelsSection.getToggleState();
+        if (harmonySection.getToggleState())
+            fields(content.removeFromTop(53), std::array{&mode, &tonic, &scale, &quality, &inversion});
+        if (readoutSection.getToggleState())
+        {
+            display = content.removeFromTop(showLabels ? 62 : 94);
+            auto readout = display.reduced(16, showLabels ? 3 : 7);
+            mainDisplay.setFont(face(showLabels ? 36.0f : 48.0f, true));
+            mainDisplay.setBounds(readout.removeFromTop(showLabels ? 36 : 56));
+            noteDisplay.setBounds(readout);
+            content.removeFromTop(5);
+        }
+        if (playSection.getToggleState())
+        {
+            auto toggles = content.removeFromTop(25);
+            for (auto* item : {&spread, &smooth, &bass, &sustain}) item->setBounds(toggles.removeFromLeft(144));
+            auto controls = content.removeFromTop(52);
+            const auto width = controls.getWidth() / 6;
+            performanceMode.place(controls.removeFromLeft(width).withTrimmedRight(9));
+            for (auto* item : {&interval, &gate, &velocity, &humanTime, &humanVelocity})
+                item->place(controls.removeFromLeft(width).withTrimmedRight(7));
+        }
+
+        if (suggestionLabel.isVisible())
+        {
+            auto row = content.removeFromTop(30);
             suggestionLabel.setBounds(row.removeFromLeft(100));
             const auto chordWidth = row.getWidth() / 4;
             for (auto& button : suggestionButtons)
                 button.setBounds(row.removeFromLeft(chordWidth).withTrimmedRight(6));
-            content.removeFromTop(5);
+            content.removeFromTop(3);
         }
-        auto historyBar = content.removeFromTop(30);
-        historyToggle.setBounds(historyBar.removeFromLeft(128));
-        historyBar.removeFromLeft(6);
-        replayAll.setBounds(historyBar.removeFromLeft(100).withTrimmedRight(5));
-        clearHistory.setBounds(historyBar.removeFromLeft(75));
-        historyView.setBounds(content.removeFromTop(45));
+        if (historySection.getToggleState())
+        {
+            auto row = content.removeFromTop(43);
+            replayAll.setBounds(row.removeFromLeft(100).withTrimmedRight(5).withHeight(32));
+            clearHistory.setBounds(row.removeFromLeft(75).withTrimmedRight(6).withHeight(32));
+            historyView.setBounds(row);
+        }
+
+        constexpr int noteGuideHeight = 30, gap = 5;
+        const int keyboardHeight = (showLabels ? Keyboard::compactHeight : Keyboard::normalHeight)
+            + noteGuideHeight + gap + keyboardView.getScrollBarThickness();
+        const auto labelHeight = showLabels ? juce::jlimit(0, Keyboard::maxLabelHeight, content.getHeight() - keyboardHeight) : 0;
+        keyboard.setLabelHeight(labelHeight);
+        auto keyboardArea = content.removeFromBottom(keyboardHeight + labelHeight);
+        auto noteGuide = keyboardArea.removeFromTop(noteGuideHeight);
+        hi.setBounds(noteGuide.removeFromRight(86));
+        lo.setBounds(noteGuide.removeFromRight(86).withTrimmedRight(6));
+        if (transposeLabel.isVisible()) transposeLabel.setBounds(noteGuide.removeFromRight(102));
+        legend.setBounds(noteGuide);
+        keyboardView.setBounds(keyboardArea.withTrimmedTop(gap));
     }
 
     void layoutSettings(juce::Rectangle<int> content)
@@ -997,7 +1202,8 @@ private:
     Number interval, gate, velocity, humanTime, humanVelocity, historyCapacity;
     juce::Label suggestionLabel, historyHint;
     std::array<juce::TextButton, 4> suggestionButtons;
-    juce::TextButton historyToggle, replayAll, clearHistory;
+    juce::TextButton harmonySection, readoutSection, playSection, suggestionsSection, historySection, labelsSection;
+    juce::TextButton replayAll, clearHistory;
     juce::Component historyRow;
     juce::Viewport historyView;
     std::vector<std::unique_ptr<juce::TextButton>> historyButtons;
@@ -1008,7 +1214,7 @@ private:
     std::array<khord::Suggestion, 4> suggested, playingSuggestions;
     std::array<bool, 4> suggestionHeld {};
     int lastSuggestionRoot = -1;
-    bool historyOpen = false, suggestionsInitialized = false;
+    bool suggestionsInitialized = false;
     Keyboard keyboard;
     juce::Viewport keyboardView;
     PresetPanel presetPanel;
@@ -1022,23 +1228,39 @@ private:
 };
 
 PerformanceEditor::PerformanceEditor(PerformanceProcessor& p)
-    : AudioProcessorEditor(p), ui(std::make_unique<Interface>(p))
+    : AudioProcessorEditor(p), khordProcessor(p), ui(std::make_unique<Interface>(p))
 {
+    using khord::presets::EditorSize;
     addAndMakeVisible(*ui);
     setResizable(true, true);
-    setResizeLimits(840, 680, 2200, 1440);
-    setSize(1100, 700);
+    setResizeLimits(EditorSize::minWidth, EditorSize::minHeight, EditorSize::maxWidth, EditorSize::maxHeight);
+    const auto size = p.readEditorSize();
+    lastSize = {size.width, size.height};
+    setSize(size.width, size.height);
     startTimerHz(24);
 }
 
-PerformanceEditor::~PerformanceEditor() { stopTimer(); }
+PerformanceEditor::~PerformanceEditor()
+{
+    stopTimer();
+    savePendingSize();
+}
+
 void PerformanceEditor::paint(juce::Graphics& g) { g.fillAll(charcoal); }
 
 void PerformanceEditor::resized()
 {
     if (!ui) return;
+    const juce::Point<int> size {getWidth(), getHeight()};
+    if (isTimerRunning() && size.x > 0 && size.y > 0 && size != lastSize)
+    {
+        lastSize = size;
+        lastResizeTime = juce::Time::getMillisecondCounter();
+    }
+    using khord::presets::EditorSize;
     const auto preferred = ui->scaledPercent() / 100.0f;
-    const auto scale = std::min({preferred, getWidth() / 840.0f, getHeight() / 680.0f});
+    const auto scale = std::min({preferred, size.x / static_cast<float>(EditorSize::minWidth),
+                                           size.y / static_cast<float>(EditorSize::minHeight)});
     if (scale <= 0) return;
     ui->setTransform(juce::AffineTransform::scale(scale));
     ui->setBounds(0, 0, static_cast<int>(getWidth() / scale), static_cast<int>(getHeight() / scale));
@@ -1049,4 +1271,16 @@ void PerformanceEditor::visibilityChanged()
     if (ui && !isShowing()) ui->release();
 }
 
-void PerformanceEditor::timerCallback() { ui->poll(); }
+void PerformanceEditor::timerCallback()
+{
+    ui->poll();
+    if (lastResizeTime && juce::Time::getMillisecondCounter() - *lastResizeTime >= 300)
+        savePendingSize();
+}
+
+void PerformanceEditor::savePendingSize()
+{
+    if (!lastResizeTime) return;
+    lastResizeTime.reset();
+    khordProcessor.saveEditorSize({lastSize.x, lastSize.y});
+}

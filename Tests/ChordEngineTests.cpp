@@ -151,6 +151,19 @@ int main()
     invalid = config;
     invalid.octaveMappings.entries[0].note = 72;
     CHECK(!valid(invalid));
+    {
+        Keyswitches switches;
+        auto momentary = config;
+        momentary.octaveMappings.entries[qualityNames.size() + 1].mode = SwitchMode::momentary;
+        switches.configure(momentary);
+        CHECK(switches.consume(37, 1, true)); // Latched minor quality.
+        CHECK(switches.consume(61, 1, true)); // Momentary first inversion.
+        CHECK(switches.indicators()[37] == 2 && switches.indicators()[61] == 2);
+        CHECK(switches.effective().harmony.quality == Quality::minor && switches.effective().voicing.inversion == 1);
+        CHECK(switches.consume(61, 1, false));
+        CHECK(switches.indicators()[37] == 2 && switches.indicators()[61] == 1);
+        CHECK(switches.effective().harmony.quality == Quality::minor && switches.effective().voicing.inversion == 0);
+    }
     CHECK(engine.configure(config));
     run({{0, 0x90, 24, 100}, {2, 0x90, 37, 100}, {3, 0x80, 37, 0}, {4, 0x90, 61, 100}});
     CHECK(out.size == 0 && engine.effective().harmony.quality == Quality::minor && engine.effective().voicing.inversion == 1);

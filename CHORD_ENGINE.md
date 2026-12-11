@@ -7,10 +7,12 @@ Strum/arp schedule sample-offset MIDI events across blocks; cancel stale pending
 
 ## C5 Only and Free Play
 
-The keyboard defaults to Full keyboard. C5 Only reserves MIDI 72–83 for live
-playing and consumes keyswitches outside that range. Other notes are idle.
-Edit the active keyboard's mappings in Settings. The two keyboard layouts save
-their mappings separately in presets and project state.
+New instances start in the last keyboard mode selected in the editor. Full
+keyboard is the initial default. Projects and presets restore their saved
+keyboard mode. C5 Only reserves MIDI 72–83 for live playing and consumes
+keyswitches outside that range. Other notes are idle. Edit the active
+keyboard's mappings in Settings. The two keyboard layouts save their mappings
+separately in presets and project state.
 
 | Default bank | MIDI notes | Assignment |
 | --- | --- | --- |

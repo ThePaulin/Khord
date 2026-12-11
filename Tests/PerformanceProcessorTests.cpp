@@ -16,6 +16,107 @@ static void screenshot(juce::Component& editor, const juce::File& target)
     CHECK(juce::PNGImageFormat().writeImageToStream(editor.createComponentSnapshot(editor.getLocalBounds()), *stream));
 }
 
+static void testEditorPreferences(const juce::File& file)
+{
+    using namespace khord::presets;
+    CHECK(file.replaceWithText(R"({"version":1,"scale":75,"suggestions":true,"record":false,"timing":true,"capacity":12})"));
+
+    PerformanceProcessor first(file), second(file);
+    juce::MemoryBlock fullProject;
+    first.getStateInformation(fullProject);
+
+    const auto button = [](juce::Component& editor, const char* name) -> juce::TextButton&
+    {
+        auto* toggle = dynamic_cast<juce::TextButton*>(find(editor, name));
+        CHECK(toggle != nullptr);
+        return *toggle;
+    };
+    std::unique_ptr<juce::AudioProcessorEditor> editor(first.createEditor());
+    std::unique_ptr<juce::AudioProcessorEditor> otherEditor(second.createEditor());
+    const auto keyboard = [](juce::Component& editor) -> juce::ComboBox&
+    {
+        auto* picker = dynamic_cast<juce::ComboBox*>(find(editor, "Keyboard"));
+        CHECK(picker != nullptr);
+        return *picker;
+    };
+    CHECK(editor->getWidth() == 1100 && editor->getHeight() == 700);
+    CHECK(!first.readSettings().singleOctave());
+    keyboard(*editor).setSelectedId(2, juce::sendNotificationSync);
+    CHECK(first.readSettings().singleOctave());
+    juce::MemoryBlock before;
+    first.getStateInformation(before);
+
+    for (const auto* name : {"Harmony", "Chord readout", "Play controls", "Suggestions", "Keyswitch labels"})
+        CHECK(button(*editor, name).getToggleState());
+    CHECK(!button(*editor, "History").getToggleState());
+
+    for (const auto* name : {"Harmony", "Play controls", "Suggestions", "History", "Keyswitch labels"})
+        button(*editor, name).onClick();
+    juce::MemoryBlock after;
+    first.getStateInformation(after);
+    CHECK(before == after);
+
+    // An already-open editor and a stale processor can each change one preference.
+    button(*otherEditor, "Chord readout").onClick();
+    second.setUiScale(125);
+    editor->setSize(1300, 810);
+    editor->setSize(1340, 840);
+    CHECK(readPreferences(file).editorSize.width == 1100);
+    juce::Thread::sleep(325);
+    juce::Timer::callPendingTimersSynchronously();
+    const auto settledSize = readPreferences(file).editorSize;
+    CHECK(settledSize.width == 1340 && settledSize.height == 840);
+
+    editor->setSize(1260, 780);
+    editor.reset();
+    otherEditor.reset();
+
+    const auto checkLayout = [&](juce::AudioProcessorEditor& reopened)
+    {
+        CHECK(reopened.getWidth() == 1260 && reopened.getHeight() == 780);
+        CHECK(keyboard(reopened).getSelectedId() == 2);
+        for (const auto* name : {"Harmony", "Chord readout", "Play controls", "Suggestions", "Keyswitch labels"})
+            CHECK(!button(reopened, name).getToggleState());
+        CHECK(button(reopened, "History").getToggleState());
+        CHECK(button(reopened, "Keyswitch labels").isVisible());
+        CHECK(!find(reopened, "Scale")->isVisible() && !find(reopened, "Play style")->isVisible());
+        CHECK(!find(reopened, "Chord suggestion 1")->isVisible() && find(reopened, "Replay all")->isVisible());
+    };
+    editor.reset(first.createEditor());
+    checkLayout(*editor);
+    editor.reset();
+
+    PerformanceProcessor restarted(file);
+    CHECK(restarted.readSettings().singleOctave() && !restarted.presetState().dirty);
+    editor.reset(restarted.createEditor());
+    checkLayout(*editor);
+    editor.reset();
+
+    restarted.setStateInformation(fullProject.getData(), static_cast<int>(fullProject.getSize()));
+    CHECK(!restarted.readSettings().singleOctave());
+    first.recallPreset({{}, {"Full", {}}});
+    CHECK(!first.readSettings().singleOctave());
+    const auto preferences = readPreferences(file);
+    CHECK(preferences.scale == 125 && preferences.suggestions && !preferences.history.enabled
+        && preferences.history.timing && preferences.history.capacity == 12);
+    CHECK(preferences.keyboardMode == khord::KeyboardMode::singleOctave);
+
+    editor.reset(second.createEditor());
+    keyboard(*editor).setSelectedId(2, juce::sendNotificationSync);
+    keyboard(*editor).setSelectedId(1, juce::sendNotificationSync);
+    CHECK(readPreferences(file).keyboardMode == khord::KeyboardMode::full);
+    editor.reset();
+
+    CHECK(updatePreferences(file, [](auto& prefs)
+    {
+        prefs.editorSize = {10, 9000};
+        prefs.keyboardMode = static_cast<khord::KeyboardMode>(99);
+    }).wasOk());
+    const auto constrained = readPreferences(file);
+    CHECK(constrained.editorSize.width == EditorSize::minWidth && constrained.editorSize.height == EditorSize::maxHeight);
+    CHECK(constrained.keyboardMode == khord::KeyboardMode::full);
+}
+
 struct TestPlayHead final : public juce::AudioPlayHead
 {
     bool playing = true;
@@ -194,6 +295,7 @@ int main(int argc, char** argv)
     run();
     CHECK(midi.isEmpty());
     CHECK(library.remove(record.id).wasOk() && library.list().empty());
+    testEditorPreferences(temporary.getChildFile("Preferences.json"));
     CHECK(temporary.deleteRecursively());
 
     auto* settings = dynamic_cast<juce::TextButton*>(find(*editor, "Settings"));
@@ -232,16 +334,96 @@ int main(int argc, char** argv)
     auto* style = dynamic_cast<juce::ComboBox*>(find(*editor, "Play style"));
     auto* octaveUp = dynamic_cast<juce::TextButton*>(find(*editor, "Octave +"));
     auto* switchKey = dynamic_cast<juce::TextButton*>(find(*editor, "C2 MIDI 36"));
+    auto* minorSwitch = find(*editor, "C#2 MIDI 37");
     auto* silentKey = dynamic_cast<juce::TextButton*>(find(*editor, "G4 MIDI 67"));
     auto* playableKey = dynamic_cast<juce::TextButton*>(find(*editor, "C5 MIDI 72"));
-    CHECK(layout && style && octaveUp && switchKey && silentKey && playableKey);
+    auto* labels = dynamic_cast<juce::TextButton*>(find(*editor, "Keyswitch labels"));
+    auto* history = dynamic_cast<juce::TextButton*>(find(*editor, "History"));
+    auto* harmony = dynamic_cast<juce::TextButton*>(find(*editor, "Harmony"));
+    auto* readout = dynamic_cast<juce::TextButton*>(find(*editor, "Chord readout"));
+    auto* playControls = dynamic_cast<juce::TextButton*>(find(*editor, "Play controls"));
+    auto* suggestions = dynamic_cast<juce::TextButton*>(find(*editor, "Suggestions"));
+    auto* replay = find(*editor, "Replay all");
+    auto* scale = find(*editor, "Scale");
+    CHECK(layout && style && octaveUp && switchKey && minorSwitch && silentKey && playableKey);
+    CHECK(labels && history && harmony && readout && playControls && suggestions && replay && scale);
+    CHECK(!labels->isVisible() && !replay->isVisible());
     layout->setSelectedId(static_cast<int>(khord::KeyboardMode::singleOctave) + 1, juce::sendNotificationSync);
     CHECK(processor.readSettings().singleOctave());
     CHECK(switchKey->isEnabled());
     CHECK(!silentKey->isEnabled());
     CHECK(playableKey->isEnabled());
+    CHECK(labels->isVisible() && labels->getToggleState() && switchKey->getDescription().contains("Major"));
+    auto* keyboard = switchKey->getParentComponent();
+    auto* keyboardView = keyboard->findParentComponentOfClass<juce::Viewport>();
+    CHECK(keyboardView != nullptr);
+    const auto scrollPosition = keyboardView->getViewPositionX();
+    history->onClick();
+    CHECK(replay->isVisible() && scale->isVisible() && suggestion->isVisible());
+    const auto heightWithAllSections = keyboard->getHeight();
+    harmony->onClick();
+    CHECK(!scale->isVisible() && replay->isVisible() && style->isVisible());
+    CHECK(keyboard->getHeight() > heightWithAllSections);
+    playControls->onClick();
+    CHECK(!style->isVisible() && replay->isVisible() && !scale->isVisible() && layout->isVisible());
+    suggestions->onClick();
+    CHECK(!suggestion->isVisible() && replay->isVisible() && labels->getToggleState());
+    readout->onClick();
+    labels->onClick();
+    CHECK(keyboard->getHeight() == switchKey->getHeight() && replay->isVisible());
+    CHECK(keyboardView->getViewPositionX() == scrollPosition);
+    labels->onClick();
+    readout->onClick();
+    suggestions->onClick();
+    playControls->onClick();
+    harmony->onClick();
+    CHECK(keyboard->getHeight() == heightWithAllSections && style->isVisible() && scale->isVisible());
+
+    midi.addEvent(juce::MidiMessage::noteOn(1, 37, static_cast<juce::uint8>(100)), 0);
+    midi.addEvent(juce::MidiMessage::noteOff(1, 37), 1);
+    run();
+    CHECK(midi.isEmpty());
+    layout->onChange(); // Refresh the editor from the processor snapshot.
+    CHECK(minorSwitch->getDescription().contains("Minor") && minorSwitch->getDescription().contains("Switch active"));
     if (argc > 1)
         screenshot(*editor, juce::File(juce::String(argv[1])).getChildFile("c5-only.png"));
+    history->onClick();
+    harmony->onClick();
+    readout->onClick();
+    playControls->onClick();
+    const auto heightWithSuggestions = keyboard->getHeight();
+    suggestions->onClick();
+    CHECK(keyboard->getHeight() > heightWithSuggestions);
+    CHECK(keyboard->getHeight() - heightWithAllSections >= 240);
+    CHECK(keyboardView->getViewPositionX() == scrollPosition && playableKey->isEnabled());
+    if (argc > 1)
+        screenshot(*editor, juce::File(juce::String(argv[1])).getChildFile("c5-focus.png"));
+
+    const auto beforeRemapping = processor.readSettings();
+    auto remapped = beforeRemapping;
+    remapped.octaveMappings.entries[0] = {127, khord::SwitchTarget::smooth, 0, khord::SwitchMode::latch};
+    CHECK(processor.updateSettings(remapped));
+    run();
+    layout->onChange();
+    auto* farSwitch = find(*editor, "G9 MIDI 127");
+    CHECK(farSwitch != nullptr && farSwitch->isEnabled() && farSwitch->getDescription().contains("Voice leading off"));
+    CHECK(!switchKey->isEnabled());
+    keyboardView->setViewPosition(keyboard->getWidth(), 0);
+    CHECK(keyboardView->getViewArea().contains(farSwitch->getBounds()));
+    CHECK(keyboardView->getViewArea().getRight() > farSwitch->getRight());
+    if (argc > 1)
+        screenshot(*editor, juce::File(juce::String(argv[1])).getChildFile("c5-focus-remapped.png"));
+    CHECK(processor.updateSettings(beforeRemapping));
+    run();
+    layout->onChange();
+    keyboardView->setViewPosition(scrollPosition, 0);
+    suggestions->onClick();
+    playControls->onClick();
+    readout->onClick();
+    harmony->onClick();
+    history->onClick();
+    CHECK(keyboard->getHeight() == heightWithAllSections);
+
     octaveUp->onClick();
     CHECK(processor.readSettings().transposeOctaves == 1);
     style->setSelectedId(static_cast<int>(khord::PerformanceMode::freePlay) + 1, juce::sendNotificationSync);

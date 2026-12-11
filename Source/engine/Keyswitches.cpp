@@ -177,10 +177,11 @@ bool Keyswitches::consume(int note, int channel, bool pressed) noexcept
 std::array<int, Keyswitches::targets> Keyswitches::selected() const noexcept
 {
     auto result = latched;
+    const auto& mappings = settings.activeMappings();
     for (std::size_t i = 0; i < moments; ++i)
     {
         const auto index = order[i];
-        result[static_cast<std::size_t>(settings.mappings.entries[index].target)] = index;
+        result[static_cast<std::size_t>(mappings.entries[index].target)] = index;
     }
     return result;
 }

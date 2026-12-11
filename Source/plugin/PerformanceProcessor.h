@@ -35,6 +35,7 @@ public:
 
     khord::Settings readSettings() const;
     bool updateSettings(const khord::Settings&, bool recall = false);
+    void setKeyboardMode(khord::KeyboardMode);
     bool takeSnapshot(khord::ChordSnapshot& snapshot) noexcept { return snapshots.take(snapshot); }
     void panic() noexcept { panicPending.store(true); }
     khord::HistoryOptions readHistoryOptions() const;
@@ -55,6 +56,10 @@ public:
     int takeLearnedNote() noexcept { return learnedNote.exchange(-1); }
     int getUiScale() const noexcept { return uiScale.load(); }
     void setUiScale(int percent);
+    khord::presets::PerformanceSections readSections() const;
+    void setSectionOpen(bool khord::presets::PerformanceSections::* section, bool open);
+    khord::presets::EditorSize readEditorSize() const;
+    void saveEditorSize(khord::presets::EditorSize);
 
 private:
     struct Configuration
@@ -64,7 +69,7 @@ private:
         unsigned recall = 0;
     };
     void enqueue(khord::Event) noexcept;
-    void persistPreferences();
+    void persistPreferences(const std::function<void(khord::presets::Preferences&)>&);
     void installState(const khord::presets::State&);
     void run(juce::AudioBuffer<float>&, juce::MidiBuffer&, bool bypassed);
     bool transportChanged(int blockSize) noexcept;
@@ -72,6 +77,8 @@ private:
     mutable std::mutex configurationMutex;
     Configuration current, applied;
     juce::File preferencesFile;
+    khord::presets::PerformanceSections sections;
+    khord::presets::EditorSize editorSize;
     juce::String presetName { "Init" }, presetId;
     khord::Settings savedSettings;
     bool restoredDirty = false;

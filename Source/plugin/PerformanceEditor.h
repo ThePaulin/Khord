@@ -13,6 +13,10 @@ public:
 
 private:
     void timerCallback() override;
+    void savePendingSize();
     class Interface;
+    PerformanceProcessor& khordProcessor;
     std::unique_ptr<Interface> ui;
+    juce::Point<int> lastSize;
+    juce::Optional<juce::uint32> lastResizeTime;
 };

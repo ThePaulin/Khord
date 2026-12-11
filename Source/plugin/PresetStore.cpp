@@ -13,6 +13,7 @@ namespace
 constexpr int schema = 3;
 constexpr int maxBytes = 64 * 1024;
 std::mutex libraryWrites;
+std::mutex preferenceWrites;
 
 juce::var object(std::initializer_list<std::pair<juce::Identifier, juce::var>> values)
 {
@@ -277,14 +278,43 @@ Preferences readPreferences(const juce::File& file)
         || !root.read("timing", result.history.timing) || !root.read("capacity", result.history.capacity)
         || result.history.capacity < 1 || result.history.capacity > static_cast<int>(HistorySnapshot::limits))
         return {};
+
+    const Reader sections(root.get("sections"));
+    sections.read("harmony", result.sections.harmony);
+    sections.read("readout", result.sections.readout);
+    sections.read("playControls", result.sections.playControls);
+    sections.read("suggestions", result.sections.suggestions);
+    sections.read("history", result.sections.history);
+    sections.read("keyswitchLabels", result.sections.keyswitchLabels);
+
+    const Reader size(root.get("editorSize"));
+    size.read("width", result.editorSize.width);
+    size.read("height", result.editorSize.height);
+    result.editorSize = result.editorSize.constrained();
+    KeyboardMode mode = KeyboardMode::full;
+    if (root.read("keyboardMode", mode) && (mode == KeyboardMode::full || mode == KeyboardMode::singleOctave))
+        result.keyboardMode = mode;
     return result;
 }
 
-juce::Result writePreferences(const juce::File& file, const Preferences& preferences)
+juce::Result updatePreferences(const juce::File& file, const std::function<void(Preferences&)>& update)
 {
+    // Instances in the same process must also serialize the read and replacement.
+    const std::lock_guard<std::mutex> guard(preferenceWrites);
+    juce::InterProcessLock fileLock("KhordPreferences-" + juce::String::toHexString(file.getFullPathName().hashCode64()));
+    if (!fileLock.enter(250)) return juce::Result::fail("Could not lock Khord preferences.");
+
+    auto preferences = readPreferences(file);
+    update(preferences);
+    const auto& sections = preferences.sections;
     return write(file, juce::JSON::toString(object({{"version", 1}, {"scale", preferences.scale},
         {"suggestions", preferences.suggestions}, {"record", preferences.history.enabled},
-        {"timing", preferences.history.timing}, {"capacity", preferences.history.capacity}})));
+        {"timing", preferences.history.timing}, {"capacity", preferences.history.capacity},
+        {"editorSize", object({{"width", preferences.editorSize.width}, {"height", preferences.editorSize.height}})},
+        {"keyboardMode", static_cast<int>(preferences.keyboardMode)},
+        {"sections", object({{"harmony", sections.harmony}, {"readout", sections.readout},
+                             {"playControls", sections.playControls}, {"suggestions", sections.suggestions},
+                             {"history", sections.history}, {"keyswitchLabels", sections.keyswitchLabels}})}})));
 }
 
 Library::Library(juce::File path) : directory(std::move(path)) {}

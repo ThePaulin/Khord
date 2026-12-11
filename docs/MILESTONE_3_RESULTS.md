@@ -20,3 +20,22 @@ velocity. It also checked editor release with a physical key still held, MIDI
 learn, silent audio, overflow and stable MIDI storage. Screenshots of the main
 view at 1100 × 700 and settings at 840 × 555 were inspected. Windows desktop
 DPI and host resize negotiation remain part of the integration checks.
+
+## C5 Only labels and section controls
+
+The macOS Debug VST3 built with the pinned JUCE checkout and passed code
+signature verification. All five plug-in build test suites and all four
+engine-only suites passed. The regression checks cover independent section
+controls, label spacing, custom mappings at the end of the keyboard, and
+simultaneous latched quality and momentary inversion indicators.
+
+The 840 × 680 editor snapshots were inspected with every section open and
+with the keyboard and its labels in focus. All default switch names fit in
+both layouts and the active switch's line and label were visible in neon lime.
+Windows rendering, host resizing and Cubase were not tested for this change.
+
+The expanded C5 Only layout uses as much as 360 logical pixels for labels
+and scales their type from 11.5 to 20.5 logical pixels as space becomes
+available. At 840 × 680, the all-open and focused snapshots were inspected
+again, along with a long custom label scrolled to MIDI 127. All five macOS
+Debug test suites passed.

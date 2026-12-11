@@ -12,6 +12,7 @@ PerformanceProcessor::PerformanceProcessor(juce::File preferences)
     uiScale.store(values.scale);
     suggestionsEnabled.store(values.suggestions);
     current.history = values.history;
+    current.settings.keyboardMode = savedSettings.keyboardMode = values.keyboardMode;
     changes.publish(current);
 }
 
@@ -50,6 +51,16 @@ bool PerformanceProcessor::updateSettings(const khord::Settings& settings, bool 
     return true;
 }
 
+void PerformanceProcessor::setKeyboardMode(khord::KeyboardMode mode)
+{
+    if (mode != khord::KeyboardMode::full && mode != khord::KeyboardMode::singleOctave) return;
+    const std::lock_guard<std::mutex> guard(configurationMutex);
+    if (current.settings.keyboardMode == mode) return;
+    current.settings.keyboardMode = mode;
+    changes.publish(current);
+    persistPreferences([mode](auto& preferences) { preferences.keyboardMode = mode; });
+}
+
 khord::HistoryOptions PerformanceProcessor::readHistoryOptions() const
 {
     const std::lock_guard<std::mutex> guard(configurationMutex);
@@ -62,7 +73,7 @@ bool PerformanceProcessor::updateHistoryOptions(khord::HistoryOptions options)
     const std::lock_guard<std::mutex> guard(configurationMutex);
     current.history = options;
     changes.publish(current);
-    persistPreferences();
+    persistPreferences([options](auto& preferences) { preferences.history = options; });
     return true;
 }
 
@@ -70,7 +81,7 @@ void PerformanceProcessor::setSuggestionsEnabled(bool enabled)
 {
     const std::lock_guard<std::mutex> guard(configurationMutex);
     suggestionsEnabled.store(enabled);
-    persistPreferences();
+    persistPreferences([enabled](auto& preferences) { preferences.suggestions = enabled; });
 }
 
 void PerformanceProcessor::setUiScale(int percent)
@@ -78,13 +89,39 @@ void PerformanceProcessor::setUiScale(int percent)
     if (percent < 75 || percent > 150 || percent % 25 != 0) return;
     const std::lock_guard<std::mutex> guard(configurationMutex);
     uiScale.store(percent);
-    persistPreferences();
+    persistPreferences([percent](auto& preferences) { preferences.scale = percent; });
 }
 
-void PerformanceProcessor::persistPreferences()
+khord::presets::PerformanceSections PerformanceProcessor::readSections() const
+{
+    const std::lock_guard<std::mutex> guard(configurationMutex);
+    return preferencesFile == juce::File{} ? sections : khord::presets::readPreferences(preferencesFile).sections;
+}
+
+void PerformanceProcessor::setSectionOpen(bool khord::presets::PerformanceSections::* section, bool open)
+{
+    const std::lock_guard<std::mutex> guard(configurationMutex);
+    sections.*section = open;
+    persistPreferences([section, open](auto& preferences) { preferences.sections.*section = open; });
+}
+
+khord::presets::EditorSize PerformanceProcessor::readEditorSize() const
+{
+    const std::lock_guard<std::mutex> guard(configurationMutex);
+    return preferencesFile == juce::File{} ? editorSize : khord::presets::readPreferences(preferencesFile).editorSize;
+}
+
+void PerformanceProcessor::saveEditorSize(khord::presets::EditorSize size)
+{
+    const std::lock_guard<std::mutex> guard(configurationMutex);
+    editorSize = size.constrained();
+    persistPreferences([this](auto& preferences) { preferences.editorSize = editorSize; });
+}
+
+void PerformanceProcessor::persistPreferences(const std::function<void(khord::presets::Preferences&)>& update)
 {
     if (preferencesFile != juce::File{})
-        khord::presets::writePreferences(preferencesFile, {current.history, uiScale.load(), suggestionsEnabled.load()});
+        khord::presets::updatePreferences(preferencesFile, update);
 }
 
 khord::presets::State PerformanceProcessor::presetState() const
