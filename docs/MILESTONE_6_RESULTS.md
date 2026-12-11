@@ -38,6 +38,16 @@ suites. The four engine suites also passed with UBSan on macOS. The processor
 tests exercise the editor's C5 Only and Free Play controls, project state
 round trips, and all-channel panic. See the [0.2.0 installer checks](https://github.com/ThePaulin/Khord/actions/runs/48158350333).
 
+The installer refresh for the C5 Only labels and editor preferences was
+built from [source commit `d9ca643`](https://github.com/ThePaulin/Khord/commit/d9ca643929550a3105e50f8bfc25a6398a9b3d7c).
+Windows x64 and both Ubuntu 22.04 architectures passed CTest and installer
+smoke tests on [GitHub Actions](https://github.com/ThePaulin/Khord/actions/runs/48817492021).
+The published macOS package came from a local universal Release build that
+passed all five CTest suites. The expanded package contained the built VST3
+and license notices. The VST3 passed code-signature and architecture checks.
+The [release checksums](../release/SHA256SUMS) cover all four files. Cubase
+host tests remain pending for this refresh.
+
 ## Windows acceptance remaining
 
 Use the [routing protocol](CUBASE_ROUTING_TEST.md) to record the host and build
