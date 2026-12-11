@@ -1092,8 +1092,7 @@ private:
         suggestionsSection.setVisible(performance && processor.getSuggestionsEnabled());
         labelsSection.setVisible(performance && shownKeyboardMode == khord::KeyboardMode::singleOctave);
         const bool showChords = suggestionsSection.isVisible() && suggestionsSection.getToggleState();
-        mood.label.setVisible(false);
-        mood.value.setVisible(showChords);
+        mood.visible(showChords);
         for (auto& button : suggestionButtons)
         {
             if (!showChords && button.isDown()) button.setState(juce::Button::buttonNormal);
@@ -1178,7 +1177,8 @@ private:
         if (mood.value.isVisible())
         {
             auto row = content.removeFromTop(30);
-            mood.value.setBounds(row.removeFromLeft(126).withTrimmedRight(8));
+            mood.label.setBounds(row.removeFromLeft(41));
+            mood.value.setBounds(row.removeFromLeft(116).withTrimmedRight(8));
             const auto chordWidth = row.getWidth() / 4;
             for (auto& button : suggestionButtons)
                 button.setBounds(row.removeFromLeft(chordWidth).withTrimmedRight(6));
