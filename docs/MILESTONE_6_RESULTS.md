@@ -48,6 +48,22 @@ and license notices. The VST3 passed code-signature and architecture checks.
 The [release checksums](../release/SHA256SUMS) cover all four files. Cubase
 host tests remain pending for this refresh.
 
+## MIDI CC pass-through
+
+Khord now routes CC 0–127 alongside its notes. Controller traffic has a
+separate budget from notes. The processor scans up to 2,048 incoming MIDI
+events per callback. If notes and CCs together exceed the VST3 output limit
+of 2,048 events, the processor reserves space for notes and drops excess CCs.
+The original routing probe keeps its milestone 1 behavior.
+
+Five CTest suites passed in macOS Debug and universal Release. The processor
+tests exercised all controller numbers, channel filtering, same-sample order,
+and mixed bursts at the event limit. Four engine suites passed
+under UBSan. A standalone VST3 host harness loaded the macOS Release bundle
+and verified all 128 controller numbers through the VST3 MIDI parameter input
+and event output, a second CC64 value in the same block, a generated C-major
+triad and silent audio. Windows Cubase controller routing remains pending.
+
 ## Windows acceptance remaining
 
 Use the [routing protocol](CUBASE_ROUTING_TEST.md) to record the host and build

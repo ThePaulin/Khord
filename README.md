@@ -14,6 +14,9 @@ at C2 and inversion switches start at C4. **Octave −/+** transposes the output
 of the playable keys. Choose **Play style → Free Play** to play single notes or
 chords directly. See [keyboard and play style details](CHORD_ENGINE.md#c5-only-and-free-play).
 
+MIDI CCs such as mod wheel, expression, and sustain pass through to the
+destination instrument. See [controller routing](CHORD_ENGINE.md#midi-control-change).
+
 Open **Suggestions** and choose a **Mood** to shape the next four chord choices.
 **Calm** and **Bright** stay in the selected scale. **Melancholy** and **Tense**
 can offer a marked departure and then put **Home** first so you can play your

@@ -34,7 +34,8 @@ public:
 
     // Owner-thread API. Pass ordered input and handle over-capacity as a panic.
     bool configure(const Settings&, bool recall = false) noexcept;
-    void process(const Event*, std::size_t, Output&, bool panicRequested = false, int samples = 0) noexcept;
+    // Returns false if the note input budget was exceeded or the input was unreadable.
+    bool process(const Event*, std::size_t, Output&, bool panicRequested = false, int samples = 0) noexcept;
     void prepare(double rate) noexcept { scheduler.sampleRate(rate); }
     void seed(std::uint32_t value) noexcept { scheduler.seed(value); }
     void configureHistory(HistoryOptions options) noexcept { history.configure(options); }

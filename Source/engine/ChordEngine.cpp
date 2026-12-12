@@ -121,15 +121,20 @@ void ChordEngine::handle(const Event& event, Output& out) noexcept
     }
     const auto type = suggestion ? (event.status == suggestOn ? 0x90 : 0x80) : event.status & 0xf0;
     const int inputChannel = event.fromUi ? (suggestion ? 18 : 17) : (event.status & 0x0f) + 1;
-    if (type == 0xb0 && (event.note == 120 || event.note == 123))
+    if (event.note > 127 || event.velocity > 127) return;
+    const bool acceptedChannel = event.fromUi || settings.inputChannel == 0 || inputChannel == settings.inputChannel;
+    if (event.isController())
     {
-        panic(event.sample, out);
+        const bool panicController = event.isPanicController();
+        if (!acceptedChannel && !panicController) return;
+        if (panicController) panic(event.sample, out);
+        auto controller = event;
+        if (!settings.freePlay()) controller.status = static_cast<std::uint8_t>(0xb0 | (settings.outputChannel - 1));
+        out.events[out.size++] = controller;
         return;
     }
 
-    if (event.note > 127 || event.velocity > 127 || (type != 0x80 && type != 0x90)
-        || (!event.fromUi && settings.inputChannel != 0 && inputChannel != settings.inputChannel))
-        return;
+    if (!acceptedChannel || (type != 0x80 && type != 0x90)) return;
 
     const bool pressed = type == 0x90 && event.velocity != 0;
     if (!suggestion && (!settings.freePlay() || settings.singleOctave())
@@ -310,24 +315,28 @@ void ChordEngine::advance(Clock until, std::size_t& budget, Output& out) noexcep
     }
 }
 
-void ChordEngine::process(const Event* input, std::size_t count, Output& out,
-                          bool panicRequested, int samples) noexcept
+bool ChordEngine::process(const Event* input, std::size_t count, Output& out,
+                         bool panicRequested, int samples) noexcept
 {
     const auto inputLimit = settings.freePlay() ? maxManualInputEvents : maxInputEvents;
+    const bool validInput = count <= maxBlockInputEvents && (count == 0 || input != nullptr);
+    const bool overloaded = !validInput || (count > inputLimit && std::count_if(input, input + count,
+        [](const Event& event) { return !event.isController(); }) > static_cast<std::ptrdiff_t>(inputLimit));
     if (samples <= 0)
-        samples = count > 0 && count <= inputLimit ? input[count - 1].sample + 1 : 1;
+        samples = count > 0 && validInput ? input[count - 1].sample + 1 : 1;
     now = blockStart;
     out.size = 0;
-    if (panicRequested || flush || count > inputLimit) panic(0, out);
+    if (panicRequested || flush || overloaded) panic(0, out);
     flush = false;
     if (!settings.sustain && active.sustained) stop(0, out);
 
-    if (count <= inputLimit)
+    if (validInput)
     {
         auto budget = timedEventBudget;
         for (std::size_t i = 0; i < count; ++i)
         {
             const auto& event = input[i];
+            if (overloaded && !event.isController()) continue;
             const auto at = blockStart + static_cast<Clock>(event.sample);
             advance(at, budget, out);
             now = at;
@@ -336,5 +345,6 @@ void ChordEngine::process(const Event* input, std::size_t count, Output& out,
         advance(blockStart + static_cast<Clock>(samples), budget, out);
     }
     blockStart += static_cast<Clock>(samples);
+    return !overloaded;
 }
 }

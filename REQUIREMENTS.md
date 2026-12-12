@@ -1,5 +1,6 @@
 # Requirements
 - MIDI-only output; physical keyboard and clickable UI trigger chords. No audio synthesis.
+- Forward all MIDI Control Change numbers to the destination instrument with their values and timing, following the selected MIDI channel policy.
 - Key and scale/mode selection; Free (chromatic), Guided (in-key hints, no restrictions), Diatonic (scale-derived harmony).
 - Major/minor/diminished/augmented/suspended, sixths, sevenths, ninths, elevenths, thirteenths; inversions, spread, smooth voice leading.
 - Configurable keyswitch mappings, per-switch latch or momentary behavior, global default in settings. Separate chord sustain toggle. Optional auto bass independent of voicing.

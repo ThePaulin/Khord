@@ -73,7 +73,8 @@ int main()
     run({{0, 0x90, 60, 99}});
     expect(0x9b, {36, 60, 63, 67});
     run({{0, 0x90, 60, 0}, {1, 0xb0, 64, 0}});
-    CHECK(out.size == 0);
+    expect(0xbb, {64});
+    CHECK(out.events[0].sample == 1 && out.events[0].velocity == 0 && engine.snapshot().sustained);
     config.sustain = false;
     CHECK(engine.configure(config));
     run({});

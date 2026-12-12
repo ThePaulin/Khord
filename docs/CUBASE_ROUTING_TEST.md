@@ -80,3 +80,17 @@ If routing or recording is blocked, document the observed limitation and discuss
 alternatives before changing the Cubase/VST3 target. Possibilities to investigate
 include host-specific routing arrangements or an external MIDI route; none is
 implemented or approved as a replacement. Keep the independent engine intact.
+
+## MIDI controllers in Khord
+
+Use the current **Khord** VST3 for this check. Route its event output to a
+destination instrument that responds to mod wheel (CC1), sustain (CC64), and
+an assignable CC. Send each controller while playing and verify the destination
+responds. In Chord mode, use an output channel different from the controller's
+input channel and verify the destination receives the CC on the output
+channel. In Free Play, repeat on two input channels and check that CCs and
+physical notes retain their channels. Check input filtering and send CC120
+and CC123 during playback. If Cubase exposes a MIDI event monitor or recording
+for this route, inspect the CC numbers, values, channel and event order there.
+
+Cubase verification for MIDI controllers is pending.

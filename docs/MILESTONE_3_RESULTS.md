@@ -39,3 +39,13 @@ and scales their type from 11.5 to 20.5 logical pixels as space becomes
 available. At 840 × 680, the all-open and focused snapshots were inspected
 again, along with a long custom label scrolled to MIDI 127. All five macOS
 Debug test suites passed.
+
+## Suggested chord highlights
+
+The macOS Debug VST3 built and passed code signature verification. All five
+plug-in build suites and all four engine-only suites passed. The editor
+regression test checks the four green transparency levels on natural and
+accidental keys, updates after a harmony change, and clearing when suggestions
+are collapsed or disabled or when Free Play is selected. Full keyboard and
+C5 Only snapshots were inspected, including suggested keys with switch
+markers. Windows and Cubase verification for this change remain pending.

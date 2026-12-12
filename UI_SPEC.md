@@ -3,6 +3,12 @@ See references/ui-concept.png and the three cropped views. These are illustrativ
 
 Main: header with preset name, settings, preset manager, panic; harmony and chord quality sections around central chord/note readout; voicing and performance controls; bass and sustain toggles; optional four clickable suggestions; collapsible history; keyboard at bottom. Mouse down/up mirrors MIDI note lifecycle; release on focus loss. Highlight assigned switches, active switches, input trigger and output notes distinctly, including overlapping roles. Keyboard range scrollable, mapping labels visible. Controls have tooltips and accessible names.
 
+When Suggestions is open, each available chord colors its exact root key
+green at 0%, 10%, 20%, or 30% transparency in suggestion order. Key markers
+stay visible over the fill, and the key description gives the suggestion's
+rank. The highlights clear when Suggestions is collapsed or disabled, or
+when Free Play is selected.
+
 The Suggestions row contains a Mood menu and up to four hold-to-play chord
 buttons. An asterisk marks a chromatic mood choice. After playing one, the
 first button offers **Home** with the tonic note. The Mood menu is disabled in

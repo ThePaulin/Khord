@@ -57,3 +57,14 @@ reserved switches. In Full keyboard every allowed input note is playable.
 Chord generation, history capture and replay, suggestions, and performance
 effects are inactive in Free Play. The plug-in's input channel filter and
 all-notes-off handling still apply.
+
+## MIDI Control Change
+
+Khord forwards CC numbers 0–127, including sustain (CC64), with their values
+and sample offsets. In chord modes they follow the selected MIDI output
+channel. In Free Play they keep their incoming channels. Set **MIDI input**
+to **Omni** to receive controllers from every channel, or select a channel to
+filter incoming notes and controllers. CC120 and CC123 still clear Khord's
+held notes from any input channel and are then forwarded to the instrument.
+CC64 operates the destination instrument's pedal independently of Khord's
+chord sustain toggle.

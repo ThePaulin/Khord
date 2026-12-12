@@ -31,13 +31,16 @@ inline bool valid(const Performance& p) noexcept
 
 inline constexpr std::size_t maxInputEvents = 12;
 inline constexpr std::size_t maxManualInputEvents = 128;
+inline constexpr std::size_t maxMidiInputEvents = 2048;
+inline constexpr std::size_t maxBlockInputEvents = maxMidiInputEvents + maxManualInputEvents;
 inline constexpr std::size_t timedEventBudget = 24;
 inline constexpr int midiNoteAddresses = 16 * 128;
 
 struct EventOutput
 {
     static constexpr std::size_t chordCapacity = 16 * maxInputEvents + 8 + timedEventBudget;
-    static constexpr std::size_t capacity = midiNoteAddresses + 2 * maxManualInputEvents + chordCapacity;
+    static constexpr std::size_t noteCapacity = midiNoteAddresses + 2 * maxManualInputEvents + chordCapacity;
+    static constexpr std::size_t capacity = noteCapacity + maxBlockInputEvents;
     std::array<Event, capacity> events {};
     std::size_t size = 0;
 };

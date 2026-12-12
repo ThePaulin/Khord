@@ -16,6 +16,66 @@ static void screenshot(juce::Component& editor, const juce::File& target)
     CHECK(juce::PNGImageFormat().writeImageToStream(editor.createComponentSnapshot(editor.getLocalBounds()), *stream));
 }
 
+static void testSuggestionHighlights(const juce::File& screenshotDirectory)
+{
+    const auto processor = std::make_unique<PerformanceProcessor>(juce::File{});
+    auto config = processor->readSettings();
+    config.harmony.tonic = 4; // E major supplies both natural and accidental roots.
+    config.harmony.mode = khord::Mode::diatonic;
+    CHECK(processor->updateSettings(config));
+    std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
+    auto* section = dynamic_cast<juce::TextButton*>(find(*editor, "Suggestions"));
+    auto* layout = dynamic_cast<juce::ComboBox*>(find(*editor, "Keyboard"));
+    auto* style = dynamic_cast<juce::ComboBox*>(find(*editor, "Play style"));
+    CHECK(section && layout && style);
+    const auto fill = [](juce::Component& key)
+    {
+        const auto bounds = key.getLocalBounds();
+        return key.createComponentSnapshot(bounds).getPixelAt(bounds.getCentreX(), bounds.getCentreY());
+    };
+    constexpr std::array roots {64, 71, 69, 61};
+    constexpr std::array names {"E4", "B4", "A4", "C#4"};
+    std::array<juce::Component*, roots.size()> keys {};
+    section->onClick();
+    layout->onChange();
+    std::array<juce::Colour, roots.size()> base;
+    for (std::size_t i = 0; i < keys.size(); ++i)
+    {
+        keys[i] = find(*editor, juce::String(names[i]) + " MIDI " + juce::String(roots[i]));
+        CHECK(keys[i] != nullptr && !keys[i]->getDescription().contains("Chord suggestion"));
+        base[i] = fill(*keys[i]);
+    }
+    section->onClick();
+    layout->onChange();
+    const juce::Colour green(0xff6ddd66);
+    for (std::size_t i = 0; i < keys.size(); ++i)
+    {
+        CHECK(keys[i]->getDescription().contains("Chord suggestion " + juce::String(i + 1)));
+        CHECK(fill(*keys[i]) == base[i].overlaidWith(green.withAlpha(1.0f - static_cast<float>(i) * 0.1f)));
+    }
+    if (screenshotDirectory != juce::File{})
+        screenshot(*editor, screenshotDirectory.getChildFile("suggestion-highlights.png"));
+
+    processor->setSuggestionsEnabled(false);
+    layout->onChange();
+    for (std::size_t i = 0; i < keys.size(); ++i)
+    {
+        CHECK(!keys[i]->getDescription().contains("Chord suggestion"));
+        CHECK(fill(*keys[i]) == base[i]);
+    }
+    processor->setSuggestionsEnabled(true);
+    layout->onChange();
+    CHECK(keys.front()->getDescription().contains("Chord suggestion 1"));
+    config.harmony.tonic = 0;
+    CHECK(processor->updateSettings(config));
+    layout->onChange();
+    auto* newFirst = find(*editor, "C4 MIDI 60");
+    CHECK(newFirst != nullptr && newFirst->getDescription().contains("Chord suggestion 1"));
+    CHECK(!keys.front()->getDescription().contains("Chord suggestion") && fill(*keys.front()) == base.front());
+    style->setSelectedId(static_cast<int>(khord::PerformanceMode::freePlay) + 1, juce::sendNotificationSync);
+    CHECK(!newFirst->getDescription().contains("Chord suggestion"));
+}
+
 static void testEditorPreferences(const juce::File& file)
 {
     using namespace khord::presets;
@@ -135,6 +195,103 @@ struct TestPlayHead final : public juce::AudioPlayHead
     }
 };
 
+static void testControllerRouting()
+{
+    PerformanceProcessor processor(juce::File{});
+    juce::AudioBuffer<float> audio(2, 128);
+    juce::MidiBuffer midi;
+    midi.ensureSize(2048 * 9);
+    processor.prepareToPlay(48000, 128);
+    auto settings = processor.readSettings();
+    settings.inputChannel = 3;
+    settings.outputChannel = 11;
+    CHECK(processor.updateSettings(settings));
+
+    const auto send = [&](int channel, int controller, int value, int sample)
+    {
+        midi.addEvent(juce::MidiMessage::controllerEvent(channel, controller, value), sample);
+    };
+    const auto expect = [&](std::initializer_list<khord::Event> events)
+    {
+        processor.processBlock(audio, midi);
+        CHECK(midi.getNumEvents() == static_cast<int>(events.size()));
+        auto actual = midi.begin();
+        for (const auto& event : events)
+        {
+            const auto message = *actual++;
+            CHECK(message.numBytes == 3 && message.samplePosition == event.sample);
+            CHECK(message.data[0] == event.status && message.data[1] == event.note && message.data[2] == event.velocity);
+        }
+        midi.clear();
+    };
+
+    send(4, 1, 33, 1); // Filter the other input channel.
+    send(3, 64, 127, 7);
+    midi.addEvent(juce::MidiMessage::noteOn(3, 60, static_cast<juce::uint8>(100)), 7);
+    send(3, 74, 31, 7);
+    midi.addEvent(juce::MidiMessage::pitchWheel(3, 5000), 9);
+    expect({{7, 0xba, 64, 127}, {7, 0x9a, 60, 100}, {7, 0x9a, 64, 100}, {7, 0x9a, 67, 100}, {7, 0xba, 74, 31}});
+
+    send(4, 120, 0, 5); // The existing panic works from any channel.
+    send(3, 64, 0, 20);
+    expect({{5, 0x8a, 60, 0}, {5, 0x8a, 64, 0}, {5, 0x8a, 67, 0}, {5, 0xba, 120, 0}, {20, 0xba, 64, 0}});
+
+    for (int controller = 0; controller < 128; ++controller) send(3, controller, 127 - controller, controller);
+    processor.processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 128);
+    for (const auto message : midi)
+    {
+        CHECK(message.numBytes == 3 && message.data[0] == 0xba);
+        CHECK(message.data[1] == message.samplePosition && message.data[2] == 127 - message.samplePosition);
+    }
+    midi.clear();
+
+    settings.inputChannel = 0;
+    settings.performance.mode = khord::PerformanceMode::freePlay;
+    CHECK(processor.updateSettings(settings));
+    send(16, 11, 41, 4);
+    send(3, 99, 1, 8);
+    send(3, 98, 2, 8);
+    send(3, 6, 99, 8);
+    send(3, 38, 3, 8);
+    midi.addEvent(juce::MidiMessage::noteOn(3, 60, static_cast<juce::uint8>(100)), 8);
+    send(16, 123, 0, 10);
+    expect({{4, 0xbf, 11, 41}, {8, 0xb2, 99, 1}, {8, 0xb2, 98, 2}, {8, 0xb2, 6, 99}, {8, 0xb2, 38, 3},
+            {8, 0x92, 60, 100}, {10, 0x82, 60, 0}, {10, 0xbf, 123, 0}});
+
+    settings.performance.mode = khord::PerformanceMode::block;
+    CHECK(processor.updateSettings(settings));
+    const juce::uint8* storage = nullptr;
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        for (int i = 0; i < 2047; ++i) send(3, 1, i % 128, i / 16);
+        midi.addEvent(juce::MidiMessage::noteOn(3, 60, static_cast<juce::uint8>(100)), 127);
+        processor.processBlock(audio, midi);
+        CHECK(midi.getNumEvents() == 2048);
+        if (pass == 0) storage = midi.data.getRawDataPointer();
+        CHECK(midi.data.getRawDataPointer() == storage);
+        const auto note = midi.findNextSamplePosition(127);
+        int notes = 0;
+        const int chord[] {60, 64, 67};
+        for (auto event = note; event != midi.end(); ++event)
+        {
+            const auto message = *event;
+            if (message.data[0] == 0xba) continue;
+            CHECK(message.data[0] == 0x9a && notes < 3 && message.data[1] == chord[notes]);
+            ++notes;
+        }
+        CHECK(notes == 3);
+        midi.clear();
+        midi.addEvent(juce::MidiMessage::noteOff(3, 60), 1);
+        expect({{1, 0x8a, 60, 0}, {1, 0x8a, 64, 0}, {1, 0x8a, 67, 0}});
+    }
+
+    for (int note = 60; note < 73; ++note)
+        midi.addEvent(juce::MidiMessage::noteOn(3, note, static_cast<juce::uint8>(100)), note);
+    send(3, 1, 48, 80);
+    expect({{80, 0xba, 1, 48}}); // The note limit still applies during controller routing.
+}
+
 static void testMoodEditor(const juce::File& screenshotDirectory)
 {
     const auto instance = std::make_unique<PerformanceProcessor>(juce::File{});
@@ -189,6 +346,8 @@ static void testMoodEditor(const juce::File& screenshotDirectory)
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    testSuggestionHighlights(argc > 1 ? juce::File(juce::String(argv[1])) : juce::File{});
+    testControllerRouting();
     // Several fixtures coexist. Keep their fixed-capacity MIDI buffers off the test thread stack.
     const auto instance = std::make_unique<PerformanceProcessor>(juce::File{});
     auto& processor = *instance;

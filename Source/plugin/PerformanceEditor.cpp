@@ -8,7 +8,9 @@ namespace
 {
 const juce::Colour ivory(0xffe6d9bd), charcoal(0xff292a2b), panel(0xff353637), amber(0xffffb340);
 const juce::Colour teal(0xff49c5b1), orange(0xffe77735), violet(0xffbba0e8), blue(0xff9bc6fb);
-const juce::Colour activeSwitch(0xffcfff56);
+const juce::Colour activeSwitch(0xffcfff56), suggestionGreen(0xff6ddd66);
+constexpr std::array suggestionOpacities {1.0f, 0.9f, 0.8f, 0.7f};
+using Suggestions = std::array<khord::Suggestion, suggestionOpacities.size()>;
 constexpr std::array inversionNames {"Root position", "First", "Second", "Third", "Fourth", "Fifth", "Sixth"};
 
 juce::Font face(float size, bool bold = false)
@@ -118,15 +120,17 @@ public:
         };
     }
 
-    void showRole(int currentRole, bool inKey, bool enabled, const juce::String& assignment, bool highlightSwitch)
+    void showRole(int currentRole, bool inKey, bool enabled, const juce::String& assignment, bool highlightSwitch,
+                  int rank)
     {
         if (role == currentRole && guided == inKey && isEnabled() == enabled
-            && switchAssignment == assignment && neonSwitch == highlightSwitch) return;
+            && switchAssignment == assignment && neonSwitch == highlightSwitch && suggestionRank == rank) return;
         setEnabled(enabled);
         role = currentRole;
         guided = inKey;
         switchAssignment = assignment;
         neonSwitch = highlightSwitch;
+        suggestionRank = rank;
         juce::String description = enabled ? "Hold to play." : "Outside the playable C5 octave.";
         if (role & 1) description = "Keyswitch: " + assignment + ".";
         if (role & 2) description += " Switch active.";
@@ -134,6 +138,7 @@ public:
         if (role & 8) description += " Generated note.";
         if (role & 16) description += " Outside the selected scale or voicing range.";
         if (guided) description += " In scale.";
+        if (suggestionRank > 0) description += " Chord suggestion " + juce::String(suggestionRank) + ".";
         setTooltip(description);
         setDescription(description);
         repaint();
@@ -149,8 +154,10 @@ public:
 
     void paintButton(juce::Graphics& g, bool hover, bool pressed) override
     {
-        const auto fill = black ? juce::Colour(0xff16191a) : ivory;
+        auto fill = black ? juce::Colour(0xff16191a) : ivory;
         const auto bounds = getLocalBounds().reduced(1);
+        if (suggestionRank > 0)
+            fill = fill.overlaidWith(suggestionGreen.withAlpha(suggestionOpacities[suggestionRank - 1]));
         g.setColour(pressed || hover ? fill.interpolatedWith(teal, pressed ? 0.35f : 0.16f) : fill);
         g.fillRoundedRectangle(bounds.toFloat(), 3);
         g.setColour(hasKeyboardFocus(false) ? amber : juce::Colours::black.withAlpha(0.65f));
@@ -174,10 +181,10 @@ public:
             g.setColour(black ? teal : teal.darker(0.45f));
             g.fillEllipse(bounds.getCentreX() - 2.5f, bounds.getBottom() - 25.0f, 5, 5);
         }
-        g.setColour(black ? ivory : charcoal);
+        g.setColour(black && suggestionRank == 0 ? ivory : charcoal);
         g.setFont(face(black ? 9 : 11, true));
         g.drawFittedText(getButtonText(), bounds.withTrimmedTop(bounds.getHeight() - 17), juce::Justification::centred, 1, 0.65f);
-        if (!isEnabled() && role == 0)
+        if (!isEnabled() && role == 0 && suggestionRank == 0)
         {
             g.setColour(charcoal.withAlpha(0.48f));
             g.fillRoundedRectangle(bounds.toFloat(), 3);
@@ -185,7 +192,7 @@ public:
     }
 
 private:
-    int midi, role = 0;
+    int midi, role = 0, suggestionRank = 0;
     juce::String switchAssignment;
     bool black, sounding = false, guided = false, neonSwitch = false;
 };
@@ -246,7 +253,7 @@ public:
         fitLabels();
     }
 
-    void show(const khord::ChordSnapshot& snapshot, const khord::Settings& config)
+    void show(const khord::ChordSnapshot& snapshot, const khord::Settings& config, const Suggestions& suggestions)
     {
         const auto& mappings = config.activeMappings();
         if (!(namedMappings == mappings))
@@ -275,6 +282,13 @@ public:
         if (snapshot.trigger >= 0) roles[snapshot.trigger] |= 4;
         if (snapshot.rejected >= 0) roles[snapshot.rejected] |= 16;
         for (std::size_t i = 0; i < snapshot.generated.size; ++i) roles[snapshot.generated.notes[i]] |= 8;
+        std::array<int, 128> suggestionRanks {};
+        for (std::size_t i = 0; i < suggestions.size(); ++i)
+        {
+            const auto root = suggestions[i].root;
+            if (root >= 0 && root < static_cast<int>(suggestionRanks.size()))
+                suggestionRanks[root] = static_cast<int>(i) + 1;
+        }
         for (int note = 0; note < 128; ++note)
         {
             const bool enabled = !config.singleOctave() || khord::inPlayableOctave(note) || (roles[note] & 1);
@@ -282,7 +296,7 @@ public:
             if (snapshot.manualOutputs[note]) roles[note] |= 8;
             keys[note]->showRole(roles[note], enabled && !config.freePlay()
                 && config.harmony.mode != khord::Mode::free && khord::inScale(note, config.harmony), enabled,
-                names[note], config.singleOctave() && (roles[note] & 2) != 0);
+                names[note], config.singleOctave() && (roles[note] & 2) != 0, suggestionRanks[note]);
         }
     }
 
@@ -517,7 +531,7 @@ public:
 
         control(inputChannel, "MIDI input", "Filter physical MIDI by channel.", std::array{"Omni"},
                 [&](int i) { modify([&](auto& s) { s.inputChannel = i; }); });
-        control(outputChannel, "MIDI output", "Channel for generated MIDI notes.", std::array<const char*, 0>{},
+        control(outputChannel, "MIDI output", "Channel for editor notes, generated chords and chord-mode CCs.", std::array<const char*, 0>{},
                 [&](int i) { modify([&](auto& s) { s.outputChannel = i + 1; }); });
         for (int i = 1; i <= 16; ++i)
         {
@@ -667,7 +681,8 @@ public:
         for (auto& button : historyButtons) button->setEnabled(!config.freePlay());
         const bool updated = processor.takeSnapshot(snapshot);
         updateSuggestions(config, updated);
-        keyboard.show(snapshot, config);
+        const bool showSuggestionKeys = mood.value.isVisible() && processor.getSuggestionsEnabled() && !config.freePlay();
+        keyboard.show(snapshot, config, showSuggestionKeys ? suggested : Suggestions{});
         juce::String title = config.freePlay() ? "Free Play" : "Ready";
         juce::String notes;
         if (!config.freePlay() && snapshot.trigger >= 0)
@@ -1238,7 +1253,7 @@ private:
     Number interval, gate, velocity, humanTime, humanVelocity, historyCapacity;
     Field mood;
     juce::Label historyHint;
-    std::array<juce::TextButton, 4> suggestionButtons;
+    std::array<juce::TextButton, suggestionOpacities.size()> suggestionButtons;
     juce::TextButton harmonySection, readoutSection, playSection, suggestionsSection, historySection, labelsSection;
     juce::TextButton replayAll, clearHistory;
     juce::Component historyRow;
@@ -1249,8 +1264,8 @@ private:
     khord::Voicing suggestedVoicing;
     khord::Pitches suggestedFrom;
     khord::SuggestionKind suggestedDeparture = khord::SuggestionKind::standard;
-    std::array<khord::Suggestion, 4> suggested, playingSuggestions;
-    std::array<bool, 4> suggestionHeld {};
+    Suggestions suggested, playingSuggestions;
+    std::array<bool, suggestionOpacities.size()> suggestionHeld {};
     int lastSuggestionRoot = -1;
     bool suggestionsInitialized = false;
     Keyboard keyboard;

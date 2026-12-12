@@ -268,32 +268,23 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
         physicalDown.fill(false);
     }
 
-    std::array<khord::Event, khord::maxManualInputEvents> input {};
-    const auto limit = applied.settings.freePlay() ? input.size() : khord::ChordEngine::maxInputEvents;
     std::size_t count = 0;
-    auto add = [&](khord::Event event)
-    {
-        if (count < limit) input[count] = event;
-        ++count;
-        return count <= limit;
-    };
-
     auto read = readIndex.load(std::memory_order_relaxed);
     const auto end = writeIndex.load(std::memory_order_acquire);
     if (!flush)
         for (; read != end; read = (read + 1) % queueCapacity)
-            if (!add(queued[read])) break;
+            input[count++] = queued[read];
     readIndex.store(end, std::memory_order_release);
 
-    if (!bypassed && !overflow && count <= limit)
+    if (!bypassed && !overflow)
     {
         std::size_t inspected = 0;
         for (const auto message : midi)
         {
             // Bound even a flood of messages that this plug-in consumes.
-            if (++inspected > 128)
+            if (++inspected > khord::maxMidiInputEvents)
             {
-                count = limit + 1;
+                count = input.size() + 1;
                 break;
             }
             if (message.numBytes != 3) continue;
@@ -302,6 +293,7 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
             const auto note = message.data[1];
             const auto velocity = message.data[2];
             if (note > 127 || velocity > 127) continue;
+            const khord::Event event { juce::jlimit(0, block - 1, message.samplePosition), status, note, velocity };
             if (type == 0x80 || type == 0x90)
             {
                 const bool pressed = type == 0x90 && velocity != 0;
@@ -321,22 +313,20 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
                 }
                 physicalDown[id] = pressed;
             }
-            else if (type != 0xb0 || (note != 120 && note != 123)) continue;
-            else physicalDown.fill(false);
+            else if (!event.isController()) continue;
+            else if (event.isPanicController()) physicalDown.fill(false);
 
-            const auto sample = juce::jlimit(0, block - 1, message.samplePosition);
-            if (!add({sample, status, note, velocity})) break;
+            input[count++] = event;
         }
     }
-    if (count > limit)
+    if (!engine.process(input.data(), count, output, flush, block))
     {
         capturedNotes.fill(false);
         physicalDown.fill(false);
     }
-    engine.process(input.data(), count, output, flush, block);
     midi.clear();
     // The VST3 adapter reuses its MIDI buffer. Give it preallocated storage
-    // on the first Free Play burst that exceeds its normal 2048-byte reserve.
+    // on the first burst that exceeds its normal 2048-byte reserve.
     if (!transferredMidiStorage && output.size + nDeferredOutput > khord::EventOutput::chordCapacity)
     {
         midi.swapWith(largeMidiOutput);
@@ -348,14 +338,33 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
         midi.addEvent(bytes, 3, sample);
     };
     for (std::size_t i = 0; i < nDeferredOutput; ++i) write(deferredOutput[i], 0);
-    const auto written = std::min(output.size, vstEventLimit - nDeferredOutput);
-    for (std::size_t i = 0; i < written; ++i) write(output.events[i], output.events[i].sample);
-
-    // Only a panic of a very large held set can fill a VST3 block. It clears
-    // the held set, leaving at most one input block of notes to release next
-    // time. The next callback therefore has room for the entire remainder.
-    nDeferredOutput = output.size - written;
-    std::copy_n(output.events.begin() + written, nDeferredOutput, deferredOutput.begin());
+    auto noteSlots = vstEventLimit - nDeferredOutput;
+    const auto endOfOutput = output.events.begin() + output.size;
+    // Reserve room for every note event before writing controllers. If a dense
+    // panic needs another callback, defer only its excess note events.
+    auto controllerSlots = noteSlots;
+    if (output.size > noteSlots)
+    {
+        const auto noteCount = static_cast<std::size_t>(std::count_if(output.events.begin(), endOfOutput,
+            [](const khord::Event& event) { return !event.isController(); }));
+        controllerSlots -= std::min(noteCount, noteSlots);
+    }
+    nDeferredOutput = 0;
+    for (auto event = output.events.begin(); event != endOfOutput; ++event)
+    {
+        if (event->isController())
+        {
+            if (controllerSlots == 0) continue;
+            --controllerSlots;
+        }
+        else if (noteSlots == 0)
+        {
+            deferredOutput[nDeferredOutput++] = *event;
+            continue;
+        }
+        else --noteSlots;
+        write(*event, event->sample);
+    }
     snapshots.publish(engine.snapshot());
     const auto revision = engine.historyRevision();
     if (revision != lastHistoryRevision)
