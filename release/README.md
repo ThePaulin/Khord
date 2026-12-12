@@ -3,25 +3,25 @@
 Khord is a MIDI-only VST3. Route its MIDI output to a separate instrument
 track in a host that exposes VST3 event output.
 
-This installer refresh forwards all 128 MIDI Control Change numbers, including
-mod wheel and sustain, to the destination instrument. The on-screen keyboard
-highlights the root of each visible chord suggestion in green, with the
-strongest highlight on the first choice. [Controller routing](../CHORD_ENGINE.md#midi-control-change) · [Suggestion highlights](../UI_SPEC.md#ui-specification)
+Enable **Divisi** in **Play controls** to route the highest pitch to MIDI
+channel 1 and each lower pitch to the next channel. Divisi is available in
+every play style and sends MIDI Control Change messages, including mod wheel
+and sustain, to all 16 output channels. [Divisi](../CHORD_ENGINE.md#divisi) · [Controller routing](../CHORD_ENGINE.md#midi-control-change)
 
 | Platform | Installer | Verification |
 | --- | --- | --- |
-| macOS 12+, Apple Silicon and Intel | [Universal package](Khord-0.2.0-macOS-universal.pkg) | Release CTest, payload, and both architectures verified. Installer unsigned and VST3 ad-hoc signed. |
+| macOS 12+, Apple Silicon and Intel | [Universal package](Khord-0.2.0-macOS-universal.pkg) | Release CTest and payload inspection passed. Divisi note routing and CC fan-out passed in a VST3 test host on arm64 and x86-64 under Rosetta. Installer unsigned and VST3 ad-hoc signed. |
 | Linux x86-64 | [x86-64 archive](Khord-0.2.0-Linux-x86_64.tar.gz) | CTest and installer smoke test passed on Ubuntu 22.04 x86-64. |
 | Linux ARM64 | [ARM64 archive](Khord-0.2.0-Linux-aarch64.tar.gz) | CTest and installer smoke test passed on Ubuntu 22.04 ARM64. |
 | Windows x64 | [Windows Setup](Khord-0.2.0-Windows-x64.exe) | CTest and installer smoke test passed on Windows Server 2022 x64. Installer unsigned. |
 
-The project owner previously verified MIDI routing in Windows Cubase. MIDI
-controller routing and mood suggestions still need a Cubase session. Other
-remaining host checks include generated-MIDI recording, project reopen,
-transport, panic, and DPI.
+The project owner previously verified MIDI routing in Windows Cubase.
+Divisi, MIDI controller routing, and mood suggestions still need a Cubase
+session. Other remaining host checks include generated-MIDI recording,
+project reopen, transport, panic, and DPI.
 
 See [installation instructions](../docs/INSTALLING.md),
-[artifact checksums](SHA256SUMS), the [installer workflow run](https://github.com/ThePaulin/Khord/actions/runs/48911382217), and the
+[artifact checksums](SHA256SUMS), the [installer workflow run](https://github.com/ThePaulin/Khord/actions/runs/49000508854), and the
 [Cubase verification protocol](../docs/CUBASE_ROUTING_TEST.md).
 
 The installers are published under the [GNU Affero General Public License,
