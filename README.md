@@ -20,9 +20,10 @@ wheel, expression, and sustain reach all 16 channels with Divisi on.
 See [Divisi](CHORD_ENGINE.md#divisi) and [controller routing](CHORD_ENGINE.md#midi-control-change).
 
 Open **Suggestions** and choose a **Mood** to shape the next four chord choices.
-**Calm** and **Bright** stay in the selected scale. **Melancholy** and **Tense**
-can offer a marked departure and then put **Home** first so you can play your
-way back to the selected tonic. [Mood behavior](CHORD_ENGINE.md#mood-suggestions)
+**Wonder**, **Suspense**, **Heroic**, **Bittersweet**, **Intimate**, and **Uncanny**
+join **Calm**, **Bright**, **Melancholy**, and **Tense**. After playing a
+marked chromatic suggestion, choose **Home** to return to the tonic.
+[Mood behavior](CHORD_ENGINE.md#mood-suggestions)
 
 - [Milestone status and evidence](docs/IMPLEMENTATION_PLAN.md)
 - [Build instructions and dependency pins](docs/BUILDING.md)

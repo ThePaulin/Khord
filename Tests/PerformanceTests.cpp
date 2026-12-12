@@ -2,6 +2,8 @@
 #include "engine/Suggestions.h"
 #include "TestSupport.h"
 
+#include <algorithm>
+
 using namespace khord;
 
 static void testDivisi()
@@ -190,10 +192,127 @@ static void testMoods()
     CHECK(out.size == 4 && engine.snapshot().trigger < 0);
 }
 
+static void testFilmMoods()
+{
+    for (auto mode : {Mode::free, Mode::guided, Mode::diatonic})
+        for (int scale = 0; scale < static_cast<int>(Scale::count); ++scale)
+            for (int tonic = 0; tonic < 12; ++tonic)
+                for (auto mood : {Mood::wonder, Mood::suspense, Mood::heroic, Mood::bittersweet, Mood::intimate, Mood::uncanny})
+                {
+                    const Harmony harmony {tonic, static_cast<Scale>(scale), mode, Quality::major9, mood};
+                    const auto choices = suggest(harmony, {}, 60 + tonic, {});
+                    int departures = 0;
+                    for (const auto& choice : choices)
+                    {
+                        const auto chord = suggestionChord(harmony, choice);
+                        CHECK(voice(chord, {}).pitches.size >= 3);
+                        bool chromatic = false;
+                        for (std::size_t i = 0; i < chord.intervals.size; ++i)
+                            chromatic |= !inScale((chord.root + chord.intervals.notes[i]) % 12, harmony);
+                        CHECK(chromatic == leavesHome(choice.kind));
+                        if (!chromatic && mode == Mode::diatonic) CHECK(chord.intervals.size == 5);
+                        if (!chromatic) continue;
+                        ++departures;
+                        const auto landing = suggest(harmony, {}, choice.root, {}, choice.kind);
+                        CHECK(landing.front().kind == SuggestionKind::home && landing.front().root % 12 == tonic);
+                        for (const auto& next : landing)
+                            if (leavesHome(next.kind)) CHECK(mood == Mood::suspense && next.root != choice.root);
+                    }
+                    CHECK(departures <= 1);
+                    if (mood == Mood::intimate) CHECK(departures == 0);
+                }
+
+    Harmony harmony {0, Scale::ionian, Mode::guided, Quality::major, Mood::wonder};
+    auto choices = suggest(harmony, {}, 60, {});
+    CHECK(choices.back().root == 62 && leavesHome(choices.back().kind));
+    auto chord = suggestionChord(harmony, choices.back());
+    CHECK(chord.intervals.notes == formula(Quality::major).notes && chord.pedalPitchClass == 0);
+    CHECK(voice(chord, {}).pitches.notes[0] == 36);
+    Voicing autoBass;
+    autoBass.autoBass = true;
+    autoBass.bassOctave = 24;
+    const auto pedaled = voice(chord, autoBass);
+    CHECK(pedaled.pitches.size == 4 && pedaled.pitches.notes[0] == 24);
+    harmony.scale = Scale::lydian;
+    choices = suggest(harmony, {}, 60, {});
+    CHECK(choices.front().root == 62 && choices.front().kind == SuggestionKind::inKey);
+    CHECK(suggestionChord(harmony, choices.front()).pedalPitchClass == 0);
+
+    harmony = {9, Scale::aeolian, Mode::guided, Quality::major, Mood::suspense};
+    choices = suggest(harmony, {}, 69, {});
+    CHECK(choices.front().root == 65 && choices.back().root == 70 && leavesHome(choices.back().kind));
+    ChordEngine engine;
+    ChordEngine::Output out;
+    Settings settings;
+    settings.harmony = harmony;
+    settings.divisi = true;
+    CHECK(engine.configure(settings));
+    auto play = [&](const Suggestion& choice, bool pressed)
+    {
+        const Event event {0, pressed ? ChordEngine::suggestOn : ChordEngine::suggestOff,
+                           static_cast<std::uint8_t>(choice.root), 100, true, choice.commandArgument()};
+        CHECK(engine.process(&event, 1, out));
+    };
+    for (const auto& choice : {choices.front(), choices.back()})
+    {
+        play(choice, true);
+        CHECK(out.size == 4 && out.events[0].status == 0x93 && out.events[0].note == 45);
+        const std::array on {out.events[0], out.events[1], out.events[2], out.events[3]};
+        play(choice, false);
+        CHECK(out.size == on.size());
+        for (std::size_t i = 0; i < on.size(); ++i)
+            CHECK(out.events[i].note == on[i].note && out.events[i].status == on[i].status - 0x10);
+    }
+    const auto snapshot = engine.snapshot();
+    CHECK(snapshot.departure == SuggestionKind::cinematicDeparture);
+    const auto returns = suggest(harmony, {}, snapshot.lastPlayedRoot, snapshot.previousHarmony, snapshot.departure);
+    CHECK(returns.front().kind == SuggestionKind::home && returns.back().root != 70 && leavesHome(returns.back().kind));
+    CHECK(voice(suggestionChord(harmony, returns.back()), {}).pitches.notes[0] == 45);
+    play(returns.front(), true);
+    CHECK(out.size == 3 && out.events[0].note == 69 && !leavesHome(engine.snapshot().departure));
+    play(returns.front(), false);
+    CHECK(out.size == 3);
+
+    harmony = {0, Scale::aeolian, Mode::guided, Quality::major, Mood::heroic};
+    auto hasRoot = [](const auto& choices, int root)
+    {
+        return std::any_of(choices.begin(), choices.end(), [root](const auto& choice) { return choice.root == root; });
+    };
+    CHECK(hasRoot(suggest(harmony, {}, 60, {}), 68));
+    CHECK(suggest(harmony, {}, 68, {}).front().root == 70);
+    choices = suggest(harmony, {}, 70, {});
+    CHECK(choices.back().root == 60 && choices.back().quality == Quality::major && leavesHome(choices.back().kind));
+    const auto heroicHome = suggest(harmony, {}, 60, {}, choices.back().kind).front();
+    CHECK(heroicHome.kind == SuggestionKind::home
+        && suggestionChord(harmony, heroicHome).intervals.notes[1] == 3);
+
+    harmony = {0, Scale::ionian, Mode::guided, Quality::major, Mood::bittersweet};
+    CHECK(suggest(harmony, {}, 60, {}).front().root == 65);
+    choices = suggest(harmony, {}, 65, {});
+    CHECK(choices.back().root == 65 && choices.back().quality == Quality::minor && leavesHome(choices.back().kind));
+    CHECK(suggest(harmony, {}, 65, {}, choices.back().kind).front().kind == SuggestionKind::home);
+
+    harmony.mood = Mood::intimate;
+    auto opening = suggest(harmony, {}, -1, {}).front();
+    CHECK(opening.root == 60 && opening.kind == SuggestionKind::addedNinth);
+    chord = suggestionChord(harmony, opening);
+    CHECK(chord.intervals.size == 4 && chord.intervals.notes[3] == 14);
+    choices = suggest(harmony, {}, 60, voice(chord, {}).harmony);
+    CHECK(hasRoot(choices, 69) && hasRoot(choices, 65));
+
+    harmony.mood = Mood::uncanny;
+    choices = suggest(harmony, {}, 60, {});
+    CHECK(choices.back().root == 68 && choices.back().quality == Quality::minor && leavesHome(choices.back().kind));
+    harmony.scale = Scale::aeolian;
+    choices = suggest(harmony, {}, 60, {});
+    CHECK(choices.back().root == 64 && choices.back().quality == Quality::major && leavesHome(choices.back().kind));
+}
+
 int main()
 {
     testDivisi();
     testMoods();
+    testFilmMoods();
     ChordEngine engine;
     ChordEngine::Output out;
     engine.prepare(1000);

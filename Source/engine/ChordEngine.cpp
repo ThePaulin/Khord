@@ -179,7 +179,7 @@ void ChordEngine::handle(const Event& event, Output& out) noexcept
         stopReplay();
         Held data;
         data.chord = pitches;
-        data.diatonic = moodSuggestion ? choice.kind == SuggestionKind::inKey || choice.kind == SuggestionKind::home
+        data.diatonic = moodSuggestion ? scaleDerived(choice.kind)
                                       : current.harmony.mode == Mode::diatonic;
         data.quality = suggestion && (!data.diatonic || moodSuggestion) ? choice.quality : current.harmony.quality;
         if (moodSuggestion && leavesHome(choice.kind)) data.departure = choice.kind;

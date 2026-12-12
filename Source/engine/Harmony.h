@@ -8,7 +8,7 @@ namespace khord
 {
 enum class Mode { free, guided, diatonic };
 enum class Scale { ionian, dorian, phrygian, lydian, mixolydian, aeolian, locrian, harmonicMinor, count };
-enum class Mood { off, calm, bright, melancholy, tense };
+enum class Mood { off, calm, bright, melancholy, tense, wonder, suspense, heroic, bittersweet, intimate, uncanny, count };
 enum class Quality
 {
     major, minor, diminished, augmented, sus2, sus4, sixth, minor6,
@@ -20,7 +20,9 @@ enum class Quality
 inline constexpr std::array<const char*, 3> modeNames { "Free", "Guided", "Diatonic" };
 inline constexpr std::array<const char*, 8> scaleNames
     { "Major", "Dorian", "Phrygian", "Lydian", "Mixolydian", "Natural minor", "Locrian", "Harmonic minor" };
-inline constexpr std::array moodNames { "Off", "Calm", "Bright", "Melancholy", "Tense" };
+inline constexpr std::array moodNames
+    { "Off", "Calm", "Bright", "Melancholy", "Tense", "Wonder", "Suspense", "Heroic", "Bittersweet", "Intimate", "Uncanny" };
+static_assert(moodNames.size() == static_cast<std::size_t>(Mood::count));
 inline constexpr std::array<const char*, 22> qualityNames
     { "Major", "Minor", "Diminished", "Augmented", "Sus2", "Sus4", "6", "Minor 6",
       "Major 7", "Minor 7", "Dominant 7", "Half-diminished", "Diminished 7",
@@ -57,6 +59,7 @@ struct Chord
 {
     int root = -1;
     Pitches intervals;
+    int pedalPitchClass = -1;
 };
 
 struct VoicedChord

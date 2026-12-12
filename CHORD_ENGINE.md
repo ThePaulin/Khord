@@ -14,19 +14,31 @@ Both use chord tones from the selected scale. **Melancholy** favors the minor
 side of the scale and can offer a borrowed triad from the parallel Major or
 Natural minor scale. **Tense** favors chords with more pull and can offer a
 secondary dominant leading toward the home scale's fifth, or a parallel
-borrowed triad. The four suggestions include at most one departure, marked `*`.
+borrowed triad.
 
-After you play a marked mood chord, **Home** appears first and plays the tonic
-chord from the selected scale. The other choices stay in the scale, with the
-home scale's fifth prioritized after a secondary dominant. The selected key,
-scale, and harmony mode stay in place throughout. Playing an in-scale
-suggestion ends the departure, and manual playing uses the selected harmony
-settings as usual. Every suggestion plays only when you hold its button.
+| Film-scoring mood | Suggestion behavior |
+| --- | --- |
+| **Wonder** | Favors a bright tonic and a major second-degree chord over the tonic bass, such as Cmaj7 → D/C. The D major chord is a marked departure in C Major and in scale in C Lydian. |
+| **Suspense** | Holds the tonic in the bass under shifting chords, such as Am → F/A → B♭/A. Favors unsettled degrees and can alternate chromatic choices while **Home** is available. |
+| **Heroic** | Favors strong tonic and dominant arrivals. In a minor scale it emphasizes ♭VI → ♭VII and can offer a major tonic after ♭VII or V, as in Cm → A♭ → B♭ → C. |
+| **Bittersweet** | Favors the fourth degree. After it plays, offers its parallel color when chromatic, such as C → F → Fm → C. |
+| **Intimate** | Favors shared notes, close movement, and in-scale sevenths. In Free and Guided modes the tonic suggestion has an added ninth, such as Cadd9 alongside Am7 and Fmaj7. |
+| **Uncanny** | Offers a triad whose pitches lie a semitone from the tonic triad's pitches in major and minor, such as C → A♭m or Cm → E. |
+
+The four suggestions include at most one chromatic choice, marked `*`. After
+you play it, **Home** appears first and plays the tonic chord from the selected
+scale. The remaining choices are in scale, with the fifth prioritized after a
+secondary dominant. Suspense can also offer one new marked choice so you can
+keep the tension going. The selected key, scale, and harmony mode stay in
+place throughout. Playing an in-scale suggestion ends the departure. Every
+suggestion plays only when you hold its button.
 
 In Diatonic mode, in-scale mood suggestions use the selected chord depth.
-In Free and Guided modes they use mood-specific triads or sevenths built from
-the scale. Presets and project state store Mood. Older files open with
-**Mood off**. Free Play disables suggestions.
+In Free and Guided modes the mood sets their chord depth. A slash label shows
+the tonic bass on applicable Wonder and Suspense choices. The pedal uses
+**Bass register** in Settings and replaces the automatic root bass for that
+chord. Presets and project state store Mood. Files saved before Mood
+was introduced open with **Mood off**. Free Play disables suggestions.
 
 ## C5 Only and Free Play
 

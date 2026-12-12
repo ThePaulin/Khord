@@ -98,11 +98,17 @@ struct MoodProfile
 };
 
 // Root preferences are indexed by semitones above the selected tonic.
-constexpr std::array<MoodProfile, 4> profiles {{
+constexpr std::array<MoodProfile, static_cast<std::size_t>(Mood::count) - 1> profiles {{
     {Quality::major7, {4, -5, 1, 2, 2, 7, -5, -2, 2, 6, 0, -5}, false, false},
     {Quality::major, {5, -4, 2, -2, 5, 4, 0, 6, -3, 4, -1, 0}, false, false},
     {Quality::minor7, {2, 2, 1, 6, -4, 3, -2, -2, 7, 4, 6, -2}, true, false},
-    {Quality::dominant7, {-2, 7, 5, 0, 2, 1, 8, 7, 3, -1, 4, 8}, true, true}
+    {Quality::dominant7, {-2, 7, 5, 0, 2, 1, 8, 7, 3, -1, 4, 8}, true, true},
+    {Quality::major7, {14, -4, 18, -4, 4, 1, 3, 2, -4, 7, -3, 3}, false, false}, // Wonder
+    {Quality::major, {-9, 12, 8, 1, -2, 7, 11, -5, 15, 1, 5, 2}, false, false}, // Suspense
+    {Quality::major, {13, -5, 2, 1, 1, 8, -4, 12, 10, 2, 11, -5}, false, false}, // Heroic
+    {Quality::major7, {10, -4, 5, 1, 6, 14, -4, -4, 2, 10, 1, -4}, false, false}, // Bittersweet
+    {Quality::major7, {8, -5, 7, 2, 6, 10, -5, -4, 0, 12, 1, -4}, false, false}, // Intimate
+    {Quality::major, {5, 7, 0, 8, 7, -2, 11, -8, 8, 0, 2, 4}, false, false}, // Uncanny
 }};
 
 bool outsideScale(const Chord& chord, const Harmony& home) noexcept
@@ -149,10 +155,59 @@ Suggestion excursion(const Harmony& home, const Voicing& voicing, int octave, in
     }
     return best.chord;
 }
+
+Suggestion cinematicExcursion(const Harmony& home, const Voicing& voicing, int octave, int currentRoot,
+                              int source, const Pitches& previous) noexcept
+{
+    const auto offer = [&](int step, Quality quality, bool allowSameRoot = false) -> Suggestion
+    {
+        const Suggestion choice {rootForStep(octave, home.tonic, step), quality, SuggestionKind::cinematicDeparture};
+        const auto chord = suggestionChord(home, choice);
+        if ((!allowSameRoot && choice.root == currentRoot) || voice(chord, voicing, previous).harmony.size == 0)
+            return {};
+        return choice;
+    };
+    const bool majorThird = inScale((home.tonic + 4) % 12, home);
+    switch (home.mood)
+    {
+        case Mood::wonder:
+            return offer(2, Quality::major);
+        case Mood::suspense:
+        {
+            const auto flatSecond = offer(1, Quality::major);
+            if (flatSecond.root >= 0) return flatSecond;
+            const auto tritone = offer(6, Quality::diminished);
+            if (tritone.root >= 0) return tritone;
+            return offer(8, Quality::major);
+        }
+        case Mood::heroic:
+            return !majorThird && (source == 7 || source == 10) ? offer(0, Quality::major) : Suggestion {};
+        case Mood::bittersweet:
+            return source == 5 ? offer(5, majorThird ? Quality::minor : Quality::major, true) : Suggestion {};
+        case Mood::uncanny:
+            return majorThird ? offer(8, Quality::minor) : offer(4, Quality::major);
+        default:
+            return {};
+    }
+}
+
+int commonTones(const Pitches& notes, const Pitches& previous) noexcept
+{
+    int shared = 0;
+    for (std::size_t i = 0; i < notes.size; ++i)
+        for (std::size_t j = 0; j < previous.size && j < previous.notes.size(); ++j)
+            if (notes.notes[i] % 12 == previous.notes[j] % 12)
+            {
+                ++shared;
+                break;
+            }
+    return shared;
+}
 }
 
 Chord suggestionChord(const Harmony& harmony, const Suggestion& suggestion) noexcept
 {
+    if (!valid(harmony)) return {};
     auto derivation = harmony;
     switch (suggestion.kind)
     {
@@ -165,6 +220,20 @@ Chord suggestionChord(const Harmony& harmony, const Suggestion& suggestion) noex
             derivation.mode = Mode::diatonic;
             derivation.quality = suggestion.quality;
             break;
+        case SuggestionKind::addedNinth:
+        {
+            if (harmony.mood != Mood::intimate || harmony.mode == Mode::diatonic) return {};
+            derivation.mode = Mode::diatonic;
+            derivation.quality = Quality::major9;
+            auto chord = makeChord(suggestion.root, derivation);
+            if (chord.intervals.size == 5)
+            {
+                chord.intervals.notes[3] = chord.intervals.notes[4];
+                chord.intervals.notes[4] = 0;
+                chord.intervals.size = 4;
+            }
+            return chord;
+        }
         case SuggestionKind::borrowed:
             if (harmony.mood != Mood::melancholy && harmony.mood != Mood::tense) return {};
             derivation.mode = Mode::free;
@@ -175,9 +244,22 @@ Chord suggestionChord(const Harmony& harmony, const Suggestion& suggestion) noex
             derivation.mode = Mode::free;
             derivation.quality = suggestion.quality;
             break;
+        case SuggestionKind::cinematicDeparture:
+            if (harmony.mood < Mood::wonder || harmony.mood == Mood::intimate) return {};
+            derivation.mode = Mode::free;
+            derivation.quality = suggestion.quality;
+            break;
         default: return {};
     }
-    return makeChord(suggestion.root, derivation);
+    auto chord = makeChord(suggestion.root, derivation);
+    if (suggestion.kind == SuggestionKind::cinematicDeparture && !outsideScale(chord, harmony)) return {};
+    if (suggestion.kind == SuggestionKind::inKey || suggestion.kind == SuggestionKind::cinematicDeparture)
+    {
+        const bool lydianSecond = harmony.mood == Mood::wonder && (suggestion.root + 12 - harmony.tonic) % 12 == 2
+            && chord.intervals.size >= 3 && chord.intervals.notes[1] == 4;
+        if (harmony.mood == Mood::suspense || lydianSecond) chord.pedalPitchClass = harmony.tonic;
+    }
+    return chord;
 }
 
 std::array<Suggestion, 4> suggest(const Harmony& harmony, const Voicing& voicing, int currentRoot,
@@ -192,8 +274,14 @@ std::array<Suggestion, 4> suggest(const Harmony& harmony, const Voicing& voicing
     const bool returning = leavesHome(departure);
     const int tonic = rootForStep(octave, harmony.tonic, 0);
     const Suggestion homeTriad {tonic, Quality::major, SuggestionKind::home};
-    const auto outside = profile.borrow && !returning && voice(suggestionChord(harmony, homeTriad), voicing, previous).harmony.size > 0
-        ? excursion(harmony, voicing, octave, currentRoot, previous, profile) : Suggestion {};
+    Suggestion outside;
+    if ((!returning || harmony.mood == Mood::suspense)
+        && (profile.borrow || harmony.mood >= Mood::wonder)
+        && voice(suggestionChord(harmony, homeTriad), voicing, previous).harmony.size > 0)
+    {
+        outside = profile.borrow ? excursion(harmony, voicing, octave, currentRoot, previous, profile)
+                                 : cinematicExcursion(harmony, voicing, octave, currentRoot, source, previous);
+    }
     std::array<Ranked, 12> candidates {};
     std::size_t count = 0;
     for (int step = 0; step < 12; ++step)
@@ -202,6 +290,11 @@ std::array<Suggestion, 4> suggest(const Harmony& harmony, const Voicing& voicing
         const bool home = returning && step == 0;
         if ((!home && root == currentRoot) || !inScale(root, harmony)) continue;
         Suggestion next {root, quality, home ? SuggestionKind::home : SuggestionKind::inKey};
+        if (harmony.mood == Mood::intimate && !home && step == 0 && harmony.mode != Mode::diatonic)
+        {
+            next.kind = SuggestionKind::addedNinth;
+            next.quality = Quality::major9;
+        }
         auto notes = voice(suggestionChord(harmony, next), voicing, previous).harmony;
         // A high bass register can make extended voicings unplayable. Keep a playable tonic when possible.
         if (home && notes.size == 0)
@@ -211,8 +304,12 @@ std::array<Suggestion, 4> suggest(const Harmony& harmony, const Voicing& voicing
         }
         if (notes.size == 0) continue;
         const int resolution = home ? 2000 : departure == SuggestionKind::secondaryDominant && step == 7 ? 1000 : 0;
-        const int function = harmonicFunction(step, source) + profile.rootPreference[step];
-        candidates[count++] = {next, resolution + function * 4 - movementFrom(notes, previous)};
+        const int function = harmony.mood == Mood::suspense ? 0 : harmonicFunction(step, source);
+        int score = resolution + (function + profile.rootPreference[step]) * 4 - movementFrom(notes, previous);
+        if (harmony.mood == Mood::intimate) score += 12 * commonTones(notes, previous);
+        if (harmony.mood == Mood::heroic && ((source == 8 && step == 10) || (source == 10 && step == 0)))
+            score += 70;
+        candidates[count++] = {next, score};
     }
     rank(candidates, count);
     std::array<Suggestion, 4> result {};

@@ -124,7 +124,7 @@ bool valid(const Harmony& h) noexcept
     return h.tonic >= 0 && h.tonic < 12 && h.scale >= Scale::ionian && h.scale < Scale::count
         && h.mode >= Mode::free && h.mode <= Mode::diatonic
         && h.quality >= Quality::major && h.quality < Quality::count
-        && h.mood >= Mood::off && h.mood <= Mood::tense;
+        && h.mood >= Mood::off && h.mood < Mood::count;
 }
 
 bool valid(const Voicing& v) noexcept
@@ -163,15 +163,18 @@ Chord makeChord(int note, const Harmony& h) noexcept
 VoicedChord voice(const Chord& chord, const Voicing& options, const Pitches& previous) noexcept
 {
     const auto count = chord.intervals.size;
-    if (chord.root < 0 || chord.root > 127 || count < 3 || count > 7 || !valid(options)) return {};
+    if (chord.root < 0 || chord.root > 127 || count < 3 || count > 7
+        || chord.pedalPitchClass < -1 || chord.pedalPitchClass > 11 || !valid(options)) return {};
 
-    const int bass = options.autoBass ? options.bassOctave + chord.root % 12 : 0;
+    const bool hasPedal = chord.pedalPitchClass >= 0;
+    const bool hasBass = hasPedal || options.autoBass;
+    const int bass = hasBass ? options.bassOctave + (hasPedal ? chord.pedalPitchClass : chord.root % 12) : 0;
     const auto layout = shape(chord, options);
     VoicedChord result;
     result.harmony = options.smooth && previous.size > 0 && previous.size <= 7
         ? lead(layout, count, bass, previous) : fit(layout, count, bass);
     if (result.harmony.size == 0) return {};
-    if (options.autoBass && bass != result.harmony.notes[0])
+    if (hasBass && bass != result.harmony.notes[0])
         result.pitches.notes[result.pitches.size++] = static_cast<std::uint8_t>(bass);
     for (std::size_t i = 0; i < count; ++i)
         result.pitches.notes[result.pitches.size++] = result.harmony.notes[i];

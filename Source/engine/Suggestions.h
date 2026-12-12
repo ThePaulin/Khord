@@ -4,7 +4,10 @@
 
 namespace khord
 {
-enum class SuggestionKind { standard, standardBorrowed, inKey, borrowed, secondaryDominant, home };
+enum class SuggestionKind
+{
+    standard, standardBorrowed, inKey, borrowed, secondaryDominant, home, cinematicDeparture, addedNinth
+};
 
 inline bool sameSuggestionHome(const Harmony& a, const Harmony& b) noexcept
 {
@@ -13,7 +16,13 @@ inline bool sameSuggestionHome(const Harmony& a, const Harmony& b) noexcept
 
 inline bool leavesHome(SuggestionKind kind) noexcept
 {
-    return kind == SuggestionKind::borrowed || kind == SuggestionKind::secondaryDominant;
+    return kind == SuggestionKind::borrowed || kind == SuggestionKind::secondaryDominant
+        || kind == SuggestionKind::cinematicDeparture;
+}
+
+inline bool scaleDerived(SuggestionKind kind) noexcept
+{
+    return kind == SuggestionKind::inKey || kind == SuggestionKind::home || kind == SuggestionKind::addedNinth;
 }
 
 struct Suggestion

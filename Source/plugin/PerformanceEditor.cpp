@@ -486,7 +486,7 @@ public:
                [&](bool enabled) { modifyHistory([&](auto& h) { h.timing = enabled; }); });
         numeric(historyCapacity, "History capacity", "Maximum number of chords kept in history.", 1, 64, " chords",
                 [&](int i) { modifyHistory([&](auto& h) { h.capacity = i; }); });
-        control(mood, "Mood", "Shape chord suggestions around the selected key and scale. Melancholy and Tense can offer departures.",
+        control(mood, "Mood", "Shape chord suggestions around the selected key and scale. An asterisk marks a chromatic choice.",
                 khord::moodNames, [&](int i)
         {
             modify([&](auto& s) { s.harmony.mood = static_cast<khord::Mood>(i); });
@@ -540,7 +540,7 @@ public:
             inputChannel.value.addItem("Channel " + juce::String(i), i + 1);
             outputChannel.value.addItem("Channel " + juce::String(i), i);
         }
-        control(bassRegister, "Bass register", "Octave used by auto bass.", std::array<const char*, 0>{},
+        control(bassRegister, "Bass register", "Octave used by auto bass and tonic pedals.", std::array<const char*, 0>{},
                 [&](int i) { modify([&](auto& s) { s.voicing.bassOctave = i * 12; }); });
         for (int i = 0; i <= 9; ++i)
             bassRegister.value.addItem(noteName(i * 12) + " to " + noteName(i * 12 + 11), i + 1);
@@ -881,12 +881,15 @@ private:
             }
             button.setEnabled(true);
             const auto kind = next.kind;
-            const bool borrowed = kind == khord::SuggestionKind::standardBorrowed || khord::leavesHome(kind);
+            const bool chromatic = kind == khord::SuggestionKind::standardBorrowed || khord::leavesHome(kind);
             const bool home = kind == khord::SuggestionKind::home;
+            const auto chord = khord::suggestionChord(h, next);
             const char* qualityName = khord::qualityNames[static_cast<std::size_t>(next.quality)];
-            if (kind == khord::SuggestionKind::inKey || home)
+            if (kind == khord::SuggestionKind::addedNinth)
+                qualityName = chord.intervals.notes[1] == 3 ? "Minor add9" : "Add9";
+            else if (khord::scaleDerived(kind))
             {
-                const auto intervals = khord::suggestionChord(h, next).intervals;
+                const auto& intervals = chord.intervals;
                 qualityName = "Diatonic";
                 for (std::size_t j = 0; j < khord::qualityNames.size(); ++j)
                 {
@@ -898,11 +901,14 @@ private:
                     }
                 }
             }
-            const auto name = noteName(next.root) + "  " + qualityName;
-            button.setButtonText(home ? "Home  " + noteName(next.root) : name + (borrowed ? "  *" : ""));
+            auto name = noteName(next.root) + "  " + qualityName;
+            if (chord.pedalPitchClass >= 0 && chord.pedalPitchClass != next.root % 12)
+                name += juce::String("/") + khord::pitchNames[static_cast<std::size_t>(chord.pedalPitchClass)];
+            button.setButtonText(home ? "Home  " + noteName(next.root) : name + (chromatic ? "  *" : ""));
             const juce::String tooltip = home ? "Return to " + name + " in the selected scale. Hold to play."
                 : kind == khord::SuggestionKind::secondaryDominant ? "Secondary dominant. Leads to the home scale's fifth. Hold to play."
-                : borrowed ? "Borrowed chord. Hold to play." : "In the selected scale. Hold to play.";
+                : kind == khord::SuggestionKind::cinematicDeparture ? "Chromatic chord. Hold to play."
+                : chromatic ? "Borrowed chord. Hold to play." : "In the selected scale. Hold to play.";
             button.setTooltip(tooltip);
             button.setDescription(tooltip);
         }

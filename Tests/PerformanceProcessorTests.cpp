@@ -390,6 +390,28 @@ static void testMoodEditor(const juce::File& screenshotDirectory)
     processor.processBlock(audio, midi);
     CHECK(midi.getNumEvents() == 3);
     CHECK(processor.readSettings().harmony.mode == khord::Mode::diatonic);
+
+    mood = dynamic_cast<juce::ComboBox*>(find(*editor, "Mood"));
+    last = dynamic_cast<juce::TextButton*>(find(*editor, "Chord suggestion 4"));
+    CHECK(mood && last && mood->getNumItems() == static_cast<int>(khord::Mood::count));
+    for (int i = static_cast<int>(khord::Mood::wonder); i < mood->getNumItems(); ++i)
+    {
+        CHECK(mood->getItemText(i) == khord::moodNames[static_cast<std::size_t>(i)]);
+        mood->setSelectedId(i + 1, juce::sendNotificationSync);
+        CHECK(processor.readSettings().harmony.mood == static_cast<khord::Mood>(i));
+        midi.clear();
+        processor.processBlock(audio, midi);
+        CHECK(midi.isEmpty());
+    }
+    mood->setSelectedId(static_cast<int>(khord::Mood::suspense) + 1, juce::sendNotificationSync);
+    CHECK(last->getButtonText().contains("/C") && last->getButtonText().endsWith("*"));
+    last->setState(juce::Button::buttonDown);
+    processor.processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 4 && (*midi.begin()).data[1] == 36);
+    midi.clear();
+    last->setState(juce::Button::buttonNormal);
+    processor.processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 4 && (*midi.begin()).data[1] == 36);
 }
 
 int main(int argc, char** argv)
@@ -555,8 +577,14 @@ int main(int argc, char** argv)
     invalid.settings.outputChannel = 17;
     CHECK(decode(encode(invalid), parsed).failed());
     invalid = record.preset;
-    invalid.settings.harmony.mood = static_cast<khord::Mood>(8);
+    invalid.settings.harmony.mood = khord::Mood::count;
     CHECK(decode(encode(invalid), parsed).failed());
+    for (int i = static_cast<int>(khord::Mood::wonder); i < static_cast<int>(khord::Mood::count); ++i)
+    {
+        auto cinematic = record.preset;
+        cinematic.settings.harmony.mood = static_cast<khord::Mood>(i);
+        CHECK(decode(encode(cinematic), parsed).wasOk() && sameSettings(cinematic.settings, parsed.settings));
+    }
 
     processor.recallPreset(record);
     midi.clear();
@@ -566,6 +594,7 @@ int main(int argc, char** argv)
     const auto savedChord = midi;
     auto changed = processor.readSettings();
     changed.voicing.inversion = 1;
+    changed.harmony.mood = khord::Mood::uncanny;
     CHECK(processor.updateSettings(changed) && processor.presetState().dirty);
     juce::MemoryBlock state;
     processor.getStateInformation(state);

@@ -10,9 +10,11 @@ rank. The highlights clear when Suggestions is collapsed or disabled, or
 when Free Play is selected.
 
 The Suggestions row contains a Mood menu and up to four hold-to-play chord
-buttons. An asterisk marks a chromatic mood choice. After playing one, the
-first button offers **Home** with the tonic note. The Mood menu is disabled in
-Free Play and follows the Suggestions row's visibility.
+buttons. An asterisk marks a chromatic mood choice, and a slash followed by a
+note identifies a tonic pedal below a different chord root. After playing a
+marked chord, the first button offers **Home** with the tonic note. Suspense
+can offer a different marked choice alongside **Home**. The Mood menu is
+disabled in Free Play and follows the Suggestions row's visibility.
 
 The performance toolbar independently toggles Harmony, Chord readout, Play
 controls, Suggestions, History, and C5 Only keyswitch labels. The keyboard and
