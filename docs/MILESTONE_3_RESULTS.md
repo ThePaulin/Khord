@@ -48,4 +48,5 @@ regression test checks the four green transparency levels on natural and
 accidental keys, updates after a harmony change, and clearing when suggestions
 are collapsed or disabled or when Free Play is selected. Full keyboard and
 C5 Only snapshots were inspected, including suggested keys with switch
-markers. Windows and Cubase verification for this change remain pending.
+markers. The automated editor tests also passed on Windows x64 and both
+Linux architectures. A Cubase session for this change remains pending.

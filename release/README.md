@@ -3,10 +3,10 @@
 Khord is a MIDI-only VST3. Route its MIDI output to a separate instrument
 track in a host that exposes VST3 event output.
 
-This installer refresh adds a **Mood** picker in **Suggestions**. **Calm** and
-**Bright** stay in the selected scale. **Melancholy** and **Tense** can offer
-a marked departure and then a **Home** chord that returns to the selected
-tonic. Presets and projects save the mood. [Mood behavior](../CHORD_ENGINE.md#mood-suggestions)
+This installer refresh forwards all 128 MIDI Control Change numbers, including
+mod wheel and sustain, to the destination instrument. The on-screen keyboard
+highlights the root of each visible chord suggestion in green, with the
+strongest highlight on the first choice. [Controller routing](../CHORD_ENGINE.md#midi-control-change) · [Suggestion highlights](../UI_SPEC.md#ui-specification)
 
 | Platform | Installer | Verification |
 | --- | --- | --- |
@@ -15,12 +15,13 @@ tonic. Presets and projects save the mood. [Mood behavior](../CHORD_ENGINE.md#mo
 | Linux ARM64 | [ARM64 archive](Khord-0.2.0-Linux-aarch64.tar.gz) | CTest and installer smoke test passed on Ubuntu 22.04 ARM64. |
 | Windows x64 | [Windows Setup](Khord-0.2.0-Windows-x64.exe) | CTest and installer smoke test passed on Windows Server 2022 x64. Installer unsigned. |
 
-The project owner previously verified MIDI routing in Windows Cubase. Mood
-suggestions still need a Cubase session. Other remaining host checks include
-generated-MIDI recording, project reopen, transport, panic, and DPI.
+The project owner previously verified MIDI routing in Windows Cubase. MIDI
+controller routing and mood suggestions still need a Cubase session. Other
+remaining host checks include generated-MIDI recording, project reopen,
+transport, panic, and DPI.
 
 See [installation instructions](../docs/INSTALLING.md),
-[artifact checksums](SHA256SUMS), the [installer workflow run](https://github.com/ThePaulin/Khord/actions/runs/48900736658), and the
+[artifact checksums](SHA256SUMS), the [installer workflow run](https://github.com/ThePaulin/Khord/actions/runs/48911382217), and the
 [Cubase verification protocol](../docs/CUBASE_ROUTING_TEST.md).
 
 The installers are published under the [GNU Affero General Public License,

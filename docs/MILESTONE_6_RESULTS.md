@@ -62,7 +62,11 @@ and mixed bursts at the event limit. Four engine suites passed
 under UBSan. A standalone VST3 host harness loaded the macOS Release bundle
 and verified all 128 controller numbers through the VST3 MIDI parameter input
 and event output, a second CC64 value in the same block, a generated C-major
-triad and silent audio. Windows Cubase controller routing remains pending.
+triad and silent audio. The test also passed against the bundle extracted
+from the published macOS installer. All four installer jobs passed.
+[Installer workflow](https://github.com/ThePaulin/Khord/actions/runs/48911382217)
+
+Windows Cubase controller routing remains pending.
 
 ## Windows acceptance remaining
 
