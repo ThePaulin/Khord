@@ -3,6 +3,11 @@
 Khord is a MIDI-only VST3. Route its MIDI output to a separate instrument
 track in a host that exposes VST3 event output.
 
+Open **Suggestions → Mood** for **Wonder**, **Suspense**, **Heroic**,
+**Bittersweet**, **Intimate**, and **Uncanny**. Chromatic choices are marked
+with an asterisk and offer **Home** after you play them. Suspense can offer
+another unresolved choice over the same tonic bass. [Mood behavior](../CHORD_ENGINE.md#mood-suggestions)
+
 Enable **Divisi** in **Play controls** to route the highest pitch to MIDI
 channel 1 and each lower pitch to the next channel. Divisi is available in
 every play style and sends MIDI Control Change messages, including mod wheel
@@ -21,7 +26,7 @@ session. Other remaining host checks include generated-MIDI recording,
 project reopen, transport, panic, and DPI.
 
 See [installation instructions](../docs/INSTALLING.md),
-[artifact checksums](SHA256SUMS), the [installer workflow run](https://github.com/ThePaulin/Khord/actions/runs/49000508854), and the
+[artifact checksums](SHA256SUMS), the [installer workflow run](https://github.com/ThePaulin/Khord/actions/runs/49011221037), and the
 [Cubase verification protocol](../docs/CUBASE_ROUTING_TEST.md).
 
 The installers are published under the [GNU Affero General Public License,
