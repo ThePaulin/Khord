@@ -10,7 +10,7 @@ namespace khord::presets
 {
 namespace
 {
-constexpr int schema = 4;
+constexpr int schema = 5;
 constexpr int maxBytes = 64 * 1024;
 std::mutex libraryWrites;
 std::mutex preferenceWrites;
@@ -50,7 +50,7 @@ juce::var json(const Preset& preset)
             {"performance", object({{"mode", static_cast<int>(p.mode)}, {"intervalMs", p.intervalMs},
                                     {"gatePercent", p.gatePercent}, {"velocityPercent", p.velocityPercent},
                                     {"humanTimeMs", p.humanTimeMs}, {"humanVelocity", p.humanVelocity}})},
-            {"sustain", s.sustain}, {"inputChannel", s.inputChannel}, {"outputChannel", s.outputChannel},
+            {"sustain", s.sustain}, {"divisi", s.divisi}, {"inputChannel", s.inputChannel}, {"outputChannel", s.outputChannel},
             {"switchDefault", static_cast<int>(s.mappings.defaultMode)}, {"mappings", jsonMappings(s.mappings)},
             {"keyboardMode", static_cast<int>(s.keyboardMode)}, {"transposeOctaves", s.transposeOctaves},
             {"octaveSwitchDefault", static_cast<int>(s.octaveMappings.defaultMode)}, {"octaveMappings", jsonMappings(s.octaveMappings)}
@@ -154,6 +154,8 @@ juce::Result readJson(const juce::var& value, Preset& target)
         return juce::Result::fail("The keyboard settings are invalid.");
     if (version >= 4 && !harmony.read("mood", s.harmony.mood))
         return juce::Result::fail("The mood setting is invalid.");
+    if (version >= 5 && !settings.read("divisi", s.divisi))
+        return juce::Result::fail("The Divisi setting is invalid.");
     if (!valid(s)) return juce::Result::fail("A setting is out of range or keyswitch notes are duplicated.");
     target = std::move(next);
     return juce::Result::ok();
@@ -206,7 +208,8 @@ bool sameSettings(const Settings& a, const Settings& b) noexcept
         && a.voicing.smooth == b.voicing.smooth && a.voicing.autoBass == b.voicing.autoBass
         && a.voicing.bassOctave == b.voicing.bassOctave && a.mappings == b.mappings
         && a.keyboardMode == b.keyboardMode && a.transposeOctaves == b.transposeOctaves && a.octaveMappings == b.octaveMappings
-        && a.sustain == b.sustain && a.inputChannel == b.inputChannel && a.outputChannel == b.outputChannel
+        && a.sustain == b.sustain && a.divisi == b.divisi
+        && a.inputChannel == b.inputChannel && a.outputChannel == b.outputChannel
         && x.mode == y.mode && x.intervalMs == y.intervalMs && x.gatePercent == y.gatePercent
         && x.velocityPercent == y.velocityPercent && x.humanTimeMs == y.humanTimeMs
         && x.humanVelocity == y.humanVelocity;

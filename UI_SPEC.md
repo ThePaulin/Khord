@@ -16,7 +16,9 @@ Free Play and follows the Suggestions row's visibility.
 
 The performance toolbar independently toggles Harmony, Chord readout, Play
 controls, Suggestions, History, and C5 Only keyswitch labels. The keyboard and
-its mode selector stay available. In C5 Only, the current mapping names sit below
+its mode selector stay available. The **Divisi** toggle is in Play controls and
+is available in every play style. While Divisi is on, the MIDI output channel
+selector in Settings is disabled. In C5 Only, the current mapping names sit below
 the keyboard, connected by lines that scroll with their keys. Active switches
 use a thicker neon lime line, a matching label and the `S*` key marker.
 Collapsing other sections increases the label text size and the spacing

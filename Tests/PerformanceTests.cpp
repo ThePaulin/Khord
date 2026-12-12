@@ -4,6 +4,115 @@
 
 using namespace khord;
 
+static void testDivisi()
+{
+    ChordEngine engine;
+    ChordEngine::Output out;
+    engine.prepare(1000);
+    Settings settings;
+    settings.divisi = true;
+    settings.outputChannel = 11;
+    settings.voicing.inversion = 1;
+    settings.voicing.autoBass = true;
+    const std::array pitches {36, 64, 67, 72};
+    const Event press {0, 0x94, 60, 100}, release {0, 0x84, 60, 0};
+    for (auto harmony : {Mode::free, Mode::guided, Mode::diatonic})
+        for (auto style : {PerformanceMode::block, PerformanceMode::strumUp, PerformanceMode::strumDown,
+                           PerformanceMode::arpUp, PerformanceMode::arpDown})
+        {
+            settings.harmony.mode = harmony;
+            settings.performance = {style, 10, 50, 100, 0, 0};
+            CHECK(engine.configure(settings, true));
+            engine.process(&press, 1, out, false, 40);
+            const bool arp = style == PerformanceMode::arpUp || style == PerformanceMode::arpDown;
+            const bool down = style == PerformanceMode::arpDown || style == PerformanceMode::strumDown;
+            CHECK(out.size == (arp ? 8 : 4));
+            for (int i = 0; i < 4; ++i)
+            {
+                const auto index = down ? i : 3 - i;
+                const auto pitch = pitches[3 - index];
+                const auto& on = out.events[arp ? 2 * i : i];
+                CHECK(on.status == (0x90 | index) && on.note == pitch && on.velocity == 100);
+                CHECK(on.sample == (style == PerformanceMode::block ? 0 : i * 10));
+                if (arp)
+                {
+                    const auto& off = out.events[2 * i + 1];
+                    CHECK(off.status == (0x80 | index) && off.note == pitch && off.sample == i * 10 + 5);
+                }
+            }
+            engine.process(&release, 1, out);
+            CHECK(out.size == (arp ? 0 : 4));
+            for (std::size_t i = 0; i < out.size; ++i)
+            {
+                const auto index = down ? i : 3 - i;
+                CHECK(out.events[i].status == (0x80 | index) && out.events[i].note == pitches[3 - index]);
+            }
+        }
+
+    settings.performance.mode = PerformanceMode::block;
+    CHECK(engine.configure(settings));
+    const Suggestion choice {60, Quality::major};
+    const Event suggestion {0, ChordEngine::suggestOn, 60, 91, true, choice.commandArgument()};
+    engine.process(&suggestion, 1, out);
+    CHECK(out.size == 4);
+    for (std::size_t i = 0; i < out.size; ++i)
+        CHECK(out.events[i].note == pitches[i] && out.events[i].status == 0x93 - i);
+    const auto history = engine.historySnapshot();
+    CHECK(history.count != 0);
+    const Event replay {0, ChordEngine::replayHistory, 0, 0, true, history.entries[history.count - 1].id};
+    engine.process(&replay, 1, out);
+    CHECK(out.size == 8);
+    for (std::size_t i = 0; i < 4; ++i)
+    {
+        CHECK(out.events[i].note == pitches[i] && out.events[i].status == 0x83 - i);
+        CHECK(out.events[i + 4].note == pitches[i] && out.events[i + 4].status == 0x93 - i);
+    }
+    engine.process(nullptr, 0, out, true);
+
+    settings.performance.mode = PerformanceMode::freePlay;
+    CHECK(engine.configure(settings));
+    const auto run = [&](std::initializer_list<Event> events, std::initializer_list<Event> expected)
+    {
+        CHECK(engine.process(events.begin(), events.size(), out, false, 16));
+        CHECK(out.size == expected.size());
+        std::size_t i = 0;
+        for (const auto& event : expected)
+        {
+            const auto& actual = out.events[i++];
+            CHECK(actual.sample == event.sample && actual.status == event.status
+                && actual.note == event.note && actual.velocity == event.velocity);
+        }
+    };
+    run({{7, 0x95, 62, 90}, {7, 0x90, 64, 100, true}, {7, 0x9e, 60, 80}},
+        {{7, 0x92, 60, 80}, {7, 0x91, 62, 90}, {7, 0x90, 64, 100}});
+    run({{2, 0x93, 62, 55}, {3, 0x85, 62, 40}}, {});
+    run({{4, ChordEngine::releaseEditor, 0, 0, true}},
+        {{4, 0x82, 60, 0}, {4, 0x81, 62, 0}, {4, 0x80, 64, 0}, {4, 0x91, 60, 80}, {4, 0x90, 62, 90}});
+    run({{5, 0x93, 62, 0}}, {{5, 0x81, 60, 0}, {5, 0x90, 62, 0}, {5, 0x90, 60, 80}});
+    settings.divisi = false;
+    CHECK(engine.configure(settings));
+    run({{1, 0x9e, 61, 80}}, {{0, 0x80, 60, 0}, {1, 0x9e, 61, 80}});
+
+    // When more than 16 pitches are held, the lowest pitches share channel 16.
+    settings.divisi = true;
+    CHECK(engine.configure(settings));
+    std::array<Event, 17> wideChord {};
+    for (std::size_t i = 0; i < wideChord.size(); ++i)
+        wideChord[i] = {0, 0x90, static_cast<std::uint8_t>(60 + i), 90};
+    CHECK(engine.process(wideChord.data(), wideChord.size(), out));
+    CHECK(out.size == 18 && out.events[0].status == 0x8e && out.events[0].note == 61);
+    CHECK(out.events[1].status == 0x9f && out.events[2].status == 0x9f && out.events[17].status == 0x90);
+
+    // A pathological burst must end all sounding notes within the event budget.
+    std::array<Event, maxManualInputEvents> burst {};
+    for (std::size_t i = 0; i < burst.size(); ++i)
+        burst[i] = {static_cast<int>(i), static_cast<std::uint8_t>(i % 2 ? 0x80 : 0x90), 77, 90};
+    CHECK(!engine.process(burst.data(), burst.size(), out));
+    CHECK(out.size <= midiNoteAddresses);
+    CHECK(!engine.snapshot().manualOutputs[60]);
+    run({{2, 0x9f, 64, 91}}, {{2, 0x90, 64, 91}});
+}
+
 static void testMoods()
 {
     Settings settings;
@@ -83,6 +192,7 @@ static void testMoods()
 
 int main()
 {
+    testDivisi();
     testMoods();
     ChordEngine engine;
     ChordEngine::Output out;

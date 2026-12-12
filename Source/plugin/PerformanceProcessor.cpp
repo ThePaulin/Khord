@@ -324,10 +324,15 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
         capturedNotes.fill(false);
         physicalDown.fill(false);
     }
+    const auto endOfOutput = output.events.begin() + output.size;
+    const auto noteCount = static_cast<std::size_t>(std::count_if(output.events.begin(), endOfOutput,
+        [](const khord::Event& event) { return !event.isController(); }));
+    const std::size_t controllerChannels = applied.settings.divisi ? khord::midiChannels : 1;
+    const auto eventCount = noteCount + (output.size - noteCount) * controllerChannels;
     midi.clear();
     // The VST3 adapter reuses its MIDI buffer. Give it preallocated storage
     // on the first burst that exceeds its normal 2048-byte reserve.
-    if (!transferredMidiStorage && output.size + nDeferredOutput > khord::EventOutput::chordCapacity)
+    if (!transferredMidiStorage && eventCount + nDeferredOutput > khord::EventOutput::chordCapacity)
     {
         midi.swapWith(largeMidiOutput);
         transferredMidiStorage = true;
@@ -339,23 +344,28 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
     };
     for (std::size_t i = 0; i < nDeferredOutput; ++i) write(deferredOutput[i], 0);
     auto noteSlots = vstEventLimit - nDeferredOutput;
-    const auto endOfOutput = output.events.begin() + output.size;
     // Reserve room for every note event before writing controllers. If a dense
     // panic needs another callback, defer only its excess note events.
-    auto controllerSlots = noteSlots;
-    if (output.size > noteSlots)
-    {
-        const auto noteCount = static_cast<std::size_t>(std::count_if(output.events.begin(), endOfOutput,
-            [](const khord::Event& event) { return !event.isController(); }));
-        controllerSlots -= std::min(noteCount, noteSlots);
-    }
+    auto controllerSlots = noteSlots - std::min(noteCount, noteSlots);
     nDeferredOutput = 0;
     for (auto event = output.events.begin(); event != endOfOutput; ++event)
     {
         if (event->isController())
         {
-            if (controllerSlots == 0) continue;
-            --controllerSlots;
+            // Deliver each CC to every Divisi part or drop the entire copy
+            // group at the host limit so controller state stays in sync.
+            if (controllerSlots < controllerChannels) continue;
+            controllerSlots -= controllerChannels;
+            if (applied.settings.divisi)
+            {
+                auto controller = *event;
+                for (int channel = 0; channel < khord::midiChannels; ++channel)
+                {
+                    controller.status = static_cast<std::uint8_t>(0xb0 | channel);
+                    write(controller, event->sample);
+                }
+                continue;
+            }
         }
         else if (noteSlots == 0)
         {

@@ -8,7 +8,8 @@ bool ChordEngine::configure(const Settings& next, bool recall) noexcept
 {
     if (!valid(next)) return false;
     flush = flush || recall || settings.keyboardMode != next.keyboardMode || settings.freePlay() != next.freePlay()
-        || !(settings.activeMappings() == next.activeMappings()) || settings.inputChannel != next.inputChannel;
+        || settings.divisi != next.divisi || !(settings.activeMappings() == next.activeMappings())
+        || settings.inputChannel != next.inputChannel;
     if (recall || !sameSuggestionHome(settings.harmony, next.harmony))
     {
         ++homeRevision;
@@ -70,7 +71,7 @@ void ChordEngine::start(int note, const Held& data, int sample, Output& out, boo
     activeUi = data.fromUi;
     previous = data.chord.harmony;
     const auto performance = audition ? Performance {} : settings.performance;
-    scheduler.start(active.pitches, active.velocity, settings.outputChannel, performance, now, sample, out);
+    scheduler.start(active.pitches, active.velocity, settings.outputChannel, settings.divisi, performance, now, sample, out);
     if (!audition)
     {
         const int velocity = std::clamp((active.velocity * performance.velocityPercent + 50) / 100, 1, 127);
@@ -96,6 +97,15 @@ void ChordEngine::panic(int sample, Output& out) noexcept
     stopReplay();
     if (manualActive > 0)
         for (int id = 0; id < manualCapacity; ++id) releaseManual(id, sample, 0x80, 0, out);
+    if (manualDivisi)
+    {
+        for (std::size_t pitch = 0; pitch < manualVoices.size(); ++pitch)
+            if (const auto channel = manualVoices[pitch].channel)
+                out.events[out.size++] = {sample, static_cast<std::uint8_t>(0x80 | (channel - 1)),
+                                          static_cast<std::uint8_t>(pitch), 0};
+        manualVoices.fill({});
+        manualDivisiDirty = false;
+    }
     while (last >= 0) remove(last);
     switches.clearHeld();
     previous.size = 0;
@@ -196,13 +206,20 @@ void ChordEngine::manualNote(const Event& event, int id, int inputChannel, bool 
     }
 
     releaseManual(id, event.sample, 0x80, 0, out);
-    const int channel = event.fromUi ? settings.outputChannel : inputChannel;
+    const int channel = manualDivisi ? 1 : (event.fromUi ? settings.outputChannel : inputChannel);
     const auto note = static_cast<std::uint8_t>(event.note + settings.transpose());
     const int destination = (channel - 1) * 128 + note;
     manualDestinations[id] = static_cast<std::uint16_t>(destination + 1);
     ++manualActive;
-    if (++manualOwners[destination] == 1)
-        out.events[out.size++] = {event.sample, static_cast<std::uint8_t>(0x90 | (channel - 1)), note, event.velocity};
+    if (++manualOwners[destination] != 1) return;
+    if (manualDivisi)
+    {
+        auto& voice = manualVoices[note];
+        voice.velocity = event.velocity;
+        voice.retrigger = voice.channel != 0;
+        manualDivisiDirty = true;
+    }
+    else out.events[out.size++] = {event.sample, static_cast<std::uint8_t>(0x90 | (channel - 1)), note, event.velocity};
 }
 
 void ChordEngine::releaseManual(int id, int sample, int type, int velocity, Output& out) noexcept
@@ -211,9 +228,57 @@ void ChordEngine::releaseManual(int id, int sample, int type, int velocity, Outp
     if (destination < 0) return;
     manualDestinations[id] = 0;
     --manualActive;
-    if (--manualOwners[destination] == 0)
-        out.events[out.size++] = {sample, static_cast<std::uint8_t>(type | (destination / 128)),
-                                  static_cast<std::uint8_t>(destination % 128), static_cast<std::uint8_t>(velocity)};
+    if (--manualOwners[destination] != 0) return;
+    if (manualDivisi)
+    {
+        auto& voice = manualVoices[destination];
+        voice.releaseType = static_cast<std::uint8_t>(type);
+        voice.releaseVelocity = static_cast<std::uint8_t>(velocity);
+        manualDivisiDirty = true;
+    }
+    else out.events[out.size++] = {sample, static_cast<std::uint8_t>(type | (destination / 128)),
+                                   static_cast<std::uint8_t>(destination % 128), static_cast<std::uint8_t>(velocity)};
+}
+
+bool ChordEngine::syncManualDivisi(int sample, std::size_t& budget, Output& out) noexcept
+{
+    if (!manualDivisiDirty) return true;
+    std::array<std::uint8_t, 128> channels {};
+    std::size_t needed = 0;
+    int rank = 0;
+    for (int pitch = 127; pitch >= 0; --pitch)
+    {
+        const auto& voice = manualVoices[pitch];
+        if (manualOwners[pitch] > 0)
+            channels[pitch] = static_cast<std::uint8_t>(std::min(++rank, midiChannels));
+        if (voice.channel == channels[pitch] && !voice.retrigger) continue;
+        needed += (voice.channel != 0) + (channels[pitch] != 0);
+    }
+    if (needed > budget) return false;
+    budget -= needed;
+    // End moved and released voices before starting any replacement notes.
+    for (std::size_t pitch = 0; pitch < channels.size(); ++pitch)
+    {
+        const auto& voice = manualVoices[pitch];
+        if (voice.channel == 0 || (voice.channel == channels[pitch] && !voice.retrigger)) continue;
+        const bool released = channels[pitch] == 0;
+        const int type = released ? voice.releaseType : 0x80;
+        const auto velocity = released ? voice.releaseVelocity : std::uint8_t{0};
+        out.events[out.size++] = {sample, static_cast<std::uint8_t>(type | (voice.channel - 1)),
+                                  static_cast<std::uint8_t>(pitch), velocity};
+    }
+    for (std::size_t pitch = 0; pitch < channels.size(); ++pitch)
+    {
+        auto& voice = manualVoices[pitch];
+        const auto channel = channels[pitch];
+        if (channel != 0 && (channel != voice.channel || voice.retrigger))
+            out.events[out.size++] = {sample, static_cast<std::uint8_t>(0x90 | (channel - 1)),
+                                      static_cast<std::uint8_t>(pitch), voice.velocity};
+        voice.channel = channel;
+        voice.retrigger = false;
+    }
+    manualDivisiDirty = false;
+    return true;
 }
 
 void ChordEngine::releaseUi(int sample, Output& out) noexcept
@@ -320,28 +385,51 @@ bool ChordEngine::process(const Event* input, std::size_t count, Output& out,
 {
     const auto inputLimit = settings.freePlay() ? maxManualInputEvents : maxInputEvents;
     const bool validInput = count <= maxBlockInputEvents && (count == 0 || input != nullptr);
-    const bool overloaded = !validInput || (count > inputLimit && std::count_if(input, input + count,
+    bool overloaded = !validInput || (count > inputLimit && std::count_if(input, input + count,
         [](const Event& event) { return !event.isController(); }) > static_cast<std::ptrdiff_t>(inputLimit));
     if (samples <= 0)
         samples = count > 0 && validInput ? input[count - 1].sample + 1 : 1;
     now = blockStart;
     out.size = 0;
     if (panicRequested || flush || overloaded) panic(0, out);
+    manualDivisi = settings.freePlay() && settings.divisi;
     flush = false;
     if (!settings.sustain && active.sustained) stop(0, out);
 
     if (validInput)
     {
         auto budget = timedEventBudget;
+        // Manual re-ranking can emit multiple events for each key. Keep room
+        // for every currently routed pitch if an unusually dense block panics.
+        auto divisiBudget = std::min<std::size_t>(midiCapacity, Output::noteCapacity - out.size) - manualVoices.size();
+        int divisiSample = 0;
+        const auto syncDivisi = [&]
+        {
+            if (!syncManualDivisi(divisiSample, divisiBudget, out))
+            {
+                panic(divisiSample, out);
+                overloaded = true;
+            }
+        };
         for (std::size_t i = 0; i < count; ++i)
         {
             const auto& event = input[i];
+            if (manualDivisiDirty && (divisiSample != event.sample || event.isController())) syncDivisi();
             if (overloaded && !event.isController()) continue;
             const auto at = blockStart + static_cast<Clock>(event.sample);
             advance(at, budget, out);
             now = at;
+            const auto before = out.size;
             handle(event, out);
+            divisiSample = event.sample;
+            if (manualDivisi && event.isPanicController())
+            {
+                const auto released = out.size - before - 1; // The last event is the forwarded controller.
+                if (released > divisiBudget) overloaded = true;
+                divisiBudget -= std::min(divisiBudget, released);
+            }
         }
+        if (manualDivisiDirty) syncDivisi();
         advance(blockStart + static_cast<Clock>(samples), budget, out);
     }
     blockStart += static_cast<Clock>(samples);

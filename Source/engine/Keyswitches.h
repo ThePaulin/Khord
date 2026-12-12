@@ -45,6 +45,7 @@ struct Settings
     Mappings mappings;
     Performance performance;
     bool sustain = false;
+    bool divisi = false;
     int inputChannel = 0;
     int outputChannel = 1;
     KeyboardMode keyboardMode = KeyboardMode::full;

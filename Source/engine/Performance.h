@@ -34,7 +34,8 @@ inline constexpr std::size_t maxManualInputEvents = 128;
 inline constexpr std::size_t maxMidiInputEvents = 2048;
 inline constexpr std::size_t maxBlockInputEvents = maxMidiInputEvents + maxManualInputEvents;
 inline constexpr std::size_t timedEventBudget = 24;
-inline constexpr int midiNoteAddresses = 16 * 128;
+inline constexpr int midiChannels = 16;
+inline constexpr int midiNoteAddresses = midiChannels * 128;
 
 struct EventOutput
 {
@@ -55,7 +56,8 @@ public:
     void seed(std::uint32_t value) noexcept { random = value ? value : 1; }
     Clock samples(int milliseconds) const noexcept;
     int milliseconds(Clock time) const noexcept;
-    void start(const Pitches&, int velocity, int channel, const Performance&, Clock now, int offset, EventOutput&) noexcept;
+    void start(const Pitches&, int velocity, int channel, bool divisi, const Performance&,
+               Clock now, int offset, EventOutput&) noexcept;
     void stop(int offset, EventOutput&) noexcept;
     Clock due() const noexcept;
     std::size_t emitNext(Clock time, int offset, EventOutput&) noexcept;
@@ -70,6 +72,7 @@ private:
     };
 
     void noteOn(std::uint8_t pitch, std::uint8_t velocity, int offset, EventOutput&) noexcept;
+    int channelIndex(std::uint8_t pitch) const noexcept;
     std::uint8_t velocity() noexcept;
     int jitter(int maximum) noexcept;
 
@@ -79,6 +82,7 @@ private:
     Clock nextPulse = never, endPulse = never;
     Performance performance;
     int baseVelocity = 0, outputChannel = 1;
+    bool splitVoicing = false;
     double rate = 48000;
     std::uint32_t random = 0x4b686f72;
 };

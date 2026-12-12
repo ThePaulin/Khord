@@ -51,18 +51,41 @@ the MIDI range is rejected. In Full keyboard the octave buttons scroll the
 editor keyboard.
 
 Free Play passes polyphonic note events with their original timing, velocity,
-and physical input channels. Editor notes use the selected output channel.
+and physical input channels when Divisi is off. Editor notes use the selected
+output channel when Divisi is off.
 The selected keyboard layout still applies, including its C5 transpose and
 reserved switches. In Full keyboard every allowed input note is playable.
 Chord generation, history capture and replay, suggestions, and performance
 effects are inactive in Free Play. The plug-in's input channel filter and
 all-notes-off handling still apply.
 
+## Divisi
+
+Turn on **Divisi** in **Play controls** to split the final voicing by pitch.
+For a chord containing C, D, and E from low to high, E goes to channel 1,
+D to channel 2, and C to channel 3. Routing uses the pitches after inversion,
+spread, voice leading, auto bass, and transpose, and applies in Free, Guided,
+and Diatonic harmony. Strum and arp keep their playback order and timing.
+Suggestions and history replay also use Divisi.
+
+In Free Play, the held pitches determine the current ranks. Adding or
+releasing a pitch can move a held note to another channel. Khord ends the old
+note and restarts it on the new channel at the triggering sample. Multiple
+sources holding the same pitch share one voice. If more than 16 distinct
+pitches are held, the lowest pitches share channel 16.
+
+Changing the toggle releases active notes and clears pending notes. The
+toggle is saved in presets and projects. Older presets and projects open
+with Divisi off.
+
 ## MIDI Control Change
 
 Khord forwards CC numbers 0–127, including sustain (CC64), with their values
-and sample offsets. In chord modes they follow the selected MIDI output
-channel. In Free Play they keep their incoming channels. Set **MIDI input**
+and sample offsets. With Divisi on, each CC is sent to all 16 channels,
+including before any notes are played. At the VST3 event limit, note events
+take priority and a CC is sent only if all 16 copies fit. With Divisi off,
+CCs use the selected MIDI output channel in chord modes or their incoming
+channel in Free Play. Set **MIDI input**
 to **Omni** to receive controllers from every channel, or select a channel to
 filter incoming notes and controllers. CC120 and CC123 still clear Khord's
 held notes from any input channel and are then forwarded to the instrument.

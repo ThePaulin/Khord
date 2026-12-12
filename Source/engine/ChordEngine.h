@@ -60,6 +60,12 @@ private:
         bool diatonic = false;
         bool fromUi = false;
     };
+    struct ManualVoice
+    {
+        std::uint8_t channel = 0, velocity = 0;
+        std::uint8_t releaseType = 0x80, releaseVelocity = 0;
+        bool retrigger = false;
+    };
 
     void releaseUi(int sample, Output&) noexcept;
     void releaseCurrent(int sample, Output&) noexcept;
@@ -68,6 +74,7 @@ private:
     void handle(const Event&, Output&) noexcept;
     void manualNote(const Event&, int id, int inputChannel, bool pressed, Output&) noexcept;
     void releaseManual(int id, int sample, int type, int velocity, Output&) noexcept;
+    bool syncManualDivisi(int sample, std::size_t& budget, Output&) noexcept;
     void start(int note, const Held&, int sample, Output&, bool audition = false) noexcept;
     void advance(Clock until, std::size_t& budget, Output&) noexcept;
     void replay(std::uint32_t id, int sample, Output&) noexcept;
@@ -78,10 +85,13 @@ private:
 
     Settings settings;
     Keyswitches switches;
-    // Source addresses include the editor. Destinations use physical MIDI channels only.
+    // Source addresses include the editor. Manual Divisi uses shared pitch
+    // ownership on channel 1 before mapping the pitches to their output channels.
     std::array<std::uint16_t, manualCapacity> manualDestinations {};
     std::array<std::uint16_t, midiCapacity> manualOwners {};
+    std::array<ManualVoice, 128> manualVoices {};
     int manualActive = 0;
+    bool manualDivisi = false, manualDivisiDirty = false;
     std::array<Held, heldCapacity> held {};
     int last = -1;
     int rejected = -1;

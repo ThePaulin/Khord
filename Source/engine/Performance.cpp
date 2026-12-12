@@ -38,18 +38,26 @@ std::uint8_t PerformanceScheduler::velocity() noexcept
 void PerformanceScheduler::noteOn(std::uint8_t pitch, std::uint8_t value, int offset, EventOutput& out) noexcept
 {
     owned.notes[owned.size++] = pitch;
-    out.events[out.size++] = {offset, static_cast<std::uint8_t>(0x90 | (outputChannel - 1)), pitch, value};
+    out.events[out.size++] = {offset, static_cast<std::uint8_t>(0x90 | channelIndex(pitch)), pitch, value};
+}
+
+int PerformanceScheduler::channelIndex(std::uint8_t pitch) const noexcept
+{
+    if (!splitVoicing) return outputChannel - 1;
+    // Rank the whole voicing, independent of the playback order.
+    return static_cast<int>(std::count_if(plan.notes.begin(), plan.notes.begin() + plan.size,
+                                         [pitch](auto note) { return note > pitch; }));
 }
 
 void PerformanceScheduler::stop(int offset, EventOutput& out) noexcept
 {
     for (std::size_t i = 0; i < owned.size; ++i)
-        out.events[out.size++] = {offset, static_cast<std::uint8_t>(0x80 | (outputChannel - 1)), owned.notes[i], 0};
+        out.events[out.size++] = {offset, static_cast<std::uint8_t>(0x80 | channelIndex(owned.notes[i])), owned.notes[i], 0};
     owned.size = index = count = 0;
     nextPulse = endPulse = never;
 }
 
-void PerformanceScheduler::start(const Pitches& notes, int value, int channel, const Performance& options,
+void PerformanceScheduler::start(const Pitches& notes, int value, int channel, bool divisi, const Performance& options,
                                  Clock now, int offset, EventOutput& out) noexcept
 {
     stop(offset, out);
@@ -57,6 +65,7 @@ void PerformanceScheduler::start(const Pitches& notes, int value, int channel, c
     plan = notes;
     baseVelocity = value;
     outputChannel = channel;
+    splitVoicing = divisi;
     pulse = 0;
     if (notes.size == 0) return;
     if (options.mode == PerformanceMode::arpDown || options.mode == PerformanceMode::strumDown)
@@ -96,7 +105,7 @@ std::size_t PerformanceScheduler::emitNext(Clock time, int offset, EventOutput& 
     }
     else if (endPulse <= nextPulse)
     {
-        out.events[out.size++] = {offset, static_cast<std::uint8_t>(0x80 | (outputChannel - 1)), owned.notes[0], 0};
+        out.events[out.size++] = {offset, static_cast<std::uint8_t>(0x80 | channelIndex(owned.notes[0])), owned.notes[0], 0};
         owned.size = 0;
         endPulse = never;
     }

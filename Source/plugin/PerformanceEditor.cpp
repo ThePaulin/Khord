@@ -452,6 +452,8 @@ public:
         toggle(smooth, "Voice leading", "Minimize pitch movement from the last voicing.", [&](bool b) { modify([&](auto& s) { s.voicing.smooth = b; }); });
         toggle(bass, "Auto bass", "Add the root in the bass register.", [&](bool b) { modify([&](auto& s) { s.voicing.autoBass = b; }); });
         toggle(sustain, "Sustain", "Hold the current chord after the trigger is released.", [&](bool b) { modify([&](auto& s) { s.sustain = b; }); });
+        toggle(divisi, "Divisi", "Send the highest pitch to MIDI channel 1, then one channel per lower pitch. Send CCs to all 16 channels.",
+               [&](bool b) { modify([&](auto& s) { s.divisi = b; }); });
 
         control(keyboardMode, "Keyboard", "Choose the full keyboard or play only C5-B5, with separate keyswitches.",
                 khord::keyboardModeNames, [&](int i)
@@ -531,7 +533,7 @@ public:
 
         control(inputChannel, "MIDI input", "Filter physical MIDI by channel.", std::array{"Omni"},
                 [&](int i) { modify([&](auto& s) { s.inputChannel = i; }); });
-        control(outputChannel, "MIDI output", "Channel for editor notes, generated chords and chord-mode CCs.", std::array<const char*, 0>{},
+        control(outputChannel, "MIDI output", "Channel for editor notes, generated chords and chord-mode CCs when Divisi is off.", std::array<const char*, 0>{},
                 [&](int i) { modify([&](auto& s) { s.outputChannel = i + 1; }); });
         for (int i = 1; i <= 16; ++i)
         {
@@ -642,6 +644,7 @@ public:
         select(inversion, config.voicing.inversion);
         select(inputChannel, config.inputChannel);
         select(outputChannel, config.outputChannel - 1);
+        outputChannel.value.setEnabled(!config.divisi);
         select(bassRegister, config.voicing.bassOctave / 12);
         select(globalSwitch, static_cast<int>(config.activeMappings().defaultMode) - 1);
         select(displayScale, (processor.getUiScale() - 75) / 25);
@@ -649,6 +652,7 @@ public:
         smooth.setToggleState(config.voicing.smooth, juce::dontSendNotification);
         bass.setToggleState(config.voicing.autoBass, juce::dontSendNotification);
         sustain.setToggleState(config.sustain, juce::dontSendNotification);
+        divisi.setToggleState(config.divisi, juce::dontSendNotification);
         if (config.keyboardMode != shownKeyboardMode)
         {
             shownKeyboardMode = config.keyboardMode;
@@ -1093,7 +1097,7 @@ private:
         performanceMode.visible(showPlay);
         for (auto* field : {&inputChannel, &outputChannel, &bassRegister, &displayScale, &globalSwitch,
                             &mappingFunction, &mappingValue, &mappingNote, &mappingMode}) field->visible(editing);
-        for (auto* item : {&spread, &smooth, &bass, &sustain}) item->setVisible(showPlay);
+        for (auto* item : {&spread, &smooth, &bass, &sustain, &divisi}) item->setVisible(showPlay);
         mainDisplay.setVisible(showReadout);
         noteDisplay.setVisible(showReadout);
         legend.setVisible(performance);
@@ -1181,7 +1185,7 @@ private:
         if (playSection.getToggleState())
         {
             auto toggles = content.removeFromTop(25);
-            for (auto* item : {&spread, &smooth, &bass, &sustain}) item->setBounds(toggles.removeFromLeft(144));
+            for (auto* item : {&spread, &smooth, &bass, &sustain, &divisi}) item->setBounds(toggles.removeFromLeft(144));
             auto controls = content.removeFromTop(52);
             const auto width = controls.getWidth() / 6;
             performanceMode.place(controls.removeFromLeft(width).withTrimmedRight(9));
@@ -1248,7 +1252,7 @@ private:
     Field keyboardMode, mode, tonic, scale, quality, inversion, inputChannel, outputChannel, bassRegister, displayScale, globalSwitch;
     juce::TableListBox mappingTable;
     Field mappingFunction, mappingValue, mappingNote, mappingMode;
-    juce::ToggleButton spread, smooth, bass, sustain, showSuggestions, captureHistory, captureTiming;
+    juce::ToggleButton spread, smooth, bass, sustain, divisi, showSuggestions, captureHistory, captureTiming;
     Field performanceMode;
     Number interval, gate, velocity, humanTime, humanVelocity, historyCapacity;
     Field mood;

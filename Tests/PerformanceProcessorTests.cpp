@@ -290,6 +290,48 @@ static void testControllerRouting()
         midi.addEvent(juce::MidiMessage::noteOn(3, note, static_cast<juce::uint8>(100)), note);
     send(3, 1, 48, 80);
     expect({{80, 0xba, 1, 48}}); // The note limit still applies during controller routing.
+
+    settings.divisi = true;
+    settings.inputChannel = 3;
+    CHECK(processor.updateSettings(settings));
+    for (const auto style : {khord::PerformanceMode::block, khord::PerformanceMode::freePlay})
+    {
+        settings.performance.mode = style;
+        CHECK(processor.updateSettings(settings));
+        send(4, 1, 0, 0); // The filter still applies before fan-out.
+        for (int cc = 0; cc < 128; ++cc) send(3, cc, 127 - cc, cc);
+        processor.processBlock(audio, midi);
+        CHECK(midi.getNumEvents() == 2048);
+        int index = 0;
+        for (const auto& message : midi)
+        {
+            CHECK(message.data[0] == (0xb0 | (index % 16)));
+            CHECK(message.samplePosition == index / 16 && message.data[1] == index / 16);
+            CHECK(message.data[2] == 127 - index / 16);
+            ++index;
+        }
+        midi.clear();
+    }
+
+    settings.performance.mode = khord::PerformanceMode::block;
+    CHECK(processor.updateSettings(settings));
+    for (int i = 0; i < 128; ++i) send(3, 64, i, i);
+    midi.addEvent(juce::MidiMessage::noteOn(3, 60, static_cast<juce::uint8>(100)), 127);
+    processor.processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 127 * 16 + 3);
+    const auto firstNote = midi.findNextSamplePosition(127);
+    CHECK((*firstNote).data[0] == 0x92 && (*firstNote).data[1] == 60);
+    midi.clear();
+    send(4, 123, 0, 3); // Panic still clears notes and broadcasts from a filtered input.
+    processor.processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 19);
+    int index = 0;
+    for (const auto& message : midi)
+    {
+        const auto status = index < 3 ? 0x82 - index : 0xb0 + index - 3;
+        CHECK(message.data[0] == status && message.samplePosition == 3);
+        ++index;
+    }
 }
 
 static void testMoodEditor(const juce::File& screenshotDirectory)
@@ -304,6 +346,13 @@ static void testMoodEditor(const juce::File& screenshotDirectory)
     juce::MidiBuffer midi;
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
     editor->setSize(840, 680);
+    auto* divisi = dynamic_cast<juce::ToggleButton*>(find(*editor, "Divisi"));
+    CHECK(divisi && divisi->isVisible() && divisi->isEnabled() && !divisi->getToggleState());
+    CHECK(editor->getLocalBounds().contains(divisi->getBounds()));
+    divisi->setToggleState(true, juce::sendNotificationSync);
+    CHECK(processor.readSettings().divisi);
+    divisi->setToggleState(false, juce::sendNotificationSync);
+    CHECK(!processor.readSettings().divisi);
     auto* mood = dynamic_cast<juce::ComboBox*>(find(*editor, "Mood"));
     auto* last = dynamic_cast<juce::TextButton*>(find(*editor, "Chord suggestion 4"));
     auto* first = dynamic_cast<juce::TextButton*>(find(*editor, "Chord suggestion 1"));
@@ -466,6 +515,7 @@ int main(int argc, char** argv)
     CHECK(temporary.createDirectory().wasOk());
     Library library(temporary.getChildFile("Presets"));
     Record record {juce::Uuid().toString(), {"Extended voicing", config}};
+    record.preset.settings.divisi = true;
     record.preset.settings.harmony.mood = khord::Mood::melancholy;
     record.preset.settings.performance.humanVelocity = 7;
     record.preset.settings.mappings.count = 1;
@@ -483,19 +533,23 @@ int main(int argc, char** argv)
     CHECK(readPreset(exported, parsed).wasOk() && sameSettings(parsed.settings, record.preset.settings));
     const auto encoded = encode(record.preset);
     const auto legacyPreset = juce::JSON::parse(encoded);
-    const auto legacyHarmony = legacyPreset["settings"]["harmony"];
-    CHECK(legacyHarmony.getDynamicObject() != nullptr);
+    const auto legacySettings = legacyPreset["settings"];
+    const auto legacyHarmony = legacySettings["harmony"];
+    CHECK(legacySettings.getDynamicObject() && legacyHarmony.getDynamicObject());
+    legacySettings.getDynamicObject()->removeProperty("divisi");
+    const auto v4 = juce::JSON::toString(legacyPreset).replace("\"version\": 5", "\"version\": 4");
+    CHECK(decode(v4, parsed).wasOk() && !parsed.settings.divisi && parsed.settings.harmony.mood == khord::Mood::melancholy);
     legacyHarmony.getDynamicObject()->removeProperty("mood");
     const auto legacy = juce::JSON::toString(legacyPreset);
-    CHECK(decode(legacy.replace("\"version\": 4", "\"version\": 1"), parsed).wasOk());
+    CHECK(decode(legacy.replace("\"version\": 5", "\"version\": 1"), parsed).wasOk());
     CHECK(parsed.settings.performance.humanVelocity == 0);
-    CHECK(decode(legacy.replace("\"version\": 4", "\"version\": 2"), parsed).wasOk());
+    CHECK(decode(legacy.replace("\"version\": 5", "\"version\": 2"), parsed).wasOk());
     CHECK(parsed.settings.performance.humanVelocity == 7 && !parsed.settings.singleOctave()
         && parsed.settings.transposeOctaves == 0 && parsed.settings.octaveMappings == khord::defaultOctaveMappings());
-    CHECK(decode(legacy.replace("\"version\": 4", "\"version\": 3"), parsed).wasOk());
+    CHECK(decode(legacy.replace("\"version\": 5", "\"version\": 3"), parsed).wasOk());
     CHECK(parsed.settings.harmony.mood == khord::Mood::off);
     CHECK(decode(legacy, parsed).failed());
-    CHECK(decode(encoded.replace("\"version\": 4", "\"version\": 99"), parsed).failed());
+    CHECK(decode(encoded.replace("\"version\": 5", "\"version\": 99"), parsed).failed());
     CHECK(decode("{\"format\":\"KhordPreset\"}", parsed).failed());
     auto invalid = record.preset;
     invalid.settings.outputChannel = 17;
@@ -509,6 +563,7 @@ int main(int argc, char** argv)
     midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
     run();
     CHECK(midi.getNumEvents() == 8);
+    const auto savedChord = midi;
     auto changed = processor.readSettings();
     changed.voicing.inversion = 1;
     CHECK(processor.updateSettings(changed) && processor.presetState().dirty);
@@ -518,7 +573,12 @@ int main(int argc, char** argv)
     midi.clear();
     run();
     CHECK(midi.getNumEvents() == 8);
-    for (const auto event : midi) CHECK(event.data[0] == 0x80);
+    auto on = savedChord.begin();
+    for (const auto event : midi)
+    {
+        const auto original = *on++;
+        CHECK(event.data[0] == (original.data[0] & 0x8f) && event.data[1] == original.data[1]);
+    }
     CHECK(sameSettings(processor.readSettings(), changed) && processor.presetState().dirty);
     midi.clear();
     run();
@@ -674,6 +734,7 @@ int main(int argc, char** argv)
     restored.prepareToPlay(48000, 128);
     auto manual = restored.readSettings();
     manual.keyboardMode = khord::KeyboardMode::full;
+    manual.divisi = false;
     CHECK(restored.updateSettings(manual));
     const juce::uint8* enlargedStorage = nullptr;
     for (int pass = 0; pass < 2; ++pass)
