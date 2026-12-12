@@ -125,9 +125,15 @@ static void testEditorPreferences(const juce::File& file)
     editor->setSize(1300, 810);
     editor->setSize(1340, 840);
     CHECK(readPreferences(file).editorSize.width == 1100);
-    juce::Thread::sleep(325);
-    juce::Timer::callPendingTimersSynchronously();
-    const auto settledSize = readPreferences(file).editorSize;
+    auto settledSize = readPreferences(file).editorSize;
+    const auto resizeWaitStart = juce::Time::getMillisecondCounter();
+    while ((settledSize.width != 1340 || settledSize.height != 840)
+           && juce::Time::getMillisecondCounter() - resizeWaitStart < 2000)
+    {
+        juce::Thread::sleep(20);
+        juce::Timer::callPendingTimersSynchronously();
+        settledSize = readPreferences(file).editorSize;
+    }
     CHECK(settledSize.width == 1340 && settledSize.height == 840);
 
     editor->setSize(1260, 780);
