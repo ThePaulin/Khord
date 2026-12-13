@@ -3,6 +3,10 @@
 - Keyswitch latch persists after release; momentary restores prior value; overlapping momentary switches and repeated notes do not corrupt state. No keyswitch note leaks. Sustain off releases; on holds until replacement/panic; auto bass toggles independently.
 - Every emitted note-on has matching note-off under repeated triggers, shared pitches, overlapping input, preset recall, transport stop, UI focus loss and panic. Test MIDI boundaries, velocity zero, variable block sizes, scheduler cancellation and event ordering. Stress bounded queues and real-time safety.
 - History timing on/off, replay, capacity; suggestions do not emit until clicked. Preset round trip, invalid file rejection, migration and host state restoration. No active notes restored.
+- Pause history during a sounding chord and again between chords. Confirm
+  immediate note-offs, silence while paused, and the remaining chord duration
+  or gap after resuming. Check that normal completion, Clear and Panic return
+  the button to Replay all.
 - Change Mood in the Suggestions row and verify the choices change without emitting MIDI. Check every scale and harmony mode for in-scale chord tones in Calm and Bright. In Melancholy and Tense audition a marked chord, release it, then select Home and verify the original tonic and scale. Confirm matching note-offs, preset and project persistence, and Mood off for older presets.
 - Audition Wonder in C Major and C Lydian and check the D/C label, tonic bass, and chromatic marker. In Suspense, play a marked chord and verify that the next choices include Home and a different marked chord over the same bass. Check Heroic's minor-to-major tonic, Bittersweet's same-root subdominant change, Intimate's diatonic added ninth, and Uncanny's chromatic mediant. Check recall of each new Mood value.
 - UI mouse and physical MIDI parity, active/inactive feedback, resize minimum, 100/150/200% DPI, keyboard navigation, no clipping.
@@ -29,8 +33,12 @@
   channels, GM program numbers and the original tempo and meter events.
 - In a DAW, open the page at minimum size, drop a file from the OS file manager,
   browse for another MIDI file, and save both kinds of export. Import both
-  into the DAW and check the resulting tracks and tempo map. DAW timeline
-  drag is covered when the host supplies the dragged clip as a MIDI file.
+  into the DAW and check the resulting tracks and tempo map. Drag **Drag MIDI**
+  next to a part export and next to **Export full score** onto a MIDI track
+  and compare the results with the saved versions.
+- With a score generated, change the mood, the toggles and a part instrument.
+  Close and reopen the same instance and verify the page, source, score and
+  choices are restored. A second instance should open with an empty score.
 
 ## Progression and MIDI Learn acceptance
 

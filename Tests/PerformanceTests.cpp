@@ -379,11 +379,65 @@ static void testProgression()
     CHECK(play({{0, 0x90, 60, 100}}) == 0);
 }
 
+static void testHistoryPause()
+{
+    ChordEngine engine;
+    ChordEngine::Output out;
+    engine.prepare(1000);
+    engine.configureHistory({true, true, 8});
+    const auto run = [&](int samples, std::initializer_list<Event> events = {})
+    {
+        CHECK(engine.process(events.begin(), events.size(), out, false, samples));
+    };
+    const auto expect = [&](int sample, int status, int pitch)
+    {
+        CHECK(out.size == 3 && out.events[0].sample == sample
+              && out.events[0].status == status && out.events[0].note == pitch);
+    };
+    const Event toggle {0, ChordEngine::toggleHistoryPlayback, 0, 0, true};
+    run(100, {{0, 0x90, 60, 100}, {40, 0x80, 60, 0}});
+    run(100, {{0, 0x90, 62, 100}, {40, 0x80, 62, 0}});
+    const auto history = engine.historySnapshot();
+    CHECK(history.count == 2);
+
+    run(15, {toggle});
+    expect(0, 0x90, 60);
+    CHECK(engine.snapshot().historyPlayback == HistoryPlayback::playing);
+    run(200, {toggle});
+    expect(0, 0x80, 60);
+    CHECK(engine.snapshot().historyPlayback == HistoryPlayback::paused && engine.snapshot().generated.size == 0);
+    run(24, {toggle});
+    expect(0, 0x90, 60);
+    run(6);
+    expect(1, 0x80, 60); // Resume with 25 samples left in the first chord.
+
+    run(250, {toggle}); // Pause 5 samples into the gap.
+    CHECK(out.size == 0 && engine.snapshot().historyPlayback == HistoryPlayback::paused);
+    run(55, {toggle});
+    CHECK(out.size == 0);
+    run(1);
+    expect(0, 0x90, 62);
+    run(40);
+    expect(39, 0x80, 62);
+    CHECK(engine.snapshot().historyPlayback == HistoryPlayback::idle);
+    CHECK(engine.historyRevision() == history.revision);
+
+    run(5, {{0, ChordEngine::replayHistory, 0, 0, true, history.entries[1].id}});
+    expect(0, 0x90, 62);
+    run(100, {toggle});
+    expect(0, 0x80, 62);
+    run(1, {{0, ChordEngine::clearHistory, 0, 0, true}});
+    CHECK(out.size == 0 && engine.snapshot().historyPlayback == HistoryPlayback::idle);
+    run(1, {toggle});
+    CHECK(out.size == 0 && engine.historySnapshot().count == 0);
+}
+
 int main()
 {
     testDivisi();
     testMoods();
     testProgression();
+    testHistoryPause();
     testFilmMoods();
     ChordEngine engine;
     ChordEngine::Output out;

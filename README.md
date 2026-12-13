@@ -36,8 +36,11 @@ Open **Orchestration** and drop a `.mid` or `.midi` file onto the page,
 browse for one, or use Khord’s chord history. Choose **Full**, **Thin**,
 **Dark**, **Bright**, **Warm**, or **Airy** for different instrument
 combinations and registers. Adjust the instrument on any part, toggle
-doubling and countermelody, and export a single part or the full multitrack
-MIDI score for your DAW. [Orchestration workflow](UI_SPEC.md#orchestration)
+doubling and countermelody, and save or drag a single part or the full
+multitrack MIDI score into your DAW. Reopening the same plug-in window keeps
+the arrangement for the project session. In Performance, use **Replay all**,
+**Pause**, and **Resume** to control chord history playback.
+[Orchestration workflow](UI_SPEC.md#orchestration)
 
 - [Milestone status and evidence](docs/IMPLEMENTATION_PLAN.md)
 - [Build instructions and dependency pins](docs/BUILDING.md)

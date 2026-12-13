@@ -9,8 +9,8 @@
 - An optional mood shapes suggested chords around the selected key and scale. Moods that allow chromatic chords offer a playable return to the selected tonic after a departure. Mood is saved in presets and projects.
 - An optional Progression section above the suggested chords sets a cadence and a length of up to ten chords. Suggested chords account for the next position as well as the existing harmony and voicing settings. Count successful new triggers, reset on demand, and wrap after the last chord.
 - Performance controls support right-click MIDI Learn and Unset for MIDI notes and CCs. Ask before taking over a source from another control, keyswitch, playable key, or forwarded controller. Confirmed assignments take priority and are saved in presets and projects.
-- Collapsible chord history with replay; settings toggle for timing capture. MIDI drag into DAW is a later feature subject to host verification. No separate progression-file library requested.
+- Collapsible chord history with replay, pause and resume. Settings toggle for timing capture. No separate progression-file library requested.
 - Save/recall/rename/import/export presets; host project state restoration. Presets include mappings and performance settings.
 - Resizable UI within usable minimum dimensions; retro 1980s synth/gaming aesthetic; clear active/inactive keyswitches and generated notes.
 - Advanced settings and preset manager separate from main performance panel.
-- An offline Orchestration page accepts MIDI file drops, file selection, and Khord chord history. It extracts orchestral lines, applies mood-based ensemble, voicing and doubling, and can add a countermelody. Export individual lines or a multitrack MIDI score.
+- An offline Orchestration page accepts MIDI file drops, file selection, and Khord chord history. It extracts orchestral lines, applies mood-based ensemble, voicing and doubling, and can add a countermelody. Save or drag individual lines or a multitrack MIDI score. Keep the arrangement in memory for the lifetime of the plug-in instance.

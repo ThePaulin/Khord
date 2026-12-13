@@ -6,6 +6,8 @@
 
 namespace khord
 {
+enum class HistoryPlayback { idle, playing, paused };
+
 struct ChordSnapshot
 {
     Pitches pitches;
@@ -22,6 +24,7 @@ struct ChordSnapshot
     bool sustained = false;
     Progression progression;
     int progressionPlayed = 0;
+    HistoryPlayback historyPlayback = HistoryPlayback::idle;
     std::array<std::uint8_t, 128> switches {};
     std::array<bool, 128> manualInputs {}, manualOutputs {};
 };
@@ -32,7 +35,10 @@ public:
     static constexpr std::size_t maxInputEvents = khord::maxInputEvents;
     static constexpr std::size_t maxOutputEvents = EventOutput::capacity;
     using Output = EventOutput;
-    enum UiCommand : std::uint8_t { suggestOff = 0xf0, suggestOn, replayHistory, clearHistory, midiControl, releaseEditor = 0xff };
+    enum UiCommand : std::uint8_t
+    {
+        suggestOff = 0xf0, suggestOn, replayHistory, clearHistory, midiControl, toggleHistoryPlayback, releaseEditor = 0xff
+    };
 
     // Owner-thread API. Pass ordered input and handle over-capacity as a panic.
     bool configure(const Settings&, bool recall = false) noexcept;
@@ -84,8 +90,10 @@ private:
     void applySettings(const Settings&, bool recall) noexcept;
     void advance(Clock until, std::size_t& budget, Output&) noexcept;
     void replay(std::uint32_t id, int sample, Output&) noexcept;
+    void toggleReplay(int sample, Output&) noexcept;
+    void soundReplayChord(int sample, Output&) noexcept;
     void replayNext(int sample, Output&) noexcept;
-    void stopReplay() noexcept { replayAt = PerformanceScheduler::never; }
+    void stopReplay() noexcept { replayAt = replayPausedAt = PerformanceScheduler::never; }
     void stop(int sample, Output&) noexcept;
     void panic(int sample, Output&) noexcept;
 
@@ -110,6 +118,7 @@ private:
     History history;
     HistorySnapshot playback;
     Clock blockStart = 0, now = 0, replayAt = PerformanceScheduler::never, replayOnset = 0;
+    Clock replayPausedAt = PerformanceScheduler::never;
     std::size_t replayIndex = 0;
     bool replayOff = false, activeUi = false, flush = false;
 };

@@ -73,6 +73,9 @@ ChordSnapshot ChordEngine::snapshot() const noexcept
     result.rejected = rejected;
     result.progression = settings.progression;
     result.progressionPlayed = progressionPlayed;
+    if (replayAt != PerformanceScheduler::never)
+        result.historyPlayback = replayPausedAt == PerformanceScheduler::never
+            ? HistoryPlayback::playing : HistoryPlayback::paused;
     if (manualActive > 0)
         for (int id = 0; id < manualCapacity; ++id)
             if (const int destination = manualDestinations[id])
@@ -169,7 +172,17 @@ void ChordEngine::handle(const Event& event, Output& out) noexcept
             case replayHistory:
                 if (!settings.freePlay()) replay(event.argument, event.sample, out);
                 return;
-            case clearHistory: history.clear(); return;
+            case toggleHistoryPlayback:
+                if (!settings.freePlay()) toggleReplay(event.sample, out);
+                return;
+            case clearHistory:
+                if (replayAt != PerformanceScheduler::never)
+                {
+                    stopReplay();
+                    stop(event.sample, out);
+                }
+                history.clear();
+                return;
             case midiControl: applyMidiControl(event, out); return;
             default: break;
         }
@@ -373,9 +386,41 @@ void ChordEngine::replay(std::uint32_t id, int sample, Output& out) noexcept
     replayNext(sample, out);
 }
 
-void ChordEngine::replayNext(int sample, Output& out) noexcept
+void ChordEngine::toggleReplay(int sample, Output& out) noexcept
+{
+    if (replayAt == PerformanceScheduler::never)
+    {
+        replay(0, sample, out);
+    }
+    else if (replayPausedAt == PerformanceScheduler::never)
+    {
+        replayPausedAt = now;
+        stop(sample, out);
+    }
+    else
+    {
+        const auto pausedFor = now - replayPausedAt;
+        replayAt += pausedFor;
+        replayOnset += pausedFor;
+        replayPausedAt = PerformanceScheduler::never;
+        if (replayOff && replayAt > now) soundReplayChord(sample, out);
+    }
+}
+
+void ChordEngine::soundReplayChord(int sample, Output& out) noexcept
 {
     const auto& entry = playback.entries[replayIndex];
+    Held data;
+    data.chord.pitches = entry.notes;
+    data.chord.harmony = entry.notes;
+    data.velocity = static_cast<std::uint8_t>(entry.velocity);
+    data.quality = entry.quality;
+    data.diatonic = entry.diatonic;
+    start(entry.root, data, sample, out, true);
+}
+
+void ChordEngine::replayNext(int sample, Output& out) noexcept
+{
     if (replayOff)
     {
         stop(sample, out);
@@ -388,13 +433,8 @@ void ChordEngine::replayNext(int sample, Output& out) noexcept
         }
         return;
     }
-    Held data;
-    data.chord.pitches = entry.notes;
-    data.chord.harmony = entry.notes;
-    data.velocity = static_cast<std::uint8_t>(entry.velocity);
-    data.quality = entry.quality;
-    data.diatonic = entry.diatonic;
-    start(entry.root, data, sample, out, true);
+    const auto& entry = playback.entries[replayIndex];
+    soundReplayChord(sample, out);
     replayOnset = now;
     int duration = entry.heldMs > 0 ? entry.heldMs : historyFallbackMs;
     if (replayIndex + 1 < playback.count)
@@ -410,11 +450,12 @@ void ChordEngine::advance(Clock until, std::size_t& budget, Output& out) noexcep
 {
     while (budget > 0)
     {
-        const auto due = std::min(scheduler.due(), replayAt);
+        const auto replayDue = replayPausedAt == PerformanceScheduler::never ? replayAt : PerformanceScheduler::never;
+        const auto due = std::min(scheduler.due(), replayDue);
         if (due >= until) return;
         now = std::max({due, blockStart, now});
         const auto offset = static_cast<int>(now - blockStart);
-        if (due == replayAt)
+        if (due == replayDue)
         {
             // Keep enough room to transition a complete eight-note voicing.
             if (budget < 8) return;

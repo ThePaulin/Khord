@@ -435,7 +435,7 @@ class PerformanceEditor::Interface final : public juce::Component, private juce:
 
 public:
     explicit Interface(PerformanceProcessor& p)
-        : processor(p), keyboard(p), presetPanel(p)
+        : processor(p), keyboard(p), presetPanel(p), orchestrationPanel(p.orchestrationSession())
     {
         setLookAndFeel(&look);
         caption(brand, "Khord");
@@ -563,7 +563,7 @@ public:
                 sections, &Sections::history);
         section(labelsSection, "Keyswitch labels", "Show or collapse C5 Only keyswitch labels.",
                 sections, &Sections::keyswitchLabels);
-        setupButton(replayAll, "Replay all", "Replay the captured sequence.", [&] { processor.replayHistory(); });
+        setupButton(replayAll, "Replay all", "Replay the captured sequence.", [&] { processor.toggleHistoryPlayback(); });
         setupButton(clearHistory, "Clear", "Clear captured chords.", [&] { processor.clearHistory(); });
         historyView.setViewedComponent(&historyRow, false);
         historyView.setScrollBarsShown(false, true);
@@ -673,7 +673,7 @@ public:
         refreshMapping(processor.readSettings());
         refreshHistory();
         keyboardView.setViewPosition(keyboard.positionOf(48), 0);
-        showPage(Page::performance);
+        showPage(p.orchestrationSession().pageOpen ? Page::orchestration : Page::performance);
         juce::Desktop::getInstance().addFocusChangeListener(this);
     }
 
@@ -765,9 +765,18 @@ public:
             refreshHistory();
             orchestrationPanel.setHistory(history);
         }
-        replayAll.setEnabled(!config.freePlay() && history.count != 0);
-        for (auto& button : historyButtons) button->setEnabled(!config.freePlay());
         const bool updated = processor.takeSnapshot(snapshot);
+        const auto playback = snapshot.historyPlayback;
+        const auto* replayLabel = playback == khord::HistoryPlayback::playing ? "Pause"
+            : playback == khord::HistoryPlayback::paused ? "Resume" : "Replay all";
+        if (replayAll.getButtonText() != replayLabel)
+        {
+            replayAll.setButtonText(replayLabel);
+            identify(replayAll, replayLabel, playback == khord::HistoryPlayback::playing ? "Pause history playback."
+                : playback == khord::HistoryPlayback::paused ? "Resume history playback." : "Replay the captured sequence.");
+        }
+        replayAll.setEnabled(!config.freePlay() && (history.count != 0 || playback != khord::HistoryPlayback::idle));
+        for (auto& button : historyButtons) button->setEnabled(!config.freePlay());
         const int played = config.progression == snapshot.progression ? snapshot.progressionPlayed : 0;
         progressionCount.setText(juce::String(played) + " / " + juce::String(config.progression.length) + " played",
                                  juce::dontSendNotification);
@@ -1296,6 +1305,7 @@ private:
         if (next != Page::performance) release();
         if (next != Page::settings) processor.armLearn(false);
         page = next;
+        processor.orchestrationSession().pageOpen = page == Page::orchestration;
         updateSubtitle();
         if (page == Page::presets) presetPanel.refresh();
         layoutVisibility();

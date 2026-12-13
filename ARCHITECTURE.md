@@ -12,9 +12,12 @@ It ranks simultaneous pitches into up to four source voices, carries sustained
 notes through releases, and applies instrument ranges, octave targets, and
 offbeat countermelody. The JUCE adapter reads and writes Standard MIDI Files.
 It also converts the editor’s existing chord history snapshot to a sketch. The
-editor owns the sketch and generated score for its lifetime. File I/O and
-arranging run on the editor thread and leave audio processing, live MIDI
-routing, and the project and preset schemas untouched.
+plug-in instance owns the sketch, arrangement options and generated score
+for its lifetime. Editors restore that in-memory state when reopened. File
+I/O and arranging run on the editor thread and leave audio processing, live
+MIDI routing, and the project and preset schemas untouched. Save and native
+file drag use the same MIDI writer. Temporary drag files stay available for
+the instance lifetime so a host can import them after the editor closes.
 
 ## Progression and MIDI Learn
 

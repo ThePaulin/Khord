@@ -5,6 +5,7 @@
 #include "engine/Suggestions.h"
 #include "RealtimeMailbox.h"
 #include "PresetStore.h"
+#include "OrchestrationMidi.h"
 
 #include <mutex>
 
@@ -54,7 +55,8 @@ public:
     void markSaved(const khord::presets::Record&);
     void detachPreset(const juce::String& id);
     void triggerSuggestion(const khord::Suggestion&, bool pressed) noexcept;
-    void replayHistory(std::uint32_t id = 0) noexcept;
+    void replayHistory(std::uint32_t id) noexcept;
+    void toggleHistoryPlayback() noexcept;
     void clearHistory() noexcept;
     void resetProgression() noexcept { progressionResetPending.store(true); }
     void uiNote(int note, bool pressed) noexcept;
@@ -78,6 +80,7 @@ public:
     void setSectionOpen(bool khord::presets::PerformanceSections::* section, bool open);
     khord::presets::EditorSize readEditorSize() const;
     void saveEditorSize(khord::presets::EditorSize);
+    khord::orchestration::Session& orchestrationSession() noexcept { return orchestration; }
 
 private:
     struct Configuration
@@ -104,6 +107,7 @@ private:
     juce::File preferencesFile;
     khord::presets::PerformanceSections sections;
     khord::presets::EditorSize editorSize;
+    khord::orchestration::Session orchestration;
     juce::String presetName { "Init" }, presetId;
     khord::Settings savedSettings;
     bool restoredDirty = false;

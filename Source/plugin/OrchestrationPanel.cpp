@@ -40,10 +40,35 @@ bool midiExtension(const juce::File& file)
 }
 }
 
+class khord::orchestration::DragExports
+{
+public:
+    DragExports() : directory(juce::File::createTempFile("khord-midi-drag")) {}
+    ~DragExports() { directory.deleteRecursively(); }
+
+    const juce::File directory;
+};
+
+void OrchestrationPanel::DragButton::mouseDown(const juce::MouseEvent& event)
+{
+    dragStarted = false;
+    juce::TextButton::mouseDown(event);
+}
+
+void OrchestrationPanel::DragButton::mouseDrag(const juce::MouseEvent& event)
+{
+    juce::TextButton::mouseDrag(event);
+    if (dragStarted || !isEnabled() || !event.mods.isLeftButtonDown() || !event.mouseWasDraggedSinceMouseDown())
+        return;
+    dragStarted = true;
+    startDrag(*this);
+}
+
 class OrchestrationPanel::PartRow final : public juce::Component
 {
 public:
-    PartRow(orch::Part& p, int end, int quarter, int low, int high, std::function<void()> exportPart)
+    PartRow(orch::Part& p, int end, int quarter, int low, int high, std::function<void()> exportPart,
+            std::function<void(juce::Component&)> dragPart)
         : part(p), roll(p, end, quarter, low, high)
     {
         int id = 1;
@@ -58,11 +83,15 @@ public:
         };
         label(role, orch::roleName(part), 13);
         button(save, "Export", "Export this part as a MIDI file.", std::move(exportPart));
+        drag.setButtonText("Drag MIDI");
+        drag.setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+        drag.startDrag = std::move(dragPart);
         updatePart();
         addAndMakeVisible(instrument);
         addAndMakeVisible(role);
         addAndMakeVisible(roll);
         addAndMakeVisible(save);
+        addAndMakeVisible(drag);
     }
 
     void resized() override
@@ -70,6 +99,7 @@ public:
         auto row = getLocalBounds().reduced(0, 5);
         instrument.setBounds(row.removeFromLeft(125).withTrimmedRight(8));
         role.setBounds(row.removeFromLeft(129).withTrimmedRight(6));
+        drag.setBounds(row.removeFromRight(80).withTrimmedLeft(7));
         save.setBounds(row.removeFromRight(65).withTrimmedLeft(7));
         roll.setBounds(row);
     }
@@ -119,6 +149,7 @@ private:
             + juce::String(static_cast<int>(part.notes.size())) + " notes";
         identify(instrument, name + " instrument", detail);
         identify(save, "Export " + name, "Export " + detail + " as a MIDI file.");
+        identify(drag, "Drag MIDI for " + name, "Drag " + detail + " into your DAW as a MIDI file.");
     }
 
     orch::Part& part;
@@ -126,9 +157,10 @@ private:
     juce::ComboBox instrument;
     juce::Label role;
     juce::TextButton save;
+    DragButton drag;
 };
 
-OrchestrationPanel::OrchestrationPanel()
+OrchestrationPanel::OrchestrationPanel(orch::Session& s) : session(s)
 {
     setName("Orchestration page");
     label(sourceHeading, "MIDI source", 18, true);
@@ -147,35 +179,52 @@ OrchestrationPanel::OrchestrationPanel()
     button(useCaptured, "Use chord history", "Use Khord chord history as the MIDI sketch.", [this] { useHistory(); });
     button(exportScore, "Export full score", "Export every part in one multitrack MIDI file.", [this] { exportMidi(-1); });
     exportScore.setColour(juce::TextButton::buttonColourId, teal.darker(0.56f));
-    exportScore.setEnabled(false);
+    dragScore.setButtonText("Drag MIDI");
+    dragScore.setMouseCursor(juce::MouseCursor::DraggingHandCursor);
+    identify(dragScore, "Drag full score MIDI", "Drag the full multitrack MIDI score into your DAW.");
+    dragScore.startDrag = [this](juce::Component& source) { dragMidi(-1, source); };
     useCaptured.setEnabled(false);
 
     identify(mood, "Orchestral mood", "Choose an ensemble, register and texture.");
     int id = 1;
     for (const auto* name : orch::moodNames) mood.addItem(name, id++);
-    mood.setSelectedId(1, juce::dontSendNotification);
+    const auto initialMood = static_cast<std::size_t>(session.options.mood);
+    mood.setSelectedId(static_cast<int>(initialMood) + 1, juce::dontSendNotification);
+    moodDescription.setText(orch::moodDescriptions[initialMood], juce::dontSendNotification);
     mood.onChange = [this]
     {
         const int selected = mood.getSelectedId();
         if (selected <= 0) return;
         const auto index = static_cast<std::size_t>(selected - 1);
+        session.options.mood = static_cast<orch::Mood>(index);
+        session.options.doubling = session.options.mood != orch::Mood::thin;
         moodDescription.setText(orch::moodDescriptions[index], juce::dontSendNotification);
-        doubling.setToggleState(index != static_cast<std::size_t>(orch::Mood::thin), juce::dontSendNotification);
+        doubling.setToggleState(session.options.doubling, juce::dontSendNotification);
         regenerate();
     };
 
     doubling.setButtonText("Instrument doubling");
     identify(doubling, "Instrument doubling", "Layer another instrument at unison or at the octave.");
-    doubling.setToggleState(true, juce::dontSendNotification);
-    doubling.onClick = [this] { regenerate(); };
+    doubling.setToggleState(session.options.doubling, juce::dontSendNotification);
+    doubling.onClick = [this]
+    {
+        session.options.doubling = doubling.getToggleState();
+        regenerate();
+    };
     counter.setButtonText("Countermelody");
     identify(counter, "Countermelody", "Add an offbeat answer from the sketch's harmony.");
-    counter.setToggleState(true, juce::dontSendNotification);
-    counter.onClick = [this] { regenerate(); };
+    counter.setToggleState(session.options.counter, juce::dontSendNotification);
+    counter.onClick = [this]
+    {
+        session.options.counter = counter.getToggleState();
+        regenerate();
+    };
 
-    for (auto* item : std::array<juce::Component*, 13>{&sourceHeading, &sourceName, &browse, &useCaptured, &moodHeading,
-             &mood, &moodDescription, &doubling, &counter, &partsHeading, &emptyScore, &exportScore, &status})
+    for (auto* item : std::array<juce::Component*, 14>{&sourceHeading, &sourceName, &browse, &useCaptured, &moodHeading,
+             &mood, &moodDescription, &doubling, &counter, &partsHeading, &emptyScore, &exportScore, &dragScore, &status})
         addAndMakeVisible(*item);
+    refreshScore();
+    updateStatus();
 }
 
 OrchestrationPanel::~OrchestrationPanel() = default;
@@ -224,6 +273,7 @@ void OrchestrationPanel::resized()
 
     auto right = scoreArea.reduced(12);
     auto header = right.removeFromTop(34);
+    dragScore.setBounds(header.removeFromRight(87).withTrimmedLeft(7));
     exportScore.setBounds(header.removeFromRight(137));
     partsHeading.setBounds(header.withTrimmedRight(6));
     right.removeFromTop(9);
@@ -234,7 +284,9 @@ void OrchestrationPanel::resized()
 
 bool OrchestrationPanel::isInterestedInFileDrag(const juce::StringArray& files)
 {
-    return files.size() == 1 && midiExtension(juce::File(files[0]));
+    if (files.size() != 1) return false;
+    const juce::File file(files[0]);
+    return midiExtension(file) && (!session.dragExports || !file.isAChildOf(session.dragExports->directory));
 }
 
 void OrchestrationPanel::fileDragEnter(const juce::StringArray& files, int, int)
@@ -273,68 +325,75 @@ void OrchestrationPanel::loadFile(const juce::File& file)
         report("Could not open " + file.getFileName() + ".", true);
         return;
     }
-    const auto result = orch::readSketch(*stream, sketch);
+    const auto result = orch::readSketch(*stream, session.sketch);
     if (result.failed())
     {
         report(result.getErrorMessage(), true);
         return;
     }
-    sourceStem = file.getFileNameWithoutExtension();
-    sourceName.setText(file.getFileName(), juce::dontSendNotification);
-    identify(sourceName, "MIDI source name", file.getFileName());
+    session.sourceStem = file.getFileNameWithoutExtension();
+    session.sourceName = file.getFileName();
     regenerate();
 }
 
 void OrchestrationPanel::useHistory()
 {
     if (history.count == 0) return;
-    sketch = orch::fromHistory(history);
-    sourceStem = "Khord history";
-    sourceName.setText(sourceStem, juce::dontSendNotification);
-    identify(sourceName, "MIDI source name", sourceStem);
+    session.sketch = orch::fromHistory(history);
+    session.sourceName = session.sourceStem = "Khord history";
     regenerate();
 }
 
 void OrchestrationPanel::regenerate()
 {
-    const int selected = mood.getSelectedId();
-    if (selected <= 0 || sketch.notes.empty()) return;
+    if (session.sketch.notes.empty()) return;
     rows.clear();
-    parts = orch::arrange(sketch.notes, sketch.ticksPerQuarter,
-                          {static_cast<orch::Mood>(selected - 1), doubling.getToggleState(), counter.getToggleState()});
+    session.parts = orch::arrange(session.sketch.notes, session.sketch.ticksPerQuarter, session.options);
+    refreshScore();
+    const auto partCount = session.parts.size();
+    const auto noteCount = session.sketch.notes.size();
+    report(juce::String(static_cast<int>(partCount)) + (partCount == 1 ? " instrument part" : " instrument parts")
+           + " from " + juce::String(static_cast<int>(noteCount)) + (noteCount == 1 ? " source note" : " source notes") + ".");
+}
+
+void OrchestrationPanel::refreshScore()
+{
+    if (session.sourceName.isNotEmpty())
+    {
+        sourceName.setText(session.sourceName, juce::dontSendNotification);
+        identify(sourceName, "MIDI source name", session.sourceName);
+    }
+    const auto& sketch = session.sketch;
     int end = 1;
     for (const auto& note : sketch.notes) end = std::max(end, note.end);
-    for (std::size_t index = 0; index < parts.size(); ++index)
+    for (std::size_t index = 0; index < session.parts.size(); ++index)
     {
-        auto row = std::make_unique<PartRow>(parts[index], end, sketch.ticksPerQuarter, 24, 108,
-                                              [this, index] { exportMidi(static_cast<int>(index)); });
+        const auto part = static_cast<int>(index);
+        auto row = std::make_unique<PartRow>(session.parts[index], end, sketch.ticksPerQuarter, 24, 108,
+            [this, part] { exportMidi(part); },
+            [this, part](juce::Component& source) { dragMidi(part, source); });
         addAndMakeVisible(*row);
         rows.push_back(std::move(row));
     }
-    emptyScore.setVisible(parts.empty());
-    exportScore.setEnabled(!parts.empty());
-    const juce::String count = juce::String(static_cast<int>(parts.size()));
-    const juce::String noteCount = juce::String(static_cast<int>(sketch.notes.size()));
-    report(count + (parts.size() == 1 ? " instrument part" : " instrument parts")
-           + " from " + noteCount + (sketch.notes.size() == 1 ? " source note" : " source notes") + ".");
+    emptyScore.setVisible(rows.empty());
+    exportScore.setEnabled(!rows.empty());
+    dragScore.setEnabled(!rows.empty());
     resized();
 }
 
 void OrchestrationPanel::exportMidi(int index)
 {
-    if (parts.empty()) return;
+    if (session.parts.empty()) return;
     // Capture the exact export before the chooser opens. Controls may change while it is open.
     juce::MemoryOutputStream data;
-    if (!orch::writeScore(data, sketch, parts, index))
+    if (!orch::writeScore(data, session.sketch, session.parts, index))
     {
         report("Could not create the MIDI export.", true);
         return;
     }
 
-    const juce::String suffix = index < 0 ? "Orchestration"
-        : orch::instruments[parts[static_cast<std::size_t>(index)].instrument].name;
     const auto suggested = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
-        .getChildFile(juce::File::createLegalFileName(sourceStem + " - " + suffix) + ".mid");
+        .getChildFile(midiFilename(index));
     chooser = std::make_unique<juce::FileChooser>("Export orchestration MIDI", suggested, "*.mid;*.midi");
     chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                          | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -351,9 +410,50 @@ void OrchestrationPanel::exportMidi(int index)
         });
 }
 
+juce::String OrchestrationPanel::midiFilename(int index) const
+{
+    const juce::String suffix = index < 0 ? "Orchestration"
+        : orch::instruments[session.parts[static_cast<std::size_t>(index)].instrument].name;
+    return juce::File::createLegalFileName(session.sourceStem + " - " + suffix) + ".mid";
+}
+
+void OrchestrationPanel::dragMidi(int index, juce::Component& source)
+{
+    if (!session.dragExports) session.dragExports = std::make_shared<orch::DragExports>();
+    const auto exports = session.dragExports;
+    if (exports->directory.createDirectory().failed())
+    {
+        report("Could not create a temporary folder for MIDI drag.", true);
+        return;
+    }
+    const auto file = exports->directory.getNonexistentChildFile(midiFilename(index).dropLastCharacters(4), ".mid", false);
+    juce::MemoryOutputStream bytes;
+    if (!orch::writeScore(bytes, session.sketch, session.parts, index)
+        || !file.replaceWithData(bytes.getData(), bytes.getDataSize()))
+    {
+        report("Could not write the MIDI drag export.", true);
+        return;
+    }
+
+    // Keep exports available for deferred host imports after the drag ends or the editor closes.
+    if (!juce::DragAndDropContainer::performExternalDragDropOfFiles({file.getFullPathName()}, false, &source,
+                                                                   [exports] { (void) exports; }))
+    {
+        file.deleteFile();
+        report("Could not start the MIDI drag. Use Export to save the file.", true);
+    }
+}
+
 void OrchestrationPanel::report(const juce::String& message, bool error)
 {
-    status.setText(message, juce::dontSendNotification);
-    status.setColour(juce::Label::textColourId, error ? amber : ivory);
-    status.setTooltip(message);
+    session.status = message;
+    session.statusIsError = error;
+    updateStatus();
+}
+
+void OrchestrationPanel::updateStatus()
+{
+    status.setText(session.status, juce::dontSendNotification);
+    status.setColour(juce::Label::textColourId, session.statusIsError ? amber : ivory);
+    status.setTooltip(session.status);
 }

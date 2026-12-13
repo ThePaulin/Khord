@@ -498,13 +498,16 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
     auto* panel = find(*editor, "Orchestration page");
     auto* drop = dynamic_cast<juce::FileDragAndDropTarget*>(panel);
     auto* exportScore = find(*editor, "Export full score");
+    auto* dragScore = find(*editor, "Drag full score MIDI");
     auto* history = dynamic_cast<juce::TextButton*>(find(*editor, "Use chord history"));
     auto* mood = dynamic_cast<juce::ComboBox*>(find(*editor, "Orchestral mood"));
     CHECK(panel && panel->isVisible() && drop && exportScore && !exportScore->isEnabled());
+    CHECK(dragScore && dragScore->isVisible() && !dragScore->isEnabled());
     CHECK(history && history->isEnabled() && mood);
     CHECK(panel->getLocalBounds().contains(exportScore->getBounds()));
+    CHECK(exportScore->getRight() <= dragScore->getX() && panel->getLocalBounds().contains(dragScore->getBounds()));
     history->onClick();
-    CHECK(exportScore->isEnabled());
+    CHECK(exportScore->isEnabled() && dragScore->isEnabled());
     const juce::StringArray files {input.getFullPathName()};
     CHECK(drop->isInterestedInFileDrag(files));
     CHECK(!drop->isInterestedInFileDrag({input.getFullPathName(), input.getFullPathName()}));
@@ -513,6 +516,11 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
     drop->filesDropped(files, 1, 1);
     auto* violin = dynamic_cast<juce::ComboBox*>(find(*panel, "Violin I instrument"));
     CHECK(violin && find(*panel, "Export Double bass") && find(*panel, "Export Clarinet"));
+    auto* exportClarinet = find(*panel, "Export Clarinet");
+    auto* dragClarinet = find(*panel, "Drag MIDI for Clarinet");
+    CHECK(dragClarinet && dragClarinet->isEnabled() && dragClarinet->getParentComponent() == exportClarinet->getParentComponent());
+    CHECK(exportClarinet->getRight() <= dragClarinet->getX()
+          && dragClarinet->getParentComponent()->getLocalBounds().contains(dragClarinet->getBounds()));
     violin->setSelectedId(9, juce::sendNotificationSync);
     CHECK(find(*panel, "Export Oboe"));
     drop->filesDropped({rejected.getFullPathName()}, 1, 1);
@@ -529,9 +537,71 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
     CHECK(!panel->isVisible());
     open->onClick();
     CHECK(panel->isVisible() && mood->getSelectedId() == 2 && exportScore->isEnabled());
+
+    auto* viola = dynamic_cast<juce::ComboBox*>(find(*panel, "Viola instrument"));
+    auto* counter = dynamic_cast<juce::ToggleButton*>(find(*panel, "Countermelody"));
+    CHECK(viola && counter);
+    counter->setToggleState(false, juce::sendNotificationSync);
+    viola = dynamic_cast<juce::ComboBox*>(find(*panel, "Viola instrument"));
+    CHECK(viola);
+    viola->setSelectedId(9, juce::sendNotificationSync);
+    CHECK(input.deleteFile()); // The in-memory score must survive without the original MIDI file.
+    editor.reset();
+    editor.reset(processor->createEditor());
+    panel = find(*editor, "Orchestration page");
+    CHECK(panel && panel->isVisible());
+    auto* sourceLabel = dynamic_cast<juce::Label*>(find(*panel, "MIDI source name"));
+    CHECK(sourceLabel && sourceLabel->getText() == "Orchestration Sketch.midi");
+    CHECK(dynamic_cast<juce::ComboBox&>(*find(*panel, "Orchestral mood")).getSelectedId() == 2);
+    CHECK(!dynamic_cast<juce::ToggleButton&>(*find(*panel, "Instrument doubling")).getToggleState());
+    CHECK(!dynamic_cast<juce::ToggleButton&>(*find(*panel, "Countermelody")).getToggleState());
+    CHECK(find(*panel, "Export Oboe") && find(*panel, "Drag MIDI for Oboe")->isEnabled());
+    CHECK(find(*panel, "Export full score")->isEnabled() && find(*panel, "Drag full score MIDI")->isEnabled());
+
+    const auto other = std::make_unique<PerformanceProcessor>(juce::File{});
+    const std::unique_ptr<juce::AudioProcessorEditor> otherEditor(other->createEditor());
+    CHECK(!find(*otherEditor, "Orchestration page")->isVisible());
+    dynamic_cast<juce::TextButton&>(*find(*otherEditor, "Orchestration")).onClick();
+    CHECK(!find(*otherEditor, "Drag full score MIDI")->isEnabled());
     midi.clear();
     processor->processBlock(audio, midi);
     CHECK(midi.isEmpty());
+}
+
+static void testHistoryPlaybackEditor()
+{
+    const auto processor = std::make_unique<PerformanceProcessor>(juce::File{});
+    processor->prepareToPlay(1000, 32);
+    juce::AudioBuffer<float> audio(2, 32);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+    midi.addEvent(juce::MidiMessage::noteOff(1, 60), 16);
+    processor->processBlock(audio, midi);
+
+    const std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
+    auto& history = dynamic_cast<juce::TextButton&>(*find(*editor, "History"));
+    if (!history.getToggleState()) history.onClick();
+    auto& replay = dynamic_cast<juce::TextButton&>(*find(*editor, "Replay all"));
+    auto& keyboard = dynamic_cast<juce::ComboBox&>(*find(*editor, "Keyboard"));
+    CHECK(replay.isVisible() && replay.isEnabled());
+    const auto click = [&]
+    {
+        replay.onClick();
+        midi.clear();
+        processor->processBlock(audio, midi);
+        keyboard.onChange(); // Refresh from the latest processing snapshot.
+    };
+    click();
+    CHECK(replay.getButtonText() == "Pause" && midi.getNumEvents() == 3 && (*midi.begin()).getMessage().isNoteOn());
+    click();
+    CHECK(replay.getButtonText() == "Resume" && midi.getNumEvents() == 3 && (*midi.begin()).getMessage().isNoteOff());
+    click();
+    CHECK(replay.getButtonText() == "Pause" && midi.getNumEvents() == 3 && (*midi.begin()).getMessage().isNoteOn());
+    processor->panic();
+    midi.clear();
+    processor->processBlock(audio, midi);
+    keyboard.onChange();
+    CHECK(replay.getButtonText() == "Replay all" && midi.getNumEvents() == 3 && (*midi.begin()).getMessage().isNoteOff());
 }
 
 static void testProgressionEditor(const juce::File& screenshotDirectory)
@@ -918,6 +988,7 @@ int main(int argc, char** argv)
     testEditorPreferences(temporary.getChildFile("Preferences.json"));
     testMoodEditor(argc > 1 ? juce::File(juce::String(argv[1])) : juce::File{});
     testOrchestrationEditor(temporary, argc > 1 ? juce::File(juce::String(argv[1])) : juce::File{});
+    testHistoryPlaybackEditor();
     CHECK(temporary.deleteRecursively());
 
     auto* settings = dynamic_cast<juce::TextButton*>(find(*editor, "Settings"));

@@ -247,6 +247,11 @@ void PerformanceProcessor::replayHistory(std::uint32_t id) noexcept
     enqueue({0, khord::ChordEngine::replayHistory, 0, 0, true, id});
 }
 
+void PerformanceProcessor::toggleHistoryPlayback() noexcept
+{
+    enqueue({0, khord::ChordEngine::toggleHistoryPlayback, 0, 0, true});
+}
+
 void PerformanceProcessor::clearHistory() noexcept { enqueue({0, khord::ChordEngine::clearHistory, 0, 0, true}); }
 
 void PerformanceProcessor::armLearn(bool armed) noexcept
