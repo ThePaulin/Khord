@@ -895,24 +895,26 @@ private:
     {
         widget.setTooltip(widget.getTooltip() + " Right-click for MIDI Learn.");
         if constexpr (std::is_same_v<Widget, juce::Slider>) widget.addMouseListener(this, true);
-        widget.learnMenu = [this, target](juce::Component& control)
-        {
-            const auto source = processor.readSettings().midiBindings[static_cast<std::size_t>(target)];
-            juce::PopupMenu menu;
-            menu.setLookAndFeel(&look);
-            if (khord::valid(source)) menu.addSectionHeader(midiSourceName(source));
-            menu.addItem(1, "Learn");
-            menu.addItem(2, "Unset", khord::valid(source));
-            if (learningTarget != khord::MidiTarget::count) menu.addItem(3, "Cancel learn");
-            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(control),
-                [safe = juce::Component::SafePointer<Interface>(this), target](int picked)
-                {
-                    if (safe == nullptr || picked == 0) return;
-                    safe->stopSettingLearn();
-                    if (picked == 1) safe->startSettingLearn(target);
-                    else if (picked == 2) safe->processor.unsetMidiBinding(target);
-                });
-        };
+        widget.learnMenu = [this, target](juce::Component& control) { showMidiLearnMenu(control, target); };
+    }
+
+    void showMidiLearnMenu(juce::Component& control, khord::MidiTarget target)
+    {
+        const auto source = processor.readSettings().midiBindings[static_cast<std::size_t>(target)];
+        juce::PopupMenu menu;
+        menu.setLookAndFeel(&look);
+        if (khord::valid(source)) menu.addSectionHeader(midiSourceName(source));
+        menu.addItem(1, "Learn");
+        menu.addItem(2, "Unset", khord::valid(source));
+        if (learningTarget != khord::MidiTarget::count) menu.addItem(3, "Cancel learn");
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(control),
+            [safe = juce::Component::SafePointer<Interface>(this), target](int picked)
+            {
+                if (safe == nullptr || picked == 0) return;
+                safe->stopSettingLearn();
+                if (picked == 1) safe->startSettingLearn(target);
+                else if (picked == 2) safe->processor.unsetMidiBinding(target);
+            });
     }
 
     void updateSubtitle()
