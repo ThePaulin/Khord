@@ -31,3 +31,33 @@ instances start with the last keyboard mode selected in the editor. Projects
 and presets restore the keyboard mode they contain.
 
 Settings: keyswitch table with function, MIDI note, learn, behavior; global default plus per-switch override. History enable/timing toggle and capacity. MIDI channel/routing settings; UI scale preferences. Presets: list, search, save/save as, rename, import/export, delete with confirmation. Preserve unsaved-change warning. Resizable layout, proposed default 1100x700 logical pixels; minimum determined by usability testing, reflow or scroll rather than clip. Support Windows DPI scaling and host resize negotiation. No audio controls. Written spec overrides any inconsistent mockup text.
+
+## Orchestration
+
+Open **Orchestration** in the header. Drop one `.mid` or `.midi` file anywhere
+on the page, select **Browse MIDI**, or select **Use chord history** after Khord
+has captured chords. Chord history uses the same note lengths and spacing as
+replay, converted to MIDI ticks at 120 BPM. The page is available throughout the
+editor session. Export a MIDI file to keep the result after closing the editor.
+
+The mood sets the ensemble, register, doubling, and countermelody spacing.
+**Full** layers strings, winds and brass. **Thin** keeps one inner voice and
+starts with doubling off. **Dark** uses lower registers and darker winds.
+**Bright** pairs upper winds with trumpet. **Warm** uses oboe, close strings
+and a softer horn layer. **Airy** gives flute and lighter strings more space.
+
+The timeline aligns all parts to the source. Each row shows its role and has
+an instrument picker and **Export** button. Doubling aims for unison or an
+octave, with octave fitting for the instrument’s range. The countermelody uses
+available inner chord tones and favors movement against the melody. It needs
+overlapping harmony, so a monophonic sketch generates melody and any enabled
+melody doubles. Arpeggiated and densely layered sketches are interpreted by
+sounding pitch. A four-part sketch gives the clearest voice separation.
+
+Individual parts and **Export full score** produce type 1 MIDI with named
+tracks, General MIDI programs, and the input tempo, meter and key signature
+events. Import them into your DAW to assign and audition orchestral sounds.
+Inputs accept type 0 and type 1 MIDI with ticks-per-quarter timing, up to
+1 MiB and 20,000 pitched notes. MIDI channel 10 is treated as percussion.
+The arrangement uses note timing and velocity. It omits the source’s
+controller, pitch bend and program change messages.

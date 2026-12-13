@@ -14,3 +14,20 @@
 - Verify all 128 MIDI CC numbers, values and offsets, including ordered NRPN messages, sustain and all-notes-off. Test input filtering, output channel routing in chord modes and incoming channels in Free Play. At the VST3 output limit, confirm note events keep their slots and CC events outside the available slots are dropped.
 - Enable Divisi and verify that the final voicing is ranked by pitch across all harmony modes, block, strum, arp, suggestions, and history replay. In Free Play, test same-sample notes, changing ranks across sample offsets, overlapping sources, the 16-channel limit, and panic during a dense burst. Change the toggle with notes active and verify their original note-off channels. Verify CC fan-out on all 16 channels, including with no notes held and at the VST3 output limit. Check preset and project persistence and Divisi off for older state.
 - Manual Windows Cubase gate: record version, scan VST3, instantiate, route keyboard to plugin and generated events to separate synth, verify audible synth only, record generated MIDI, save/reopen project, test transport stop and panic. Repeat at multiple buffer sizes. Test another host only after Cubase gate. Mark untested rather than assume success.
+
+## Orchestration acceptance
+
+- Drop a type 0 and a type 1 MIDI file on **Orchestration**. Verify pitched
+  notes are arranged with the expected rhythm, percussion on channel 10 is
+  ignored, and the existing score stays available after a malformed file.
+- Compare Full, Thin and Dark on a four-part sketch with independent note
+  endings. Check the expected instruments, distinct inner parts, octave and
+  unison doubling, and the offbeat countermelody. Disable each option and
+  check that only the affected parts disappear. Try a monophonic phrase.
+- Use captured chord history as the source. Reassign an instrument, export its
+  part, and export the full score. Verify note-on and note-off timing, tracks,
+  channels, GM program numbers and the original tempo and meter events.
+- In a DAW, open the page at minimum size, drop a file from the OS file manager,
+  browse for another MIDI file, and save both kinds of export. Import both
+  into the DAW and check the resulting tracks and tempo map. DAW timeline
+  drag is covered when the host supplies the dragged clip as a MIDI file.

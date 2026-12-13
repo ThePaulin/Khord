@@ -1,4 +1,5 @@
 #include "plugin/PerformanceProcessor.h"
+#include "plugin/OrchestrationMidi.h"
 #include "TestSupport.h"
 
 static juce::Component* find(juce::Component& parent, const juce::String& name)
@@ -420,6 +421,119 @@ static void testMoodEditor(const juce::File& screenshotDirectory)
     CHECK(midi.getNumEvents() == 4 && (*midi.begin()).data[1] == 36);
 }
 
+static void testOrchestrationEditor(const juce::File& temporary, const juce::File& screenshotDirectory)
+{
+    namespace orch = khord::orchestration;
+    const auto input = temporary.getChildFile("Orchestration Sketch.midi");
+    const auto rejected = temporary.getChildFile("Invalid Sketch.mid");
+    CHECK(rejected.replaceWithText("bad MIDI"));
+
+    juce::MidiFile file;
+    file.setTicksPerQuarterNote(480);
+    juce::MidiMessageSequence conductor;
+    conductor.addEvent(juce::MidiMessage::tempoMetaEvent(555556));
+    conductor.addEvent(juce::MidiMessage::tempoMetaEvent(500000), 480);
+    conductor.addEvent(juce::MidiMessage::timeSignatureMetaEvent(3, 4));
+    file.addTrack(conductor);
+    for (const int pitch : {48, 60, 64, 72, 38})
+    {
+        juce::MidiMessageSequence line;
+        const int channel = pitch == 38 ? 10 : 1;
+        line.addEvent(juce::MidiMessage::noteOn(channel, pitch, static_cast<juce::uint8>(100)), 60);
+        line.addEvent(juce::MidiMessage::noteOn(channel, pitch, static_cast<juce::uint8>(0)), 510);
+        file.addTrack(line);
+    }
+
+    juce::MemoryOutputStream source;
+    CHECK(file.writeTo(source));
+    CHECK(input.replaceWithData(source.getData(), source.getDataSize()));
+    juce::MemoryInputStream sourceInput(source.getData(), source.getDataSize(), false);
+    orch::Sketch sketch;
+    CHECK(orch::readSketch(sourceInput, sketch).wasOk());
+    CHECK(sketch.ticksPerQuarter == 480 && sketch.notes.size() == 4);
+    CHECK(sketch.notes[0].start == 60 && sketch.notes[0].end == 510 && sketch.notes[0].pitch == 48);
+
+    const auto parts = orch::arrange(sketch.notes, sketch.ticksPerQuarter, {});
+    for (const int selected : {-1, 0})
+    {
+        juce::MemoryOutputStream output;
+        CHECK(orch::writeScore(output, sketch, parts, selected));
+        juce::MemoryInputStream data(output.getData(), output.getDataSize(), false);
+        juce::MidiFile score;
+        int type = 0;
+        CHECK(score.readFrom(data, true, &type) && type == 1 && score.getTimeFormat() == 480);
+        CHECK(score.getNumTracks() == (selected < 0 ? static_cast<int>(parts.size()) + 1 : 2));
+        CHECK(score.getTrack(0)->getEventPointer(1)->message.isTimeSignatureMetaEvent());
+        CHECK(score.getTrack(0)->getEventPointer(3)->message.getTimeStamp() == 480);
+        for (int track = 1; track < score.getNumTracks(); ++track)
+        {
+            const auto& line = *score.getTrack(track);
+            const auto& part = parts[static_cast<std::size_t>(track - 1)];
+            CHECK(line.getEventPointer(0)->message.isTrackNameEvent());
+            const auto& program = line.getEventPointer(1)->message;
+            CHECK(program.isProgramChange() && program.getProgramChangeNumber() == orch::instruments[part.instrument].program);
+            CHECK(program.getChannel() == track);
+            auto* on = line.getEventPointer(2);
+            CHECK(on->message.isNoteOn() && on->message.getTimeStamp() == part.notes[0].start);
+            CHECK(on->message.getNoteNumber() == orch::voicedPitch(part, part.notes[0].pitch));
+            CHECK(on->noteOffObject != nullptr && on->noteOffObject->message.getTimeStamp() == part.notes[0].end);
+        }
+    }
+
+    const auto processor = std::make_unique<PerformanceProcessor>(juce::File{});
+    processor->prepareToPlay(48000, 128);
+    juce::MidiBuffer midi;
+    midi.ensureSize(2048);
+    juce::AudioBuffer<float> audio(2, 128);
+    midi.addEvent(juce::MidiMessage::noteOn(1, 60, static_cast<juce::uint8>(100)), 0);
+    processor->processBlock(audio, midi);
+    midi.clear();
+    midi.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+    processor->processBlock(audio, midi);
+    std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
+    editor->setSize(840, 680);
+    auto* open = dynamic_cast<juce::TextButton*>(find(*editor, "Orchestration"));
+    CHECK(open && open->isVisible());
+    open->onClick();
+    auto* panel = find(*editor, "Orchestration page");
+    auto* drop = dynamic_cast<juce::FileDragAndDropTarget*>(panel);
+    auto* exportScore = find(*editor, "Export full score");
+    auto* history = dynamic_cast<juce::TextButton*>(find(*editor, "Use chord history"));
+    auto* mood = dynamic_cast<juce::ComboBox*>(find(*editor, "Orchestral mood"));
+    CHECK(panel && panel->isVisible() && drop && exportScore && !exportScore->isEnabled());
+    CHECK(history && history->isEnabled() && mood);
+    CHECK(panel->getLocalBounds().contains(exportScore->getBounds()));
+    history->onClick();
+    CHECK(exportScore->isEnabled());
+    const juce::StringArray files {input.getFullPathName()};
+    CHECK(drop->isInterestedInFileDrag(files));
+    CHECK(!drop->isInterestedInFileDrag({input.getFullPathName(), input.getFullPathName()}));
+    CHECK(!drop->isInterestedInFileDrag({temporary.getChildFile("notes.txt").getFullPathName()}));
+    drop->fileDragEnter(files, 1, 1);
+    drop->filesDropped(files, 1, 1);
+    auto* violin = dynamic_cast<juce::ComboBox*>(find(*panel, "Violin I instrument"));
+    CHECK(violin && find(*panel, "Export Double bass") && find(*panel, "Export Clarinet"));
+    violin->setSelectedId(9, juce::sendNotificationSync);
+    CHECK(find(*panel, "Export Oboe"));
+    drop->filesDropped({rejected.getFullPathName()}, 1, 1);
+    auto* status = dynamic_cast<juce::Label*>(find(*panel, "Orchestration status"));
+    CHECK(status && status->getText().contains("could not be read") && exportScore->isEnabled());
+    drop->filesDropped(files, 1, 1);
+    if (screenshotDirectory != juce::File{})
+        screenshot(*editor, screenshotDirectory.getChildFile("orchestration.png"));
+    mood->setSelectedId(2, juce::sendNotificationSync);
+    CHECK(find(*panel, "Export Viola") && !find(*panel, "Export Double bass"));
+    auto* back = dynamic_cast<juce::TextButton*>(find(*editor, "Performance"));
+    CHECK(back && back->isVisible());
+    back->onClick();
+    CHECK(!panel->isVisible());
+    open->onClick();
+    CHECK(panel->isVisible() && mood->getSelectedId() == 2 && exportScore->isEnabled());
+    midi.clear();
+    processor->processBlock(audio, midi);
+    CHECK(midi.isEmpty());
+}
+
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -621,6 +735,7 @@ int main(int argc, char** argv)
     CHECK(library.remove(record.id).wasOk() && library.list().empty());
     testEditorPreferences(temporary.getChildFile("Preferences.json"));
     testMoodEditor(argc > 1 ? juce::File(juce::String(argv[1])) : juce::File{});
+    testOrchestrationEditor(temporary, argc > 1 ? juce::File(juce::String(argv[1])) : juce::File{});
     CHECK(temporary.deleteRecursively());
 
     auto* settings = dynamic_cast<juce::TextButton*>(find(*editor, "Settings"));

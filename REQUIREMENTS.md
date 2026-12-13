@@ -11,3 +11,4 @@
 - Save/recall/rename/import/export presets; host project state restoration. Presets include mappings and performance settings.
 - Resizable UI within usable minimum dimensions; retro 1980s synth/gaming aesthetic; clear active/inactive keyswitches and generated notes.
 - Advanced settings and preset manager separate from main performance panel.
+- An offline Orchestration page accepts MIDI file drops, file selection, and Khord chord history. It extracts orchestral lines, applies mood-based ensemble, voicing and doubling, and can add a countermelody. Export individual lines or a multitrack MIDI score.

@@ -8,6 +8,7 @@
 | 4. Scheduling, suggestions and history | Implemented and locally tested. | [Performance results](MILESTONE_4_RESULTS.md) |
 | 5. Presets and project state | Implemented and locally tested. Cubase project save/reopen is in milestone 6. | [Preset results](MILESTONE_5_RESULTS.md) |
 | 6. Integration and packaging | Windows, macOS, and Linux installer candidates are available. Remaining Windows Cubase checks include recording, project restoration, and DPI. | [Integration results](MILESTONE_6_RESULTS.md), [installation](INSTALLING.md) |
+| 7. Offline orchestration | Implemented and locally tested. Native drag and file dialogs inside a DAW remain manual checks. | [Workflow](../UI_SPEC.md#orchestration), [acceptance checks](../TESTING.md#orchestration-acceptance) |
 
 The project owner approved editor and later milestone implementation while
 the Windows Cubase check was pending. The probe retains its distinct VST3
@@ -18,3 +19,14 @@ The owner approved placing available [installer candidates](../release/README.md
 in the release folder while Windows acceptance was pending. Host testing still
 needs to establish whether Cubase records those routed events, restores project
 settings, and handles Windows display scaling and editor resize.
+
+
+## Orchestration verification
+
+The engine and JUCE processor tests exercise four-part and monophonic sketches,
+sustained voices, octave and unison doubling, countermelody, mood changes,
+instrument ranges and MIDI file round trips. The editor test uses the same JUCE
+file-drop callback as native drops, checks malformed-file recovery, and
+verifies the workflow at 840 × 680. Local macOS Release passed all six CTest
+suites. The engine passed all five suites under UBSan. End-to-end drag from a
+file manager, native file dialogs, and reimport in Windows Cubase remain manual.

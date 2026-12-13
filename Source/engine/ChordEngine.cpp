@@ -328,7 +328,6 @@ void ChordEngine::replay(std::uint32_t id, int sample, Output& out) noexcept
 
 void ChordEngine::replayNext(int sample, Output& out) noexcept
 {
-    constexpr int fallback = 380;
     const auto& entry = playback.entries[replayIndex];
     if (replayOff)
     {
@@ -338,7 +337,7 @@ void ChordEngine::replayNext(int sample, Output& out) noexcept
         else
         {
             const auto& next = playback.entries[replayIndex];
-            replayAt = std::max(now, replayOnset + scheduler.samples(next.timed ? next.delayMs : fallback));
+            replayAt = std::max(now, replayOnset + scheduler.samples(next.timed ? next.delayMs : historyFallbackMs));
         }
         return;
     }
@@ -350,11 +349,11 @@ void ChordEngine::replayNext(int sample, Output& out) noexcept
     data.diatonic = entry.diatonic;
     start(entry.root, data, sample, out, true);
     replayOnset = now;
-    int duration = entry.heldMs > 0 ? entry.heldMs : fallback;
+    int duration = entry.heldMs > 0 ? entry.heldMs : historyFallbackMs;
     if (replayIndex + 1 < playback.count)
     {
         const auto& next = playback.entries[replayIndex + 1];
-        duration = std::min(duration, next.timed ? next.delayMs : fallback);
+        duration = std::min(duration, next.timed ? next.delayMs : historyFallbackMs);
     }
     replayAt = now + scheduler.samples(duration);
     replayOff = true;

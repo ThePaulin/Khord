@@ -4,6 +4,8 @@
 
 namespace khord
 {
+constexpr int historyFallbackMs = 380;
+
 struct HistoryOptions
 {
     bool enabled = true;

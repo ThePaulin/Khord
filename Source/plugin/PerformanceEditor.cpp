@@ -1,4 +1,5 @@
 #include "PerformanceEditor.h"
+#include "OrchestrationPanel.h"
 #include "PresetPanel.h"
 
 #include <cmath>
@@ -401,6 +402,7 @@ class PerformanceEditor::Interface final : public juce::Component, private juce:
                                            private juce::FocusChangeListener
 {
     using Sections = khord::presets::PerformanceSections;
+    enum class Page { performance, settings, presets, orchestration };
 
 public:
     explicit Interface(PerformanceProcessor& p)
@@ -412,16 +414,13 @@ public:
         caption(subtitle, "MIDI CHORD GENERATOR");
         addAndMakeVisible(brand);
         addAndMakeVisible(subtitle);
-        setupButton(settingsButton, "Settings", "Open MIDI, keyswitch and display settings.", [&] { showSettings(true); });
-        setupButton(back, "Performance", "Return to the keyboard.", [&] { showSettings(false); });
-        setupButton(presetsButton, "Presets", "Open the preset library.", [&]
-        {
-            release();
-            managing = true;
-            presetPanel.refresh();
-            layoutVisibility();
-        });
+        setupButton(settingsButton, "Settings", "Open MIDI, keyswitch and display settings.", [&] { showPage(Page::settings); });
+        setupButton(back, "Performance", "Return to the keyboard.", [&] { showPage(Page::performance); });
+        setupButton(presetsButton, "Presets", "Open the preset library.", [&] { showPage(Page::presets); });
+        setupButton(orchestrationButton, "Orchestration", "Arrange a MIDI sketch for orchestral instruments.",
+                    [&] { showPage(Page::orchestration); });
         addAndMakeVisible(presetPanel);
+        addAndMakeVisible(orchestrationPanel);
         setupButton(panic, "Panic", "Send note-offs and clear held triggers.", [&] { processor.panic(); keyboard.releaseAll(); });
         panic.setColour(juce::TextButton::buttonColourId, orange.darker(0.55f));
         caption(mainDisplay, "Ready");
@@ -604,7 +603,7 @@ public:
         refreshMapping(processor.readSettings());
         refreshHistory();
         keyboardView.setViewPosition(keyboard.positionOf(48), 0);
-        showSettings(false);
+        showPage(Page::performance);
         juce::Desktop::getInstance().addFocusChangeListener(this);
     }
 
@@ -680,7 +679,11 @@ public:
         captureTiming.setToggleState(preferences.timing, juce::dontSendNotification);
         showSuggestions.setToggleState(processor.getSuggestionsEnabled(), juce::dontSendNotification);
         setNumber(historyCapacity, preferences.capacity);
-        if (processor.takeHistory(history)) refreshHistory();
+        if (processor.takeHistory(history))
+        {
+            refreshHistory();
+            orchestrationPanel.setHistory(history);
+        }
         replayAll.setEnabled(!config.freePlay() && history.count != 0);
         for (auto& button : historyButtons) button->setEnabled(!config.freePlay());
         const bool updated = processor.takeSnapshot(snapshot);
@@ -719,7 +722,7 @@ public:
         g.setColour(teal);
         g.fillRect(18, 18, 4, 40);
         drawPanel(g, surface);
-        if (!editing && !managing && readoutSection.getToggleState())
+        if (page == Page::performance && readoutSection.getToggleState())
         {
             g.setColour(juce::Colour(0xff1a1b1b));
             g.fillRoundedRectangle(display.toFloat(), 5);
@@ -732,21 +735,25 @@ public:
     {
         auto body = getLocalBounds().reduced(20, 14);
         auto header = body.removeFromTop(64);
-        auto wordmark = header.removeFromLeft(320).withTrimmedLeft(14);
+        auto headerButtons = header.removeFromRight(562).reduced(0, 13);
+        auto wordmark = header.withTrimmedLeft(14);
         brand.setBounds(wordmark.removeFromTop(34));
         subtitle.setBounds(wordmark.removeFromTop(19));
-        auto headerButtons = header.removeFromRight(433).reduced(0, 13);
         panic.setBounds(headerButtons.removeFromRight(92));
         headerButtons.removeFromRight(8);
         settingsButton.setBounds(headerButtons.removeFromRight(101));
         headerButtons.removeFromRight(8);
+        orchestrationButton.setBounds(headerButtons.removeFromRight(121));
+        headerButtons.removeFromRight(8);
         presetsButton.setBounds(headerButtons);
-        back.setBounds(headerButtons.removeFromRight(145));
         body.removeFromTop(8);
         surface = body;
         body.reduce(15, 14);
-        if (managing) presetPanel.setBounds(body);
-        else if (editing) layoutSettings(body);
+        if (page != Page::performance)
+            back.setBounds(orchestrationButton.getBounds().withLeft(orchestrationButton.getX() - 24));
+        if (page == Page::presets) presetPanel.setBounds(body);
+        else if (page == Page::settings) layoutSettings(body);
+        else if (page == Page::orchestration) orchestrationPanel.setBounds(body);
         else layoutPerformance(body);
     }
 
@@ -838,7 +845,7 @@ private:
 
     void updateSuggestions(const khord::Settings& config, bool updated)
     {
-        if (editing || managing || !processor.getSuggestionsEnabled()) return;
+        if (page != Page::performance || !processor.getSuggestionsEnabled()) return;
         if (config.freePlay())
         {
             for (auto& button : suggestionButtons) button.setEnabled(false);
@@ -1077,23 +1084,28 @@ private:
         mappingStatus.setText("Mapping saved.", juce::dontSendNotification);
     }
 
-    void showSettings(bool show)
+    void showPage(Page next)
     {
-        editing = show;
-        managing = false;
-        if (editing) release();
-        else processor.armLearn(false);
+        if (next != Page::performance) release();
+        if (next != Page::settings) processor.armLearn(false);
+        page = next;
+        subtitle.setText(page == Page::orchestration ? "MIDI ORCHESTRATION" : "MIDI CHORD GENERATOR",
+                         juce::dontSendNotification);
+        if (page == Page::presets) presetPanel.refresh();
         layoutVisibility();
         poll();
     }
 
     void layoutVisibility()
     {
-        const bool performance = !editing && !managing;
+        const bool performance = page == Page::performance;
+        const bool editing = page == Page::settings;
         settingsButton.setVisible(performance);
         presetsButton.setVisible(performance);
+        orchestrationButton.setVisible(performance);
         back.setVisible(!performance);
-        presetPanel.setVisible(managing);
+        presetPanel.setVisible(page == Page::presets);
+        orchestrationPanel.setVisible(page == Page::orchestration);
         const bool showHarmony = performance && harmonySection.getToggleState();
         const bool showReadout = performance && readoutSection.getToggleState();
         const bool showPlay = performance && playSection.getToggleState();
@@ -1253,7 +1265,7 @@ private:
 
     PerformanceProcessor& processor;
     HardwareLook look;
-    juce::TextButton settingsButton, presetsButton, back, panic, lo, hi, apply, remove, learn, addMapping;
+    juce::TextButton settingsButton, presetsButton, orchestrationButton, back, panic, lo, hi, apply, remove, learn, addMapping;
     juce::Label brand, subtitle, mainDisplay, noteDisplay, legend, transposeLabel, mappingHeader, mappingStatus, mappingHint;
     Field keyboardMode, mode, tonic, scale, quality, inversion, inputChannel, outputChannel, bassRegister, displayScale, globalSwitch;
     juce::TableListBox mappingTable;
@@ -1281,13 +1293,15 @@ private:
     Keyboard keyboard;
     juce::Viewport keyboardView;
     PresetPanel presetPanel;
+    OrchestrationPanel orchestrationPanel;
     juce::TooltipWindow tooltips { this, 650 };
     juce::Rectangle<int> surface, display;
     khord::ChordSnapshot snapshot;
     khord::Mappings shownMappings;
     khord::KeyboardMode shownKeyboardMode = khord::KeyboardMode::full;
     int selected = 0;
-    bool editing = false, managing = false, refreshingTable = false, focused = false;
+    Page page = Page::performance;
+    bool refreshingTable = false, focused = false;
 };
 
 PerformanceEditor::PerformanceEditor(PerformanceProcessor& p)

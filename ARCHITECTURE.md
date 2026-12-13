@@ -4,3 +4,14 @@ Proposed modules: pure C++ HarmonyEngine, VoicingEngine, KeyswitchState, NoteOwn
 Critical gate: verify JUCE VST3 event input/output buses and Cubase routing. A pure MIDI-effect declaration may not be exposed as a usable insert in Cubase. Test an instrument-class VST3 wrapper with silent audio output and MIDI event output if needed; do not assume it works. Document actual routing to a second instrument track, recordability, and host version. If blocked, report alternatives before changing target. Keep engine independent of wrapper.
 
 Use versioned state schema, validate imported presets, atomic file replacement, migration tests. Host state includes current parameters/mappings, not active notes; history persistence is not required for v1. Separate global preferences from per-preset settings; per-switch behavior is preset data. No external dependencies beyond justified pinned libraries. Build Windows x64 via CMake/MSVC; add CI if available. Verify licensing and redistribution conditions.
+
+## Offline orchestration
+
+The editor hands pitched notes and tick resolution to a pure C++ arranger.
+It ranks simultaneous pitches into up to four source voices, carries sustained
+notes through releases, and applies instrument ranges, octave targets, and
+offbeat countermelody. The JUCE adapter reads and writes Standard MIDI Files.
+It also converts the editor’s existing chord history snapshot to a sketch. The
+editor owns the sketch and generated score for its lifetime. File I/O and
+arranging run on the editor thread and leave audio processing, live MIDI
+routing, and the project and preset schemas untouched.

@@ -16,7 +16,8 @@ add_library(khord_engine STATIC
     Source/engine/ChordEngine.cpp
     Source/engine/Performance.cpp
     Source/engine/History.cpp
-    Source/engine/Suggestions.cpp)
+    Source/engine/Suggestions.cpp
+    Source/engine/Orchestration.cpp)
 target_include_directories(khord_engine PUBLIC Source)
 set_target_properties(khord_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(MSVC)
@@ -35,7 +36,7 @@ if(BUILD_TESTING)
     target_link_libraries(khord_engine_tests PRIVATE khord_engine)
     add_test(NAME engine COMMAND khord_engine_tests)
     set_tests_properties(engine PROPERTIES TIMEOUT 30)
-    foreach(test IN ITEMS Harmony ChordEngine Performance)
+    foreach(test IN ITEMS Harmony ChordEngine Performance Orchestration)
         add_executable(khord_${test}_tests Tests/${test}Tests.cpp)
         target_link_libraries(khord_${test}_tests PRIVATE khord_engine)
         add_test(NAME ${test} COMMAND khord_${test}_tests)
@@ -62,7 +63,8 @@ if(KHORD_BUILD_PLUGIN)
         set(khord_bundle "org.khord.plugin")
         set(khord_code Kh02)
         set(khord_sources Source/plugin/PerformanceProcessor.cpp Source/plugin/PerformanceEditor.cpp
-            Source/plugin/PresetStore.cpp Source/plugin/PresetPanel.cpp)
+            Source/plugin/PresetStore.cpp Source/plugin/PresetPanel.cpp
+            Source/plugin/OrchestrationMidi.cpp Source/plugin/OrchestrationPanel.cpp)
         set(khord_tests Tests/PerformanceProcessorTests.cpp)
     endif()
     juce_add_plugin(Khord

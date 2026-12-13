@@ -25,6 +25,13 @@ join **Calm**, **Bright**, **Melancholy**, and **Tense**. After playing a
 marked chromatic suggestion, choose **Home** to return to the tonic.
 [Mood behavior](CHORD_ENGINE.md#mood-suggestions)
 
+Open **Orchestration** and drop a `.mid` or `.midi` file onto the page,
+browse for one, or use Khord’s chord history. Choose **Full**, **Thin**,
+**Dark**, **Bright**, **Warm**, or **Airy** for different instrument
+combinations and registers. Adjust the instrument on any part, toggle
+doubling and countermelody, and export a single part or the full multitrack
+MIDI score for your DAW. [Orchestration workflow](UI_SPEC.md#orchestration)
+
 - [Milestone status and evidence](docs/IMPLEMENTATION_PLAN.md)
 - [Build instructions and dependency pins](docs/BUILDING.md)
 - [Release candidates](release/README.md)
