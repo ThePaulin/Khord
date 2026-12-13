@@ -534,10 +534,182 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
     CHECK(midi.isEmpty());
 }
 
+static void testProgressionEditor(const juce::File& screenshotDirectory)
+{
+    auto processor = std::make_unique<PerformanceProcessor>(juce::File{});
+    std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditor());
+    editor->setSize(840, 680);
+    auto* progression = dynamic_cast<juce::ToggleButton*>(find(*editor, "Progression"));
+    auto* ending = dynamic_cast<juce::ComboBox*>(find(*editor, "Ending"));
+    auto* length = dynamic_cast<juce::ComboBox*>(find(*editor, "Chords"));
+    auto* reset = dynamic_cast<juce::TextButton*>(find(*editor, "Reset count"));
+    auto* first = dynamic_cast<juce::TextButton*>(find(*editor, "Chord suggestion 1"));
+    auto* refresh = dynamic_cast<juce::ComboBox*>(find(*editor, "Keyboard"));
+    CHECK(progression && ending && length && reset && first && refresh);
+    CHECK(progression->isVisible() && !ending->isVisible() && !length->isVisible() && !reset->isVisible());
+    progression->setToggleState(true, juce::dontSendNotification);
+    progression->onClick();
+    CHECK(ending->isVisible() && length->isVisible() && reset->isVisible());
+    CHECK(progression->getBottom() <= first->getY() && length->getNumItems() == 10);
+    CHECK(progression->getParentComponent()->getLocalBounds().contains(reset->getBounds()));
+    ending->setSelectedId(static_cast<int>(khord::Cadence::plagal) + 1, juce::sendNotificationSync);
+    length->setSelectedId(2, juce::sendNotificationSync);
+    CHECK(first->getButtonText().startsWith("F4"));
+    juce::AudioBuffer<float> audio(2, 128);
+    juce::MidiBuffer midi;
+    midi.ensureSize(2048);
+    processor->prepareToPlay(48000, 128);
+    processor->processBlock(audio, midi);
+    const auto play = [&](int note)
+    {
+        midi.clear();
+        midi.addEvent(juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)), 2);
+        midi.addEvent(juce::MidiMessage::noteOff(1, note), 24);
+        processor->processBlock(audio, midi);
+        refresh->onChange();
+    };
+    play(65);
+    CHECK(first->getButtonText().startsWith("C4"));
+    if (screenshotDirectory != juce::File{})
+        screenshot(*editor, screenshotDirectory.getChildFile("progression.png"));
+    first->setState(juce::Button::buttonDown);
+    midi.clear();
+    processor->processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 3 && (*midi.begin()).data[1] == 60);
+    refresh->onChange();
+    CHECK(first->getButtonText().startsWith("F4"));
+    first->setState(juce::Button::buttonNormal);
+    midi.clear();
+    processor->processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 3 && (*midi.begin()).data[1] == 60 && (*midi.begin()).data[0] == 0x80);
+    play(65);
+    CHECK(first->getButtonText().startsWith("C4"));
+    reset->onClick();
+    midi.clear();
+    processor->processBlock(audio, midi);
+    CHECK(midi.isEmpty());
+    refresh->onChange();
+    CHECK(first->getButtonText().startsWith("F4"));
+}
+
+static void testMidiLearn()
+{
+    using khord::MidiSource;
+    using khord::MidiSourceType;
+    using khord::MidiTarget;
+    const auto owner = std::make_unique<PerformanceProcessor>(juce::File{});
+    auto& processor = *owner;
+    juce::MidiBuffer midi;
+    midi.ensureSize(2048);
+    juce::AudioBuffer<float> audio(2, 128);
+    processor.prepareToPlay(48000, 128);
+    const auto run = [&](std::initializer_list<juce::MidiMessage> messages)
+    {
+        midi.clear();
+        int position = 2;
+        for (const auto& message : messages) midi.addEvent(message, position++);
+        processor.processBlock(audio, midi);
+    };
+    const auto noteOn = [](int channel, int note)
+    { return juce::MidiMessage::noteOn(channel, note, static_cast<juce::uint8>(100)); };
+    const auto cc = juce::MidiMessage::controllerEvent;
+    const auto binding = [&](MidiTarget target) { return processor.readSettings().midiBindings[static_cast<std::size_t>(target)]; };
+
+    processor.setKeyboardMode(khord::KeyboardMode::singleOctave);
+    processor.armSettingLearn(true);
+    run({noteOn(1, 36), juce::MidiMessage::noteOff(1, 36)});
+    const MidiSource switchNote {MidiSourceType::note, 1, 36};
+    CHECK(midi.isEmpty() && processor.learnedSettingSource() == switchNote);
+    auto conflict = processor.assignMidiBinding(MidiTarget::progression, switchNote);
+    CHECK(!conflict.assigned && conflict.keyswitch && binding(MidiTarget::progression) == MidiSource{});
+    processor.armSettingLearn(false); // Cancel keeps the original keyswitch available.
+    run({noteOn(1, 36), juce::MidiMessage::noteOff(1, 36)});
+    khord::ChordSnapshot snapshot;
+    processor.takeSnapshot(snapshot);
+    CHECK(snapshot.switches[36] == 2 && !processor.readSettings().progression.enabled && midi.isEmpty());
+    CHECK(processor.assignMidiBinding(MidiTarget::progression, switchNote, true).assigned);
+    run({noteOn(1, 36), noteOn(1, 36), noteOn(1, 72), juce::MidiMessage::noteOff(1, 72)});
+    CHECK(midi.getNumEvents() == 6 && processor.readSettings().progression.enabled);
+    processor.takeSnapshot(snapshot);
+    CHECK(snapshot.progressionPlayed == 1);
+    processor.unsetMidiBinding(MidiTarget::progression);
+    run({juce::MidiMessage::noteOff(1, 36)});
+    CHECK(midi.isEmpty());
+    run({noteOn(1, 36), juce::MidiMessage::noteOff(1, 36)});
+    CHECK(processor.readSettings().progression.enabled && midi.isEmpty());
+
+    const MidiSource knob {MidiSourceType::controller, 2, 21};
+    processor.armSettingLearn(true);
+    run({cc(2, 123, 0), cc(2, 21, 30), cc(2, 21, 90)});
+    CHECK(midi.getNumEvents() == 1 && processor.learnedSettingSource() == knob);
+    conflict = processor.assignMidiBinding(MidiTarget::length, knob);
+    CHECK(!conflict.assigned && conflict.controller && processor.readSettings().progression.length == 4);
+    CHECK(processor.assignMidiBinding(MidiTarget::length, knob, true).assigned);
+    processor.armSettingLearn(false);
+    run({cc(2, 21, 127), cc(1, 21, 43)});
+    CHECK(processor.readSettings().progression.length == 10 && midi.getNumEvents() == 1);
+    CHECK((*midi.begin()).samplePosition == 3);
+    conflict = processor.assignMidiBinding(MidiTarget::mood, knob);
+    CHECK(!conflict.assigned && conflict.other == MidiTarget::length && binding(MidiTarget::length) == knob);
+    CHECK(processor.assignMidiBinding(MidiTarget::mood, knob, true).assigned);
+    run({cc(2, 21, 127)});
+    CHECK(midi.isEmpty() && binding(MidiTarget::length) == MidiSource{}
+        && processor.readSettings().harmony.mood == khord::Mood::uncanny);
+
+    const MidiSource playable {MidiSourceType::note, 1, 72};
+    conflict = processor.assignMidiBinding(MidiTarget::resetProgression, playable);
+    CHECK(!conflict.assigned && conflict.playable);
+    // An ordinary note already held when its binding is assigned still gets a note-off.
+    run({noteOn(1, 72)});
+    CHECK(midi.getNumEvents() == 3);
+    CHECK(processor.assignMidiBinding(MidiTarget::resetProgression, playable, true).assigned);
+    run({juce::MidiMessage::noteOff(1, 72)});
+    CHECK(midi.getNumEvents() == 3);
+    run({noteOn(1, 72), juce::MidiMessage::noteOff(1, 72)});
+    processor.takeSnapshot(snapshot);
+    CHECK(midi.isEmpty() && snapshot.progressionPlayed == 0);
+
+    const MidiSource resetPedal {MidiSourceType::controller, 1, 25};
+    CHECK(processor.assignMidiBinding(MidiTarget::resetProgression, resetPedal, true).assigned);
+    run({cc(1, 25, 127), noteOn(1, 72), cc(1, 25, 125)});
+    processor.takeSnapshot(snapshot);
+    CHECK(midi.getNumEvents() == 3 && snapshot.progressionPlayed == 1);
+    run({cc(1, 25, 0), cc(1, 25, 64), juce::MidiMessage::noteOff(1, 72)});
+    processor.takeSnapshot(snapshot);
+    CHECK(midi.getNumEvents() == 3 && snapshot.progressionPlayed == 0);
+
+    CHECK(processor.assignMidiBinding(MidiTarget::velocity, {MidiSourceType::controller, 1, 24}, true).assigned);
+    run({cc(1, 24, 0), noteOn(1, 72)});
+    CHECK(midi.getNumEvents() == 3 && (*midi.begin()).getMessage().getVelocity() == 1);
+    CHECK(processor.readSettings().performance.velocityPercent == 1);
+    CHECK(processor.modifySettings([](auto& s) { s.voicing.autoBass = true; }));
+    CHECK(processor.readSettings().performance.velocityPercent == 1);
+    run({juce::MidiMessage::noteOff(1, 72)});
+    CHECK(processor.readSettings().performance.velocityPercent == 1);
+
+    CHECK(processor.assignMidiBinding(MidiTarget::divisi, {MidiSourceType::controller, 1, 23}, true).assigned);
+    run({noteOn(1, 72), cc(1, 23, 127), cc(1, 1, 5)});
+    CHECK(midi.getNumEvents() == 5 && processor.readSettings().divisi);
+    run({cc(1, 1, 6)});
+    CHECK(midi.getNumEvents() == 20); // Four note-offs, then 16 controller copies.
+
+    juce::MemoryBlock state;
+    processor.getStateInformation(state);
+    const auto restored = std::make_unique<PerformanceProcessor>(juce::File{});
+    restored->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    CHECK(khord::presets::sameSettings(processor.readSettings(), restored->readSettings()));
+    midi.clear();
+    restored->processBlock(audio, midi);
+    restored->takeSnapshot(snapshot);
+    CHECK(snapshot.progressionPlayed == 0);
+}
+
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     testSuggestionHighlights(argc > 1 ? juce::File(juce::String(argv[1])) : juce::File{});
+    testProgressionEditor(argc > 1 ? juce::File(juce::String(argv[1])) : juce::File{});
+    testMidiLearn();
     testControllerRouting();
     // Several fixtures coexist. Keep their fixed-capacity MIDI buffers off the test thread stack.
     const auto instance = std::make_unique<PerformanceProcessor>(juce::File{});
@@ -659,6 +831,9 @@ int main(int argc, char** argv)
     Record record {juce::Uuid().toString(), {"Extended voicing", config}};
     record.preset.settings.divisi = true;
     record.preset.settings.harmony.mood = khord::Mood::melancholy;
+    record.preset.settings.progression = {true, khord::Cadence::plagal, 10};
+    record.preset.settings.midiBindings[static_cast<std::size_t>(khord::MidiTarget::ending)] =
+        {khord::MidiSourceType::controller, 12, 18};
     record.preset.settings.performance.humanVelocity = 7;
     record.preset.settings.mappings.count = 1;
     record.preset.settings.mappings.entries[0] = {24, khord::SwitchTarget::inversion, 2, khord::SwitchMode::momentary};
@@ -678,20 +853,27 @@ int main(int argc, char** argv)
     const auto legacySettings = legacyPreset["settings"];
     const auto legacyHarmony = legacySettings["harmony"];
     CHECK(legacySettings.getDynamicObject() && legacyHarmony.getDynamicObject());
+    legacySettings.getDynamicObject()->removeProperty("midiLearn");
+    const auto v6 = juce::JSON::toString(legacyPreset).replace("\"version\": 7", "\"version\": 6");
+    CHECK(decode(v6, parsed).wasOk() && parsed.settings.midiBindings == khord::MidiBindings{}
+        && parsed.settings.progression == record.preset.settings.progression);
+    legacySettings.getDynamicObject()->removeProperty("progression");
+    const auto v5 = juce::JSON::toString(legacyPreset).replace("\"version\": 7", "\"version\": 5");
+    CHECK(decode(v5, parsed).wasOk() && parsed.settings.progression == khord::Progression{});
     legacySettings.getDynamicObject()->removeProperty("divisi");
-    const auto v4 = juce::JSON::toString(legacyPreset).replace("\"version\": 5", "\"version\": 4");
+    const auto v4 = juce::JSON::toString(legacyPreset).replace("\"version\": 7", "\"version\": 4");
     CHECK(decode(v4, parsed).wasOk() && !parsed.settings.divisi && parsed.settings.harmony.mood == khord::Mood::melancholy);
     legacyHarmony.getDynamicObject()->removeProperty("mood");
     const auto legacy = juce::JSON::toString(legacyPreset);
-    CHECK(decode(legacy.replace("\"version\": 5", "\"version\": 1"), parsed).wasOk());
+    CHECK(decode(legacy.replace("\"version\": 7", "\"version\": 1"), parsed).wasOk());
     CHECK(parsed.settings.performance.humanVelocity == 0);
-    CHECK(decode(legacy.replace("\"version\": 5", "\"version\": 2"), parsed).wasOk());
+    CHECK(decode(legacy.replace("\"version\": 7", "\"version\": 2"), parsed).wasOk());
     CHECK(parsed.settings.performance.humanVelocity == 7 && !parsed.settings.singleOctave()
         && parsed.settings.transposeOctaves == 0 && parsed.settings.octaveMappings == khord::defaultOctaveMappings());
-    CHECK(decode(legacy.replace("\"version\": 5", "\"version\": 3"), parsed).wasOk());
+    CHECK(decode(legacy.replace("\"version\": 7", "\"version\": 3"), parsed).wasOk());
     CHECK(parsed.settings.harmony.mood == khord::Mood::off);
     CHECK(decode(legacy, parsed).failed());
-    CHECK(decode(encoded.replace("\"version\": 5", "\"version\": 99"), parsed).failed());
+    CHECK(decode(encoded.replace("\"version\": 7", "\"version\": 99"), parsed).failed());
     CHECK(decode("{\"format\":\"KhordPreset\"}", parsed).failed());
     auto invalid = record.preset;
     invalid.settings.outputChannel = 17;

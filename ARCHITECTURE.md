@@ -15,3 +15,18 @@ It also converts the editor’s existing chord history snapshot to a sketch. The
 editor owns the sketch and generated score for its lifetime. File I/O and
 arranging run on the editor thread and leave audio processing, live MIDI
 routing, and the project and preset schemas untouched.
+
+## Progression and MIDI Learn
+
+The chord engine counts successful new live triggers and publishes the
+progression position with its chord snapshot. The editor ranks cadence-aware
+suggestions using the snapshot and current settings.
+
+The processor classifies learned notes and CCs using fixed channel/address
+tables. The editor accepts or declines captured sources before publishing
+new assignments. Learned input enters the engine in event order. The engine
+defers layout and routing changes that affect a whole block until the block
+ends. Per-control atomic generations carry hardware values back to project
+state and the editor, and fence out callbacks from before a control edit or
+preset recall. Loading state restores settings and assignments with a fresh
+progression count.

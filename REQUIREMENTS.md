@@ -1,12 +1,14 @@
 # Requirements
 - MIDI-only output; physical keyboard and clickable UI trigger chords. No audio synthesis.
-- Forward all MIDI Control Change numbers to the destination instrument with their values and timing, following the selected MIDI channel policy.
+- Forward unassigned MIDI Control Change messages to the destination instrument with their values and timing, following the selected MIDI channel policy.
 - Optional Divisi routing ranks output pitches from highest to lowest on MIDI channels 1 onward across harmony modes and play styles. With Divisi on, forward each controller to all 16 MIDI channels.
 - Key and scale/mode selection; Free (chromatic), Guided (in-key hints, no restrictions), Diatonic (scale-derived harmony).
 - Major/minor/diminished/augmented/suspended, sixths, sevenths, ninths, elevenths, thirteenths; inversions, spread, smooth voice leading.
 - Configurable keyswitch mappings, per-switch latch or momentary behavior, global default in settings. Separate chord sustain toggle. Optional auto bass independent of voicing.
 - Strum, arpeggiation, velocity, humanization; optional four next-chord suggestions, never auto-triggered.
 - An optional mood shapes suggested chords around the selected key and scale. Moods that allow chromatic chords offer a playable return to the selected tonic after a departure. Mood is saved in presets and projects.
+- An optional Progression section above the suggested chords sets a cadence and a length of up to ten chords. Suggested chords account for the next position as well as the existing harmony and voicing settings. Count successful new triggers, reset on demand, and wrap after the last chord.
+- Performance controls support right-click MIDI Learn and Unset for MIDI notes and CCs. Ask before taking over a source from another control, keyswitch, playable key, or forwarded controller. Confirmed assignments take priority and are saved in presets and projects.
 - Collapsible chord history with replay; settings toggle for timing capture. MIDI drag into DAW is a later feature subject to host verification. No separate progression-file library requested.
 - Save/recall/rename/import/export presets; host project state restoration. Presets include mappings and performance settings.
 - Resizable UI within usable minimum dimensions; retro 1980s synth/gaming aesthetic; clear active/inactive keyswitches and generated notes.

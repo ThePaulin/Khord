@@ -38,26 +38,85 @@ juce::AudioProcessorEditor* PerformanceProcessor::createEditor() { return new Pe
 khord::Settings PerformanceProcessor::readSettings() const
 {
     const std::lock_guard<std::mutex> guard(configurationMutex);
-    return current.settings;
+    return settingsWithMidi(current);
 }
 
 bool PerformanceProcessor::updateSettings(const khord::Settings& settings, bool recall)
 {
     if (!khord::valid(settings)) return false;
     const std::lock_guard<std::mutex> guard(configurationMutex);
+    replaceSettings(settings, settingsWithMidi(current), recall);
+    return true;
+}
+
+bool PerformanceProcessor::modifySettings(const std::function<void(khord::Settings&)>& modify)
+{
+    const std::lock_guard<std::mutex> guard(configurationMutex);
+    const auto before = settingsWithMidi(current);
+    auto settings = before;
+    modify(settings);
+    if (!khord::valid(settings)) return false;
+    replaceSettings(settings, before);
+    return true;
+}
+
+khord::Settings PerformanceProcessor::settingsWithMidi(const Configuration& config) const noexcept
+{
+    auto result = config.settings;
+    for (std::size_t i = 0; i < midiValues.size(); ++i)
+    {
+        const auto packed = midiValues[i].load(std::memory_order_acquire);
+        const auto value = static_cast<std::uint32_t>(packed);
+        if (value != 0 && packed >> 32 == config.midiGenerations[i])
+            khord::setMidiValue(result, static_cast<khord::MidiTarget>(i), static_cast<int>(value - 1));
+    }
+    return result;
+}
+
+void PerformanceProcessor::replaceSettings(const khord::Settings& settings, const khord::Settings& before, bool recall)
+{
+    for (std::size_t i = 0; i < midiValues.size(); ++i)
+    {
+        const auto target = static_cast<khord::MidiTarget>(i);
+        if (recall || !(before.midiBindings[i] == settings.midiBindings[i])
+            || khord::midiValue(before, target) != khord::midiValue(settings, target))
+        {
+            const auto generation = ++current.midiGenerations[i];
+            midiValues[i].store(std::uint64_t{generation} << 32, std::memory_order_release);
+        }
+    }
     current.settings = settings;
     if (recall) ++current.recall;
     changes.publish(current);
-    return true;
+}
+
+void PerformanceProcessor::publishMidiValues(const khord::Settings& settings) noexcept
+{
+    for (std::size_t i = 0; i < midiValues.size(); ++i)
+    {
+        const auto target = static_cast<khord::MidiTarget>(i);
+        const int value = khord::midiValue(settings, target);
+        if (value == khord::midiValue(applied.settings, target)) continue;
+        auto previous = midiValues[i].load(std::memory_order_acquire);
+        const std::uint64_t generation = applied.midiGenerations[i];
+        if (previous >> 32 == generation)
+        {
+            const auto packed = (generation << 32) | static_cast<std::uint32_t>(value + 1);
+            midiValues[i].compare_exchange_strong(previous, packed, std::memory_order_release, std::memory_order_relaxed);
+        }
+    }
+    applied.settings = settings;
 }
 
 void PerformanceProcessor::setKeyboardMode(khord::KeyboardMode mode)
 {
     if (mode != khord::KeyboardMode::full && mode != khord::KeyboardMode::singleOctave) return;
     const std::lock_guard<std::mutex> guard(configurationMutex);
-    if (current.settings.keyboardMode == mode) return;
-    current.settings.keyboardMode = mode;
-    changes.publish(current);
+    const auto before = settingsWithMidi(current);
+    auto settings = before;
+    if (settings.keyboardMode == mode) return;
+    settings.keyboardMode = mode;
+    replaceSettings(settings, before);
     persistPreferences([mode](auto& preferences) { preferences.keyboardMode = mode; });
 }
 
@@ -127,19 +186,20 @@ void PerformanceProcessor::persistPreferences(const std::function<void(khord::pr
 khord::presets::State PerformanceProcessor::presetState() const
 {
     const std::lock_guard<std::mutex> guard(configurationMutex);
-    return {{presetName, current.settings}, presetId,
-             restoredDirty || !khord::presets::sameSettings(current.settings, savedSettings)};
+    const auto settings = settingsWithMidi(current);
+    return {{presetName, settings}, presetId,
+             restoredDirty || !khord::presets::sameSettings(settings, savedSettings)};
 }
 
 void PerformanceProcessor::installState(const khord::presets::State& state)
 {
     const std::lock_guard<std::mutex> guard(configurationMutex);
-    current.settings = savedSettings = state.preset.settings;
+    savedSettings = state.preset.settings;
     presetName = state.preset.name;
     presetId = state.id;
     restoredDirty = state.dirty;
-    ++current.recall;
-    changes.publish(current);
+    settingCapture.store(0);
+    replaceSettings(savedSettings, current.settings, true);
 }
 
 void PerformanceProcessor::recallPreset(const khord::presets::Record& record)
@@ -191,8 +251,110 @@ void PerformanceProcessor::clearHistory() noexcept { enqueue({0, khord::ChordEng
 
 void PerformanceProcessor::armLearn(bool armed) noexcept
 {
+    settingCapture.store(0);
     learnedNote.store(-1);
     learnArmed.store(armed);
+}
+
+void PerformanceProcessor::armSettingLearn(bool armed) noexcept
+{
+    learnArmed.store(false);
+    learnedNote.store(-1);
+    settingCapture.store(armed ? waitingForSource : 0);
+}
+
+khord::MidiSource PerformanceProcessor::learnedSettingSource() const noexcept
+{
+    const int encoded = settingCapture.load() - captureBase;
+    if (encoded < 0) return {};
+    const auto type = encoded >= midiAddresses ? khord::MidiSourceType::controller : khord::MidiSourceType::note;
+    const int address = encoded % midiAddresses;
+    return {type, address / 128 + 1, address % 128};
+}
+
+PerformanceProcessor::BindingResult PerformanceProcessor::assignMidiBinding(khord::MidiTarget target,
+                                                                             khord::MidiSource source, bool proceed)
+{
+    BindingResult result;
+    if (!khord::valid(target) || !khord::valid(source)) return result;
+    const std::lock_guard<std::mutex> guard(configurationMutex);
+    const auto before = settingsWithMidi(current);
+    auto settings = before;
+    const auto index = static_cast<std::size_t>(target);
+    if (settings.midiBindings[index] == source)
+    {
+        result.assigned = true;
+        return result;
+    }
+
+    const auto other = std::find(settings.midiBindings.begin(), settings.midiBindings.end(), source);
+    if (other != settings.midiBindings.end())
+        result.other = static_cast<khord::MidiTarget>(other - settings.midiBindings.begin());
+
+    const auto mappedNote = [&](const khord::Mappings& mappings)
+    {
+        return std::any_of(mappings.entries.begin(), mappings.entries.begin() + mappings.count,
+                           [&](const auto& mapping) { return mapping.note == source.number; });
+    };
+    if (source.type == khord::MidiSourceType::note)
+    {
+        const bool fullSwitch = mappedNote(settings.mappings);
+        result.keyswitch = fullSwitch || mappedNote(settings.octaveMappings);
+        result.playable = !fullSwitch || khord::inPlayableOctave(source.number)
+            || (settings.freePlay() && !settings.singleOctave());
+    }
+    else result.controller = result.other == khord::MidiTarget::count;
+
+    if (!proceed && (other != settings.midiBindings.end() || result.keyswitch || result.playable || result.controller))
+        return result;
+    if (other != settings.midiBindings.end()) *other = {};
+    settings.midiBindings[index] = source;
+    replaceSettings(settings, before);
+    result.assigned = true;
+    return result;
+}
+
+void PerformanceProcessor::unsetMidiBinding(khord::MidiTarget target)
+{
+    if (khord::valid(target))
+        modifySettings([target](auto& settings) { settings.midiBindings[static_cast<std::size_t>(target)] = {}; });
+}
+
+void PerformanceProcessor::indexMidiBindings(const khord::MidiBindings& bindings) noexcept
+{
+    learnedNoteTargets.fill(0);
+    learnedCcTargets.fill(0);
+    for (std::size_t i = 0; i < bindings.size(); ++i)
+    {
+        const auto& source = bindings[i];
+        if (source.type == khord::MidiSourceType::none) continue;
+        const auto address = (source.channel - 1) * 128 + source.number;
+        auto& index = source.type == khord::MidiSourceType::note ? learnedNoteTargets : learnedCcTargets;
+        index[address] = static_cast<std::uint8_t>(i + 1);
+    }
+}
+
+bool PerformanceProcessor::captureSetting(int address) noexcept
+{
+    const int captured = captureBase + address;
+    int expected = settingCapture.load(std::memory_order_relaxed);
+    if (expected != waitingForSource) return expected == captured;
+    return settingCapture.compare_exchange_strong(expected, captured) || expected == captured;
+}
+
+void PerformanceProcessor::addMidiControl(int targetIndex, const khord::Event& event,
+                                         bool note, std::size_t& count) noexcept
+{
+    const int target = targetIndex - 1;
+    if (target == static_cast<int>(khord::MidiTarget::resetProgression) && !note)
+    {
+        const bool high = event.velocity >= 64;
+        const bool triggered = high && !resetCcHigh;
+        resetCcHigh = high;
+        if (!triggered) return;
+    }
+    input[count++] = {event.sample, khord::ChordEngine::midiControl, static_cast<std::uint8_t>(note),
+                      event.velocity, true, static_cast<std::uint32_t>(target)};
 }
 
 void PerformanceProcessor::enqueue(khord::Event event) noexcept
@@ -253,10 +415,18 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
     const bool recalled = changed && next.recall != applied.recall;
     if (changed)
     {
+        next.settings = settingsWithMidi(next);
+        if (next.settings.inputChannel != applied.settings.inputChannel) physicalDown.fill(false);
+        if (recalled || !(next.settings.midiBindings == applied.settings.midiBindings))
+            indexMidiBindings(next.settings.midiBindings);
+        constexpr auto reset = static_cast<std::size_t>(khord::MidiTarget::resetProgression);
+        if (recalled || !(next.settings.midiBindings[reset] == applied.settings.midiBindings[reset]))
+            resetCcHigh = false;
         engine.configure(next.settings, recalled);
         engine.configureHistory(next.history);
         applied = next;
     }
+    if (progressionResetPending.exchange(false)) engine.resetProgression();
 
     const bool transport = transportChanged(block);
     const bool requested = panicPending.exchange(false);
@@ -264,7 +434,7 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
     const bool flush = recalled || transport || requested || bypassed || overflow;
     if (flush)
     {
-        capturedNotes.fill(false);
+        if (transport || bypassed || overflow) capturedNotes.fill(false);
         physicalDown.fill(false);
     }
 
@@ -294,14 +464,28 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
             const auto velocity = message.data[2];
             if (note > 127 || velocity > 127) continue;
             const khord::Event event { juce::jlimit(0, block - 1, message.samplePosition), status, note, velocity };
+            const auto id = (status & 15) * 128 + note;
             if (type == 0x80 || type == 0x90)
             {
                 const bool pressed = type == 0x90 && velocity != 0;
-                const auto id = (status & 15) * 128 + note;
                 if (capturedNotes[id])
                 {
                     if (!pressed) capturedNotes[id] = false;
                     continue;
+                }
+                if (!physicalDown[id])
+                {
+                    const bool captured = pressed && captureSetting(id);
+                    const int learned = learnedNoteTargets[id];
+                    if (captured || learned != 0)
+                    {
+                        if (pressed)
+                        {
+                            capturedNotes[id] = true;
+                            if (!captured) addMidiControl(learned, event, true, count);
+                        }
+                        continue;
+                    }
                 }
                 const int channel = applied.settings.inputChannel;
                 if (channel != 0 && (status & 15) + 1 != channel) continue;
@@ -315,6 +499,16 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
             }
             else if (!event.isController()) continue;
             else if (event.isPanicController()) physicalDown.fill(false);
+            else
+            {
+                const bool captured = captureSetting(midiAddresses + id);
+                const int learned = learnedCcTargets[id];
+                if (captured || learned != 0)
+                {
+                    if (!captured) addMidiControl(learned, event, false, count);
+                    continue;
+                }
+            }
 
             input[count++] = event;
         }
@@ -375,6 +569,7 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
         else --noteSlots;
         write(*event, event->sample);
     }
+    publishMidiValues(engine.baseSettings());
     snapshots.publish(engine.snapshot());
     const auto revision = engine.historyRevision();
     if (revision != lastHistoryRevision)

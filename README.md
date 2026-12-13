@@ -25,6 +25,13 @@ join **Calm**, **Bright**, **Melancholy**, and **Tense**. After playing a
 marked chromatic suggestion, choose **Home** to return to the tonic.
 [Mood behavior](CHORD_ENGINE.md#mood-suggestions)
 
+Turn on **Progression** above the suggested chords. Choose an ending and a
+length of up to ten chords. Each newly played chord advances the count.
+**Reset count** starts over, and Khord also starts over automatically after
+the last chord. Right-click a performance control and choose **Learn** to
+assign a MIDI note or CC, or **Unset** to remove the assignment.
+[Progressions and MIDI Learn](UI_SPEC.md#progression-and-midi-learn)
+
 Open **Orchestration** and drop a `.mid` or `.midi` file onto the page,
 browse for one, or use Khord’s chord history. Choose **Full**, **Thin**,
 **Dark**, **Bright**, **Warm**, or **Airy** for different instrument

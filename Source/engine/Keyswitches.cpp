@@ -93,6 +93,8 @@ static bool validMappings(const Mappings& mappings, bool reservePlayableOctave) 
 bool valid(const Settings& settings) noexcept
 {
     return valid(settings.harmony) && valid(settings.voicing) && valid(settings.performance)
+        && valid(settings.progression)
+        && valid(settings.midiBindings)
         && settings.inputChannel >= 0 && settings.inputChannel <= 16
         && settings.outputChannel >= 1 && settings.outputChannel <= 16
         && (settings.keyboardMode == KeyboardMode::full || settings.singleOctave())

@@ -10,7 +10,7 @@ namespace khord::presets
 {
 namespace
 {
-constexpr int schema = 5;
+constexpr int schema = 7;
 constexpr int maxBytes = 64 * 1024;
 std::mutex libraryWrites;
 std::mutex preferenceWrites;
@@ -34,6 +34,19 @@ juce::var jsonMappings(const Mappings& mappings)
     return juce::var(entries);
 }
 
+juce::var jsonMidiBindings(const MidiBindings& bindings)
+{
+    juce::Array<juce::var> entries;
+    for (std::size_t i = 0; i < bindings.size(); ++i)
+    {
+        const auto& source = bindings[i];
+        if (source.type == MidiSourceType::none) continue;
+        entries.add(object({{"target", static_cast<int>(i)}, {"type", static_cast<int>(source.type)},
+                            {"channel", source.channel}, {"number", source.number}}));
+    }
+    return juce::var(entries);
+}
+
 juce::var json(const Preset& preset)
 {
     const auto& s = preset.settings;
@@ -50,6 +63,9 @@ juce::var json(const Preset& preset)
             {"performance", object({{"mode", static_cast<int>(p.mode)}, {"intervalMs", p.intervalMs},
                                     {"gatePercent", p.gatePercent}, {"velocityPercent", p.velocityPercent},
                                     {"humanTimeMs", p.humanTimeMs}, {"humanVelocity", p.humanVelocity}})},
+            {"progression", object({{"enabled", s.progression.enabled}, {"length", s.progression.length},
+                                    {"ending", static_cast<int>(s.progression.ending)}})},
+            {"midiLearn", jsonMidiBindings(s.midiBindings)},
             {"sustain", s.sustain}, {"divisi", s.divisi}, {"inputChannel", s.inputChannel}, {"outputChannel", s.outputChannel},
             {"switchDefault", static_cast<int>(s.mappings.defaultMode)}, {"mappings", jsonMappings(s.mappings)},
             {"keyboardMode", static_cast<int>(s.keyboardMode)}, {"transposeOctaves", s.transposeOctaves},
@@ -116,6 +132,25 @@ bool readMappings(const juce::var& list, Mappings& mappings)
     return true;
 }
 
+bool readMidiBindings(const juce::var& list, MidiBindings& bindings)
+{
+    const auto* entries = list.getArray();
+    if (!entries || entries->size() > static_cast<int>(bindings.size())) return false;
+    for (const auto& entry : *entries)
+    {
+        const Reader item(entry);
+        MidiTarget target;
+        MidiSource source;
+        if (!item.read("target", target) || !valid(target) || !item.read("type", source.type)
+            || !item.read("channel", source.channel) || !item.read("number", source.number) || !valid(source))
+            return false;
+        auto& binding = bindings[static_cast<std::size_t>(target)];
+        if (binding.type != MidiSourceType::none) return false;
+        binding = source;
+    }
+    return valid(bindings);
+}
+
 juce::Result readJson(const juce::var& value, Preset& target)
 {
     const Reader root(value);
@@ -156,6 +191,12 @@ juce::Result readJson(const juce::var& value, Preset& target)
         return juce::Result::fail("The mood setting is invalid.");
     if (version >= 5 && !settings.read("divisi", s.divisi))
         return juce::Result::fail("The Divisi setting is invalid.");
+    const Reader progression(settings.get("progression"));
+    if (version >= 6 && (!progression.read("enabled", s.progression.enabled)
+        || !progression.read("ending", s.progression.ending) || !progression.read("length", s.progression.length)))
+        return juce::Result::fail("The progression settings are invalid.");
+    if (version >= 7 && !readMidiBindings(settings.get("midiLearn"), s.midiBindings))
+        return juce::Result::fail("The MIDI Learn assignments are invalid.");
     if (!valid(s)) return juce::Result::fail("A setting is out of range or keyswitch notes are duplicated.");
     target = std::move(next);
     return juce::Result::ok();
@@ -208,7 +249,8 @@ bool sameSettings(const Settings& a, const Settings& b) noexcept
         && a.voicing.smooth == b.voicing.smooth && a.voicing.autoBass == b.voicing.autoBass
         && a.voicing.bassOctave == b.voicing.bassOctave && a.mappings == b.mappings
         && a.keyboardMode == b.keyboardMode && a.transposeOctaves == b.transposeOctaves && a.octaveMappings == b.octaveMappings
-        && a.sustain == b.sustain && a.divisi == b.divisi
+        && a.sustain == b.sustain && a.divisi == b.divisi && a.progression == b.progression
+        && a.midiBindings == b.midiBindings
         && a.inputChannel == b.inputChannel && a.outputChannel == b.outputChannel
         && x.mode == y.mode && x.intervalMs == y.intervalMs && x.gatePercent == y.gatePercent
         && x.velocityPercent == y.velocityPercent && x.humanTimeMs == y.humanTimeMs

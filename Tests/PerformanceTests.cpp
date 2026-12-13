@@ -308,10 +308,82 @@ static void testFilmMoods()
     CHECK(choices.back().root == 64 && choices.back().quality == Quality::major && leavesHome(choices.back().kind));
 }
 
+static void testProgression()
+{
+    using namespace khord;
+    Settings settings;
+    settings.harmony.mode = Mode::diatonic;
+    settings.progression.enabled = true;
+    const auto choices = [&](int root, int played)
+    {
+        return suggest(settings.harmony, settings.voicing, root, {}, SuggestionKind::standard,
+                       settings.progression, played);
+    };
+    for (auto mood : {Mood::off, Mood::calm, Mood::suspense, Mood::bittersweet})
+    {
+        settings.harmony.mood = mood;
+        for (const auto [ending, before, final] : {std::array{1, 67, 60}, std::array{2, 65, 60},
+                                                  std::array{3, -1, 67}, std::array{4, 67, 69}})
+        {
+            settings.progression.ending = static_cast<Cadence>(ending);
+            CHECK(choices(60, 0).front().root == 60);
+            const auto approach = choices(64, 2);
+            if (before >= 0) CHECK(approach.front().root == before && approach[1].root < 0);
+            else for (const auto& chord : approach) CHECK(chord.root != final);
+            const auto landing = choices(approach.front().root, 3);
+            CHECK(landing.front().root == final && landing[1].root < 0);
+        }
+    }
+    settings.harmony.mood = Mood::off;
+    settings.harmony.tonic = 9;
+    settings.harmony.scale = Scale::aeolian;
+    CHECK(choices(64, 3).front().root % 12 == 5); // A minor resolves deceptively to F.
+    settings.harmony.scale = Scale::locrian;
+    CHECK(choices(60, 2).front().root % 12 == 3); // The fifth degree of A Locrian is E-flat.
+    settings.harmony = {};
+    settings.harmony.mode = Mode::diatonic;
+    settings.progression.ending = Cadence::open;
+    CHECK(choices(60, 3)[3].root >= 0);
+    settings.progression.ending = Cadence::authentic;
+
+    ChordEngine engine;
+    ChordEngine::Output output;
+    CHECK(engine.configure(settings));
+    const auto play = [&](std::initializer_list<Event> events)
+    {
+        CHECK(engine.process(events.begin(), events.size(), output));
+        return engine.snapshot().progressionPlayed;
+    };
+    CHECK(play({{0, 0x90, 60, 100}}) == 1);
+    CHECK(play({{0, 0x90, 61, 100}}) == 1); // Rejected in C major.
+    CHECK(play({{0, 0x90, 65, 100, true}}) == 2);
+    CHECK(play({{0, 0x80, 65, 0, true}}) == 2); // Resuming the held C does not count twice.
+    const auto dominant = choices(60, 2).front();
+    CHECK(play({{0, ChordEngine::suggestOn, 67, 100, true, dominant.commandArgument()}}) == 3);
+    CHECK(play({{0, 0x90, 72, 100}}) == 0);
+    CHECK(choices(72, 0).front().root == 72);
+    CHECK(play({{0, 0x90, 72, 100}}) == 1);
+    engine.resetProgression();
+    CHECK(play({}) == 0 && engine.snapshot().trigger == 72 && output.size == 0);
+    CHECK(play({{0, ChordEngine::replayHistory, 0, 0, true}}) == 0);
+
+    for (int length : {1, 2, 10})
+    {
+        settings.progression.length = length;
+        CHECK(engine.configure(settings));
+        for (int i = 1; i <= length; ++i)
+            CHECK(play({{0, 0x90, 60, 100}}) == i % length);
+    }
+    settings.performance.mode = PerformanceMode::freePlay;
+    CHECK(engine.configure(settings));
+    CHECK(play({{0, 0x90, 60, 100}}) == 0);
+}
+
 int main()
 {
     testDivisi();
     testMoods();
+    testProgression();
     testFilmMoods();
     ChordEngine engine;
     ChordEngine::Output out;

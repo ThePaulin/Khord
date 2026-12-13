@@ -13,6 +13,7 @@ add_library(khord_engine STATIC
     Source/engine/TriadProbe.cpp
     Source/engine/Harmony.cpp
     Source/engine/Keyswitches.cpp
+    Source/engine/MidiLearn.cpp
     Source/engine/ChordEngine.cpp
     Source/engine/Performance.cpp
     Source/engine/History.cpp

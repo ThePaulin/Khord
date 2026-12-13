@@ -7,6 +7,15 @@ namespace khord
 bool ChordEngine::configure(const Settings& next, bool recall) noexcept
 {
     if (!valid(next)) return false;
+    applySettings(next, recall);
+    return true;
+}
+
+void ChordEngine::applySettings(const Settings& next, bool recall) noexcept
+{
+    if (recall || settings.progression.enabled != next.progression.enabled
+        || settings.progression.length != next.progression.length || settings.freePlay() != next.freePlay())
+        resetProgression();
     flush = flush || recall || settings.keyboardMode != next.keyboardMode || settings.freePlay() != next.freePlay()
         || settings.divisi != next.divisi || !(settings.activeMappings() == next.activeMappings())
         || settings.inputChannel != next.inputChannel;
@@ -18,7 +27,40 @@ bool ChordEngine::configure(const Settings& next, bool recall) noexcept
     switches.configure(next);
     if (recall) switches.clear();
     settings = next;
-    return true;
+}
+
+void ChordEngine::applyMidiControl(const Event& event, Output& out) noexcept
+{
+    if (event.argument >= midiTargetCount || event.velocity > 127) return;
+    const auto target = static_cast<MidiTarget>(event.argument);
+    if (target == MidiTarget::resetProgression)
+    {
+        resetProgression();
+        return;
+    }
+
+    // Mode changes that affect note ownership or whole-block routing take
+    // effect at the next block. The other controls apply in event order.
+    int* deferred = nullptr;
+    switch (target)
+    {
+        case MidiTarget::keyboard: deferred = &pendingKeyboard; break;
+        case MidiTarget::playStyle: deferred = &pendingStyle; break;
+        case MidiTarget::divisi: deferred = &pendingDivisi; break;
+        default: break;
+    }
+    const int current = deferred && *deferred >= 0 ? *deferred : midiValue(settings, target);
+    const int next = mappedMidiValue(target, current, event.note != 0, event.velocity);
+    if (deferred)
+    {
+        *deferred = next;
+        return;
+    }
+    if (next == current) return;
+    auto updated = settings;
+    setMidiValue(updated, target, next);
+    applySettings(updated, false);
+    if (!settings.sustain && active.sustained) stop(event.sample, out);
 }
 
 ChordSnapshot ChordEngine::snapshot() const noexcept
@@ -29,6 +71,8 @@ ChordSnapshot ChordEngine::snapshot() const noexcept
     result.switches = switches.indicators();
     result.generated = scheduler.sounding();
     result.rejected = rejected;
+    result.progression = settings.progression;
+    result.progressionPlayed = progressionPlayed;
     if (manualActive > 0)
         for (int id = 0; id < manualCapacity; ++id)
             if (const int destination = manualDestinations[id])
@@ -126,6 +170,7 @@ void ChordEngine::handle(const Event& event, Output& out) noexcept
                 if (!settings.freePlay()) replay(event.argument, event.sample, out);
                 return;
             case clearHistory: history.clear(); return;
+            case midiControl: applyMidiControl(event, out); return;
             default: break;
         }
     }
@@ -188,6 +233,8 @@ void ChordEngine::handle(const Event& event, Output& out) noexcept
         data.fromUi = event.fromUi;
         push(id, data);
         start(event.note, data, event.sample, out);
+        if (settings.progression.enabled && ++progressionPlayed == settings.progression.length)
+            resetProgression();
         return;
     }
 
@@ -384,8 +431,9 @@ bool ChordEngine::process(const Event* input, std::size_t count, Output& out,
 {
     const auto inputLimit = settings.freePlay() ? maxManualInputEvents : maxInputEvents;
     const bool validInput = count <= maxBlockInputEvents && (count == 0 || input != nullptr);
+    const auto isControl = [](const Event& event) { return event.fromUi && event.status == midiControl; };
     bool overloaded = !validInput || (count > inputLimit && std::count_if(input, input + count,
-        [](const Event& event) { return !event.isController(); }) > static_cast<std::ptrdiff_t>(inputLimit));
+        [&](const Event& event) { return !event.isController() && !isControl(event); }) > static_cast<std::ptrdiff_t>(inputLimit));
     if (samples <= 0)
         samples = count > 0 && validInput ? input[count - 1].sample + 1 : 1;
     now = blockStart;
@@ -414,7 +462,7 @@ bool ChordEngine::process(const Event* input, std::size_t count, Output& out,
         {
             const auto& event = input[i];
             if (manualDivisiDirty && (divisiSample != event.sample || event.isController())) syncDivisi();
-            if (overloaded && !event.isController()) continue;
+            if (overloaded && !event.isController() && !isControl(event)) continue;
             const auto at = blockStart + static_cast<Clock>(event.sample);
             advance(at, budget, out);
             now = at;
@@ -432,6 +480,15 @@ bool ChordEngine::process(const Event* input, std::size_t count, Output& out,
         advance(blockStart + static_cast<Clock>(samples), budget, out);
     }
     blockStart += static_cast<Clock>(samples);
+    if (pendingKeyboard >= 0 || pendingStyle >= 0 || pendingDivisi >= 0)
+    {
+        auto next = settings;
+        if (pendingKeyboard >= 0) setMidiValue(next, MidiTarget::keyboard, pendingKeyboard);
+        if (pendingStyle >= 0) setMidiValue(next, MidiTarget::playStyle, pendingStyle);
+        if (pendingDivisi >= 0) setMidiValue(next, MidiTarget::divisi, pendingDivisi);
+        pendingKeyboard = pendingStyle = pendingDivisi = -1;
+        applySettings(next, false);
+    }
     return !overloaded;
 }
 }

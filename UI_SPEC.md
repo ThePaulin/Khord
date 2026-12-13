@@ -32,6 +32,22 @@ and presets restore the keyboard mode they contain.
 
 Settings: keyswitch table with function, MIDI note, learn, behavior; global default plus per-switch override. History enable/timing toggle and capacity. MIDI channel/routing settings; UI scale preferences. Presets: list, search, save/save as, rename, import/export, delete with confirmation. Preserve unsaved-change warning. Resizable layout, proposed default 1100x700 logical pixels; minimum determined by usability testing, reflow or scroll rather than clip. Support Windows DPI scaling and host resize negotiation. No audio controls. Written spec overrides any inconsistent mockup text.
 
+## Progression and MIDI Learn
+
+The **Progression** toggle sits above the Mood and suggestion buttons.
+Turning it on reveals **Ending**, **Chords**, the played-chord count, and
+**Reset count**. The length includes the first chord. The count returns to
+zero automatically after completing that length. The controls follow
+Suggestions visibility and are inactive in Free Play.
+
+Right-click a learnable control and choose **Learn**, then play a key, move
+a knob, or press a controller pedal. This works on the chord, voicing, play
+style, progression, and mood controls, and on MIDI output and bass register
+in Settings. The menu shows an existing assignment and offers **Unset**.
+If the source is already in use, Khord describes the conflict and offers
+**Cancel** or **Proceed**. The conflict prompt leaves the existing assignment
+in place until you choose **Proceed**.
+
 ## Orchestration
 
 Open **Orchestration** in the header. Drop one `.mid` or `.midi` file anywhere

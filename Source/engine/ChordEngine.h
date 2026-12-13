@@ -20,6 +20,8 @@ struct ChordSnapshot
     SuggestionKind departure = SuggestionKind::standard;
     bool diatonic = false;
     bool sustained = false;
+    Progression progression;
+    int progressionPlayed = 0;
     std::array<std::uint8_t, 128> switches {};
     std::array<bool, 128> manualInputs {}, manualOutputs {};
 };
@@ -30,7 +32,7 @@ public:
     static constexpr std::size_t maxInputEvents = khord::maxInputEvents;
     static constexpr std::size_t maxOutputEvents = EventOutput::capacity;
     using Output = EventOutput;
-    enum UiCommand : std::uint8_t { suggestOff = 0xf0, suggestOn, replayHistory, clearHistory, releaseEditor = 0xff };
+    enum UiCommand : std::uint8_t { suggestOff = 0xf0, suggestOn, replayHistory, clearHistory, midiControl, releaseEditor = 0xff };
 
     // Owner-thread API. Pass ordered input and handle over-capacity as a panic.
     bool configure(const Settings&, bool recall = false) noexcept;
@@ -41,7 +43,9 @@ public:
     void configureHistory(HistoryOptions options) noexcept { history.configure(options); }
     std::uint32_t historyRevision() const noexcept { return history.generation(); }
     HistorySnapshot historySnapshot() const noexcept { return history.snapshot(); }
+    void resetProgression() noexcept { progressionPlayed = 0; }
     Settings effective() const noexcept { return switches.effective(); }
+    const Settings& baseSettings() const noexcept { return settings; }
     ChordSnapshot snapshot() const noexcept;
 
 private:
@@ -76,6 +80,8 @@ private:
     void releaseManual(int id, int sample, int type, int velocity, Output&) noexcept;
     bool syncManualDivisi(int sample, std::size_t& budget, Output&) noexcept;
     void start(int note, const Held&, int sample, Output&, bool audition = false) noexcept;
+    void applyMidiControl(const Event&, Output&) noexcept;
+    void applySettings(const Settings&, bool recall) noexcept;
     void advance(Clock until, std::size_t& budget, Output&) noexcept;
     void replay(std::uint32_t id, int sample, Output&) noexcept;
     void replayNext(int sample, Output&) noexcept;
@@ -95,6 +101,8 @@ private:
     std::array<Held, heldCapacity> held {};
     int last = -1;
     int rejected = -1;
+    int progressionPlayed = 0;
+    int pendingKeyboard = -1, pendingStyle = -1, pendingDivisi = -1;
     unsigned homeRevision = 0;
     Pitches previous;
     ChordSnapshot active;

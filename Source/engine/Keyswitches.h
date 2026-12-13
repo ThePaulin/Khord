@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Performance.h"
+#include "MidiLearn.h"
 
 namespace khord
 {
@@ -51,6 +51,8 @@ struct Settings
     KeyboardMode keyboardMode = KeyboardMode::full;
     int transposeOctaves = 0;
     Mappings octaveMappings = defaultOctaveMappings();
+    Progression progression;
+    MidiBindings midiBindings {};
 
     bool singleOctave() const noexcept { return keyboardMode == KeyboardMode::singleOctave; }
     bool freePlay() const noexcept { return performance.mode == PerformanceMode::freePlay; }

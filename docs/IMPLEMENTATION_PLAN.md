@@ -9,6 +9,8 @@
 | 5. Presets and project state | Implemented and locally tested. Cubase project save/reopen is in milestone 6. | [Preset results](MILESTONE_5_RESULTS.md) |
 | 6. Integration and packaging | Windows, macOS, and Linux installer candidates are available. Remaining Windows Cubase checks include recording, project restoration, and DPI. | [Integration results](MILESTONE_6_RESULTS.md), [installation](INSTALLING.md) |
 | 7. Offline orchestration | Implemented and locally tested. Native drag and file dialogs inside a DAW remain manual checks. | [Workflow](../UI_SPEC.md#orchestration), [acceptance checks](../TESTING.md#orchestration-acceptance) |
+| 8. Progression suggestions | Implemented and locally tested. | [Chord behavior](../CHORD_ENGINE.md#progression-suggestions), [acceptance checks](../TESTING.md#progression-and-midi-learn-acceptance) |
+| 9. MIDI Learn | Implemented and locally tested. Physical hardware and Cubase checks remain open. | [MIDI behavior](../CHORD_ENGINE.md#midi-learn), [acceptance checks](../TESTING.md#progression-and-midi-learn-acceptance) |
 
 The project owner approved editor and later milestone implementation while
 the Windows Cubase check was pending. The probe retains its distinct VST3
@@ -36,3 +38,17 @@ in a DAW, and reimport remain manual checks.
 The installer workflow passed CTest and packaging checks on macOS universal,
 Windows x64, Linux x86-64 and Linux ARM64. The refreshed installers and
 SHA-256 checksums are in [release](../release/README.md).
+
+## Progression and MIDI Learn verification
+
+The macOS universal Release build passed all six CTest suites. The engine
+passed all five suites under UBSan. The tests cover the cadence positions,
+automatic wrap at the configured length, reset with a held chord, the
+840 × 680 editor layout, MIDI Learn conflict decisions, channel-specific
+assignments, event ordering, CC filtering, and preset and project migration.
+
+A macOS editor smoke test exercised the right-click menu with simulated MIDI
+input and verified Cancel, Proceed, hardware control activation, and Unset.
+A local VST3 host smoke test also verified the existing CC passthrough path,
+C-major note routing, and silent audio. Testing the two new features with
+physical hardware in Windows Cubase remains open.

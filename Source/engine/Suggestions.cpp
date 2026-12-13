@@ -9,6 +9,53 @@ namespace
 {
 struct Ranked { Suggestion chord; int score; };
 
+struct ProgressionPosition
+{
+    int required = -1;
+    int preferred = -1;
+    int excluded = -1;
+};
+
+ProgressionPosition progressionPosition(const Harmony& harmony, Progression progression, int chordsPlayed) noexcept
+{
+    if (!progression.enabled || !valid(progression) || chordsPlayed < 0 || chordsPlayed >= progression.length)
+        return {};
+
+    const auto degree = [&](int index)
+    {
+        for (int step = 0; step < 12; ++step)
+        {
+            const int pitch = (harmony.tonic + step) % 12;
+            if (inScale(pitch, harmony) && index-- == 0) return pitch;
+        }
+        return harmony.tonic;
+    };
+    const int remaining = progression.length - chordsPlayed;
+    if (remaining == 1)
+    {
+        switch (progression.ending)
+        {
+            case Cadence::authentic:
+            case Cadence::plagal: return {degree(0)};
+            case Cadence::half: return {degree(4)};
+            case Cadence::deceptive: return {degree(5)};
+            default: break;
+        }
+    }
+    if (remaining == 2)
+    {
+        switch (progression.ending)
+        {
+            case Cadence::authentic:
+            case Cadence::deceptive: return {degree(4)};
+            case Cadence::plagal: return {degree(3)};
+            case Cadence::half: return {-1, chordsPlayed == 0 ? harmony.tonic : -1, degree(4)};
+            default: break;
+        }
+    }
+    return {-1, chordsPlayed == 0 ? harmony.tonic : -1};
+}
+
 int rootForStep(int octave, int tonic, int step) noexcept
 {
     const auto note = octave + (tonic + step) % 12;
@@ -52,7 +99,7 @@ void rank(std::array<Ranked, 12>& candidates, std::size_t count) noexcept
 }
 
 std::array<Suggestion, 4> suggestStandard(const Harmony& harmony, const Voicing& voicing,
-                                         int currentRoot, const Pitches& previous) noexcept
+                                         int currentRoot, const Pitches& previous, ProgressionPosition position) noexcept
 {
     std::array<Ranked, 12> candidates {};
     std::size_t count = 0;
@@ -61,7 +108,10 @@ std::array<Suggestion, 4> suggestStandard(const Harmony& harmony, const Voicing&
     for (int step = 0; step < 12; ++step)
     {
         const int note = rootForStep(octave, harmony.tonic, step);
-        if (currentRoot >= 0 && currentRoot % 12 == note % 12) continue;
+        const int pitch = note % 12;
+        if ((position.required >= 0 && pitch != position.required) || pitch == position.excluded) continue;
+        if (currentRoot >= 0 && currentRoot % 12 == pitch && pitch != position.required && pitch != position.preferred)
+            continue;
         const bool scaleTone = inScale(note, harmony);
         const bool borrowed = !scaleTone && (step == 3 || step == 8 || step == 10);
         if ((!scaleTone && !borrowed) || (borrowed && harmony.mode == Mode::diatonic)) continue;
@@ -81,7 +131,8 @@ std::array<Suggestion, 4> suggestStandard(const Harmony& harmony, const Voicing&
 
         const auto kind = borrowed ? SuggestionKind::standardBorrowed : SuggestionKind::standard;
         const auto function = harmonicFunction(step, source) + (borrowed ? 2 : 0);
-        candidates[count++] = {{note, quality, kind}, function * 3 - movementFrom(notes, previous)};
+        const int opening = pitch == position.preferred ? 1500 : 0;
+        candidates[count++] = {{note, quality, kind}, opening + function * 3 - movementFrom(notes, previous)};
     }
     rank(candidates, count);
     std::array<Suggestion, 4> result {};
@@ -263,10 +314,12 @@ Chord suggestionChord(const Harmony& harmony, const Suggestion& suggestion) noex
 }
 
 std::array<Suggestion, 4> suggest(const Harmony& harmony, const Voicing& voicing, int currentRoot,
-                                  const Pitches& previous, SuggestionKind departure) noexcept
+                                  const Pitches& previous, SuggestionKind departure,
+                                  Progression progression, int chordsPlayed) noexcept
 {
     if (!valid(harmony) || !valid(voicing) || currentRoot > 127) return {};
-    if (harmony.mood == Mood::off) return suggestStandard(harmony, voicing, currentRoot, previous);
+    const auto position = progressionPosition(harmony, progression, chordsPlayed);
+    if (harmony.mood == Mood::off) return suggestStandard(harmony, voicing, currentRoot, previous, position);
     const auto& profile = profiles[static_cast<std::size_t>(harmony.mood) - 1];
     const int octave = (currentRoot >= 0 ? currentRoot / 12 : 5) * 12;
     const int source = currentRoot >= 0 ? (currentRoot + 12 - harmony.tonic) % 12 : 0;
@@ -275,20 +328,25 @@ std::array<Suggestion, 4> suggest(const Harmony& harmony, const Voicing& voicing
     const int tonic = rootForStep(octave, harmony.tonic, 0);
     const Suggestion homeTriad {tonic, Quality::major, SuggestionKind::home};
     Suggestion outside;
-    if ((!returning || harmony.mood == Mood::suspense)
+    if (position.required < 0 && (!returning || harmony.mood == Mood::suspense)
         && (profile.borrow || harmony.mood >= Mood::wonder)
         && voice(suggestionChord(harmony, homeTriad), voicing, previous).harmony.size > 0)
     {
         outside = profile.borrow ? excursion(harmony, voicing, octave, currentRoot, previous, profile)
                                  : cinematicExcursion(harmony, voicing, octave, currentRoot, source, previous);
+        if (outside.root >= 0 && (outside.root % 12 == position.preferred || outside.root % 12 == position.excluded))
+            outside = {};
     }
     std::array<Ranked, 12> candidates {};
     std::size_t count = 0;
     for (int step = 0; step < 12; ++step)
     {
         const int root = rootForStep(octave, harmony.tonic, step);
+        const int pitch = root % 12;
+        if ((position.required >= 0 && pitch != position.required) || pitch == position.excluded) continue;
         const bool home = returning && step == 0;
-        if ((!home && root == currentRoot) || !inScale(root, harmony)) continue;
+        if ((!home && root == currentRoot && pitch != position.required && pitch != position.preferred)
+            || !inScale(root, harmony)) continue;
         Suggestion next {root, quality, home ? SuggestionKind::home : SuggestionKind::inKey};
         if (harmony.mood == Mood::intimate && !home && step == 0 && harmony.mode != Mode::diatonic)
         {
@@ -305,7 +363,8 @@ std::array<Suggestion, 4> suggest(const Harmony& harmony, const Voicing& voicing
         if (notes.size == 0) continue;
         const int resolution = home ? 2000 : departure == SuggestionKind::secondaryDominant && step == 7 ? 1000 : 0;
         const int function = harmony.mood == Mood::suspense ? 0 : harmonicFunction(step, source);
-        int score = resolution + (function + profile.rootPreference[step]) * 4 - movementFrom(notes, previous);
+        const int opening = pitch == position.preferred ? 1500 : 0;
+        int score = resolution + opening + (function + profile.rootPreference[step]) * 4 - movementFrom(notes, previous);
         if (harmony.mood == Mood::intimate) score += 12 * commonTones(notes, previous);
         if (harmony.mood == Mood::heroic && ((source == 8 && step == 10) || (source == 10 && step == 0)))
             score += 70;

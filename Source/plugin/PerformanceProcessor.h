@@ -35,6 +35,7 @@ public:
 
     khord::Settings readSettings() const;
     bool updateSettings(const khord::Settings&, bool recall = false);
+    bool modifySettings(const std::function<void(khord::Settings&)>&);
     void setKeyboardMode(khord::KeyboardMode);
     bool takeSnapshot(khord::ChordSnapshot& snapshot) noexcept
     {
@@ -55,10 +56,22 @@ public:
     void triggerSuggestion(const khord::Suggestion&, bool pressed) noexcept;
     void replayHistory(std::uint32_t id = 0) noexcept;
     void clearHistory() noexcept;
+    void resetProgression() noexcept { progressionResetPending.store(true); }
     void uiNote(int note, bool pressed) noexcept;
     void releaseUi() noexcept;
     void armLearn(bool armed) noexcept;
     int takeLearnedNote() noexcept { return learnedNote.exchange(-1); }
+    void armSettingLearn(bool armed) noexcept;
+    bool settingLearnActive() const noexcept { return settingCapture.load() != 0; }
+    khord::MidiSource learnedSettingSource() const noexcept;
+    struct BindingResult
+    {
+        bool assigned = false;
+        khord::MidiTarget other = khord::MidiTarget::count;
+        bool keyswitch = false, playable = false, controller = false;
+    };
+    BindingResult assignMidiBinding(khord::MidiTarget, khord::MidiSource, bool proceed = false);
+    void unsetMidiBinding(khord::MidiTarget);
     int getUiScale() const noexcept { return uiScale.load(); }
     void setUiScale(int percent);
     khord::presets::PerformanceSections readSections() const;
@@ -72,10 +85,17 @@ private:
         khord::Settings settings;
         khord::HistoryOptions history;
         unsigned recall = 0;
+        std::array<std::uint32_t, khord::midiTargetCount> midiGenerations {};
     };
     void enqueue(khord::Event) noexcept;
     void persistPreferences(const std::function<void(khord::presets::Preferences&)>&);
     void installState(const khord::presets::State&);
+    khord::Settings settingsWithMidi(const Configuration&) const noexcept;
+    void replaceSettings(const khord::Settings&, const khord::Settings& before, bool recall = false);
+    void publishMidiValues(const khord::Settings&) noexcept;
+    void indexMidiBindings(const khord::MidiBindings&) noexcept;
+    bool captureSetting(int address) noexcept;
+    void addMidiControl(int targetIndex, const khord::Event&, bool note, std::size_t& count) noexcept;
     void run(juce::AudioBuffer<float>&, juce::MidiBuffer&, bool bypassed);
     bool transportChanged(int blockSize) noexcept;
 
@@ -110,7 +130,17 @@ private:
     std::array<khord::Event, queueCapacity> queued {};
     std::atomic<unsigned> writeIndex { 0 }, readIndex { 0 };
     std::atomic<bool> panicPending { false }, uiOverflow { false }, learnArmed { false }, suggestionsEnabled { true };
+    std::atomic<bool> progressionResetPending { false };
     std::atomic<int> learnedNote { -1 }, uiScale { 100 };
+    // Each slot stores a configuration generation and the last hardware value.
+    // A new editor value or binding invalidates writes from older callbacks.
+    std::array<std::atomic<std::uint64_t>, khord::midiTargetCount> midiValues {};
+    static constexpr int midiAddresses = 16 * 128;
+    static constexpr int waitingForSource = 1, captureBase = 2;
+    std::atomic<int> settingCapture { 0 };
+    std::array<std::uint8_t, midiAddresses> learnedNoteTargets {}, learnedCcTargets {};
+    bool resetCcHigh = false;
     std::array<bool, 16 * 128> capturedNotes {}, physicalDown {};
-    static_assert(std::atomic<bool>::is_always_lock_free && std::atomic<int>::is_always_lock_free);
+    static_assert(std::atomic<bool>::is_always_lock_free && std::atomic<int>::is_always_lock_free
+                  && std::atomic<std::uint64_t>::is_always_lock_free);
 };

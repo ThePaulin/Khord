@@ -40,6 +40,53 @@ the tonic bass on applicable Wonder and Suspense choices. The pedal uses
 chord. Presets and project state store Mood. Files saved before Mood
 was introduced open with **Mood off**. Free Play disables suggestions.
 
+## Progression suggestions
+
+Turn on **Progression** and choose an ending and a length from one to ten
+chords. Khord favors the tonic at the start when the cadence leaves room,
+uses the usual mood and voice-leading rankings between the opening and
+ending, and guides the last slots toward the selected ending.
+
+| Ending | Suggested closing degrees |
+| --- | --- |
+| Open | Unrestricted |
+| Authentic | Fifth → tonic |
+| Plagal | Fourth → tonic |
+| Half | Any other degree → fifth |
+| Deceptive | Fifth → sixth |
+
+Khord adapts these patterns to the selected scale, including modal scales.
+For example, Natural minor uses its diatonic minor fifth, while Harmonic
+minor supplies a major dominant. Authentic applies to the harmonic pattern
+and keeps the selected inversion and other voicing settings. A one-chord
+cycle offers the cadence's destination chord. Any manually played chord can
+advance the progression, so the ending still depends on what you play.
+[Open Music Theory on phrase endings](https://viva.pressbooks.pub/openmusictheory/chapter/intro-to-harmony/) ·
+[University of Puget Sound on cadence types](https://musictheory.pugetsound.edu/mt21c/cadences.html)
+
+Every successful new hardware, editor keyboard, or suggestion trigger
+advances the count. Releases, returning to a previously held chord, rejected
+triggers, and history playback leave the count alone. **Reset count** restarts
+the cycle while a sounding chord can continue. Playing the final chord also
+restarts the cycle. Changing length, toggling Progression, entering or
+leaving Free Play, and recalling a preset or project start at zero.
+Presets and projects store the options. Older files open with Progression off.
+
+## MIDI Learn
+
+Settings can be assigned to a MIDI note or Control Change on a specific MIDI
+channel. A note press toggles a switch, advances a menu or value with
+wraparound, or fires **Reset count**. A CC maps values 0–127 to the control's
+range. Toggles switch at 64 and reset fires as a CC crosses from below 64 to
+64 or above. Changes apply in incoming event order. Keyboard layout, play
+style, and Divisi changes take effect on the next processing block.
+
+Assignments intercept their channel and number before playable notes,
+keyswitches, MIDI passthrough, and the MIDI input channel filter. Confirming a
+conflict with another learned setting transfers the source to the new
+setting. **Unset** restores ordinary routing for that source. CC120 and CC123
+remain available for panic. Presets and projects include learned assignments.
+
 ## C5 Only and Free Play
 
 New instances start in the last keyboard mode selected in the editor. Full
@@ -92,8 +139,8 @@ with Divisi off.
 
 ## MIDI Control Change
 
-Khord forwards CC numbers 0–127, including sustain (CC64), with their values
-and sample offsets. With Divisi on, each CC is sent to all 16 channels,
+Khord forwards unassigned CC numbers 0–127, including sustain (CC64), with
+their values and sample offsets. With Divisi on, each forwarded CC is sent to all 16 channels,
 including before any notes are played. At the VST3 event limit, note events
 take priority and a CC is sent only if all 16 copies fit. With Divisi off,
 CCs use the selected MIDI output channel in chord modes or their incoming

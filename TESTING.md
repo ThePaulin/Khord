@@ -31,3 +31,22 @@
   browse for another MIDI file, and save both kinds of export. Import both
   into the DAW and check the resulting tracks and tempo map. DAW timeline
   drag is covered when the host supplies the dragged clip as a MIDI file.
+
+## Progression and MIDI Learn acceptance
+
+- Open Suggestions at minimum editor size. Toggle Progression and verify that
+  Ending, Chords and Reset count appear above the chord buttons. Play through
+  each ending. Exercise a one-chord cycle, two- and four-chord phrases, and the
+  ten-chord maximum. Verify automatic wrap and manual reset mid-phrase.
+- Compare progression choices in major, minor and modal scales, with Mood on
+  and off. Verify the selected voicing stays in effect. Try a held chord,
+  rejected note, keyswitch, history replay and Free Play. Only new playable
+  chord triggers should advance the count.
+- Right-click a menu, slider, toggle and Reset count. Learn hardware notes
+  and CCs. Exercise Cancel, Proceed and Unset against active keyswitches,
+  playable notes, forwarded controllers and an existing assignment. Check
+  channel-specific ownership, same-block ordering, pedal edge triggering,
+  original note-offs for already-held keys, and panic-controller delivery.
+- Save and recall a preset and a project. Verify progression settings,
+  learned assignments, and hardware-adjusted settings survive, and counting
+  restarts. Check that older presets migrate and invalid assignments are rejected.

@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <functional>
+#include <type_traits>
 
 namespace
 {
@@ -56,6 +57,34 @@ void populate(juce::ComboBox& box, const Names& names)
     int id = 1;
     for (const auto* name : names) box.addItem(name, id++);
 }
+
+template <typename Widget>
+class Learnable final : public Widget
+{
+public:
+    std::function<void(juce::Component&)> learnMenu;
+
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        menuClick = learnMenu && event.mods.isPopupMenu();
+        if (menuClick) learnMenu(*this);
+        else Widget::mouseDown(event);
+    }
+
+    void mouseDrag(const juce::MouseEvent& event) override
+    {
+        if (!menuClick) Widget::mouseDrag(event);
+    }
+
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (!menuClick) Widget::mouseUp(event);
+        menuClick = false;
+    }
+
+private:
+    bool menuClick = false;
+};
 
 void drawPanel(juce::Graphics& g, juce::Rectangle<int> bounds)
 {
@@ -491,6 +520,19 @@ public:
             modify([&](auto& s) { s.harmony.mood = static_cast<khord::Mood>(i); });
             poll();
         });
+        toggle(progression, "Progression", "Guide suggestions toward an ending after a set number of chords.",
+               [&](bool enabled) { modify([&](auto& s) { s.progression.enabled = enabled; }); poll(); });
+        control(cadence, "Ending", "Cadence suggested at the end of the progression.", khord::cadenceNames,
+                [&](int i) { modify([&](auto& s) { s.progression.ending = static_cast<khord::Cadence>(i); }); poll(); });
+        control(progressionLength, "Chords", "Total chords, including the first and last.",
+                std::array<const char*, 0>{}, [&](int i) { modify([&](auto& s) { s.progression.length = i + 1; }); poll(); });
+        for (int length = 1; length <= khord::Progression::maxLength; ++length)
+            progressionLength.value.addItem(juce::String(length), length);
+        setupButton(resetProgression, "Reset count", "Restart suggestions at chord one.", [&] { processor.resetProgression(); });
+        setupButton(cancelMidi, "Cancel learn", "Stop waiting for a MIDI source.", [&] { stopSettingLearn(); });
+        caption(progressionCount, {});
+        progressionCount.setTitle("Progression count");
+        addAndMakeVisible(progressionCount);
         for (std::size_t i = 0; i < suggestionButtons.size(); ++i)
         {
             auto& button = suggestionButtons[i];
@@ -504,6 +546,7 @@ public:
                 if (down) playingSuggestions[i] = suggested[i];
                 suggestionHeld[i] = down;
                 processor.triggerSuggestion(playingSuggestions[i], down);
+                if (!down && suggested[i].root < 0) suggestionsInitialized = false;
             };
             addAndMakeVisible(button);
         }
@@ -586,9 +629,36 @@ public:
         });
         setupButton(learn, "Learn note", "Capture the next physical MIDI note.", [&]
         {
+            stopSettingLearn();
             processor.armLearn(true);
             mappingStatus.setText("Play a MIDI note, then apply the mapping.", juce::dontSendNotification);
         });
+
+        using Target = khord::MidiTarget;
+        enableLearn(mode.value, Target::harmonyMode);
+        enableLearn(tonic.value, Target::tonic);
+        enableLearn(scale.value, Target::scale);
+        enableLearn(quality.value, Target::quality);
+        enableLearn(inversion.value, Target::inversion);
+        enableLearn(spread, Target::spread);
+        enableLearn(smooth, Target::smooth);
+        enableLearn(bass, Target::bass);
+        enableLearn(sustain, Target::sustain);
+        enableLearn(divisi, Target::divisi);
+        enableLearn(keyboardMode.value, Target::keyboard);
+        enableLearn(performanceMode.value, Target::playStyle);
+        enableLearn(interval.value, Target::interval);
+        enableLearn(gate.value, Target::gate);
+        enableLearn(velocity.value, Target::velocity);
+        enableLearn(humanTime.value, Target::humanTime);
+        enableLearn(humanVelocity.value, Target::humanVelocity);
+        enableLearn(mood.value, Target::mood);
+        enableLearn(bassRegister.value, Target::bassRegister);
+        enableLearn(outputChannel.value, Target::outputChannel);
+        enableLearn(progression, Target::progression);
+        enableLearn(cadence.value, Target::ending);
+        enableLearn(progressionLength.value, Target::length);
+        enableLearn(resetProgression, Target::resetProgression);
 
         keyboardView.setViewedComponent(&keyboard, false);
         keyboardView.setScrollBarsShown(false, true);
@@ -618,6 +688,7 @@ public:
 
     void poll()
     {
+        pollSettingLearn();
         const auto state = processor.presetState();
         const auto& config = state.preset.settings;
         const auto presetTitle = "Presets  |  " + state.preset.name + (state.dirty ? "  *" : "");
@@ -639,6 +710,16 @@ public:
         select(scale, static_cast<int>(config.harmony.scale));
         select(mood, static_cast<int>(config.harmony.mood));
         mood.value.setEnabled(!config.freePlay());
+        const bool showProgressionControls = config.progression.enabled && !config.freePlay();
+        if (progressionControlsVisible != showProgressionControls)
+        {
+            progressionControlsVisible = showProgressionControls;
+            layoutVisibility();
+        }
+        progression.setEnabled(!config.freePlay());
+        progression.setToggleState(config.progression.enabled, juce::dontSendNotification);
+        select(cadence, static_cast<int>(config.progression.ending));
+        select(progressionLength, config.progression.length - 1);
         select(quality, static_cast<int>(config.harmony.quality));
         select(inversion, config.voicing.inversion);
         select(inputChannel, config.inputChannel);
@@ -687,6 +768,9 @@ public:
         replayAll.setEnabled(!config.freePlay() && history.count != 0);
         for (auto& button : historyButtons) button->setEnabled(!config.freePlay());
         const bool updated = processor.takeSnapshot(snapshot);
+        const int played = config.progression == snapshot.progression ? snapshot.progressionPlayed : 0;
+        progressionCount.setText(juce::String(played) + " / " + juce::String(config.progression.length) + " played",
+                                 juce::dontSendNotification);
         updateSuggestions(config, updated);
         const bool showSuggestionKeys = mood.value.isVisible() && processor.getSuggestionsEnabled() && !config.freePlay();
         keyboard.show(snapshot, config, showSuggestionKeys ? suggested : Suggestions{});
@@ -746,6 +830,7 @@ public:
         orchestrationButton.setBounds(headerButtons.removeFromRight(121));
         headerButtons.removeFromRight(8);
         presetsButton.setBounds(headerButtons);
+        cancelMidi.setBounds(headerButtons.removeFromRight(105));
         body.removeFromTop(8);
         surface = body;
         body.reduce(15, 14);
@@ -758,6 +843,14 @@ public:
     }
 
 private:
+    void mouseDown(const juce::MouseEvent& event) override
+    {
+        // A slider's editable value label is a child with its own mouse handler.
+        if (!event.mods.isPopupMenu() || !dynamic_cast<juce::Label*>(event.eventComponent)) return;
+        if (auto* slider = dynamic_cast<Learnable<juce::Slider>*>(event.eventComponent->getParentComponent()))
+            if (slider->learnMenu) slider->learnMenu(*slider);
+    }
+
     void globalFocusChanged(juce::Component* focus) override
     {
         const bool inside = focus != nullptr && (focus == this || isParentOf(focus));
@@ -768,7 +861,7 @@ private:
     struct Field
     {
         juce::Label label;
-        juce::ComboBox value;
+        Learnable<juce::ComboBox> value;
         void place(juce::Rectangle<int> bounds)
         {
             label.setBounds(bounds.removeFromTop(20));
@@ -780,7 +873,7 @@ private:
     struct Number
     {
         juce::Label label;
-        juce::Slider value;
+        Learnable<juce::Slider> value;
         void place(juce::Rectangle<int> bounds)
         {
             label.setBounds(bounds.removeFromTop(18));
@@ -788,6 +881,109 @@ private:
         }
         void visible(bool on) { label.setVisible(on); value.setVisible(on); }
     };
+
+    static juce::String midiSourceName(khord::MidiSource source)
+    {
+        auto name = source.type == khord::MidiSourceType::note
+            ? noteName(source.number) + " (MIDI " + juce::String(source.number) + ")"
+            : "CC " + juce::String(source.number);
+        return name + " on channel " + juce::String(source.channel);
+    }
+
+    template <typename Widget>
+    void enableLearn(Learnable<Widget>& widget, khord::MidiTarget target)
+    {
+        widget.setTooltip(widget.getTooltip() + " Right-click for MIDI Learn.");
+        if constexpr (std::is_same_v<Widget, juce::Slider>) widget.addMouseListener(this, true);
+        widget.learnMenu = [this, target](juce::Component& control)
+        {
+            const auto source = processor.readSettings().midiBindings[static_cast<std::size_t>(target)];
+            juce::PopupMenu menu;
+            menu.setLookAndFeel(&look);
+            if (khord::valid(source)) menu.addSectionHeader(midiSourceName(source));
+            menu.addItem(1, "Learn");
+            menu.addItem(2, "Unset", khord::valid(source));
+            if (learningTarget != khord::MidiTarget::count) menu.addItem(3, "Cancel learn");
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(control),
+                [safe = juce::Component::SafePointer<Interface>(this), target](int picked)
+                {
+                    if (safe == nullptr || picked == 0) return;
+                    safe->stopSettingLearn();
+                    if (picked == 1) safe->startSettingLearn(target);
+                    else if (picked == 2) safe->processor.unsetMidiBinding(target);
+                });
+        };
+    }
+
+    void updateSubtitle()
+    {
+        juce::String text = page == Page::orchestration ? "MIDI ORCHESTRATION" : "MIDI CHORD GENERATOR";
+        if (learningTarget != khord::MidiTarget::count)
+            text = "Move a control or play a note";
+        subtitle.setText(text, juce::dontSendNotification);
+    }
+
+    void startSettingLearn(khord::MidiTarget target)
+    {
+        learningTarget = target;
+        processor.armSettingLearn(true);
+        cancelMidi.setVisible(true);
+        presetsButton.setVisible(false);
+        updateSubtitle();
+        resized();
+    }
+
+    void stopSettingLearn()
+    {
+        ++learnSession;
+        learningTarget = khord::MidiTarget::count;
+        confirmingLearn = false;
+        processor.armSettingLearn(false);
+        cancelMidi.setVisible(false);
+        presetsButton.setVisible(page == Page::performance);
+        updateSubtitle();
+        resized();
+    }
+
+    void pollSettingLearn()
+    {
+        if (learningTarget == khord::MidiTarget::count) return;
+        if (!processor.settingLearnActive())
+        {
+            stopSettingLearn();
+            return;
+        }
+        if (confirmingLearn) return;
+        const auto source = processor.learnedSettingSource();
+        if (!khord::valid(source)) return;
+        const auto result = processor.assignMidiBinding(learningTarget, source);
+        if (result.assigned)
+        {
+            stopSettingLearn();
+            return;
+        }
+        juce::StringArray conflicts;
+        if (result.other != khord::MidiTarget::count)
+            conflicts.add(khord::midiControls[static_cast<std::size_t>(result.other)].name);
+        if (result.keyswitch) conflicts.add("a keyswitch");
+        if (result.playable) conflicts.add("a playable key");
+        if (result.controller) conflicts.add("a controller forwarded to the destination instrument");
+        const auto target = learningTarget;
+        const juce::String setting = khord::midiControls[static_cast<std::size_t>(target)].name;
+        const auto message = midiSourceName(source) + " already controls " + conflicts.joinIntoString(", ")
+            + ". Proceed to give " + setting + " priority for that MIDI input.";
+        confirmingLearn = true;
+        juce::AlertWindow::showAsync(juce::MessageBoxOptions().withIconType(juce::MessageBoxIconType::WarningIcon)
+            .withTitle("MIDI Learn conflict").withMessage(message).withButton("Proceed").withButton("Cancel")
+            .withAssociatedComponent(this),
+            [safe = juce::Component::SafePointer<Interface>(this), target, source, session = learnSession](int picked)
+            {
+                if (safe == nullptr || safe->learnSession != session) return;
+                if (picked == 1 && safe->processor.learnedSettingSource() == source)
+                    safe->processor.assignMidiBinding(target, source, true);
+                safe->stopSettingLearn();
+            });
+    }
 
     void numeric(Number& field, const char* name, const char* description, int low, int high,
                  const char* unit, std::function<void(int)> action)
@@ -855,38 +1051,48 @@ private:
         const auto& h = config.harmony;
         const auto& v = config.voicing;
         const bool moodActive = h.mood != khord::Mood::off;
-        if (moodActive && std::any_of(suggestionHeld.begin(), suggestionHeld.end(), [](bool held) { return held; })) return;
+        const bool guidedProgression = config.progression.enabled;
+        if (moodActive && !guidedProgression
+            && std::any_of(suggestionHeld.begin(), suggestionHeld.end(), [](bool held) { return held; })) return;
         const bool sameHome = khord::sameSuggestionHome(h, suggestedHarmony);
-        const auto root = moodActive ? snapshot.lastPlayedRoot : snapshot.trigger >= 0 ? snapshot.trigger : lastSuggestionRoot;
+        const auto root = moodActive || guidedProgression ? snapshot.lastPlayedRoot
+            : snapshot.trigger >= 0 ? snapshot.trigger : lastSuggestionRoot;
         const auto departure = moodActive && khord::sameSuggestionHome(h, snapshot.suggestionHome)
             ? snapshot.departure : khord::SuggestionKind::standard;
-        const auto& previous = moodActive ? snapshot.previousHarmony : snapshot.pitches;
+        const auto& previous = moodActive || guidedProgression ? snapshot.previousHarmony : snapshot.pitches;
+        const int played = config.progression == snapshot.progression ? snapshot.progressionPlayed : 0;
         if (suggestionsInitialized && root == lastSuggestionRoot && sameHome && h.quality == suggestedHarmony.quality
             && departure == suggestedDeparture
+            && config.progression == suggestedProgression && played == suggestedPosition
             && v.inversion == suggestedVoicing.inversion && v.spread == suggestedVoicing.spread
             && v.autoBass == suggestedVoicing.autoBass && v.smooth == suggestedVoicing.smooth
             && v.bassOctave == suggestedVoicing.bassOctave
-            && ((!moodActive && (!updated || previous.size == 0))
+            && ((!moodActive && !guidedProgression && (!updated || previous.size == 0))
                 || (previous.size == suggestedFrom.size && previous.notes == suggestedFrom.notes)))
             return;
         suggestionsInitialized = true;
         lastSuggestionRoot = root;
         suggestedHarmony = h;
         suggestedVoicing = v;
-        if (moodActive || previous.size > 0) suggestedFrom = previous;
+        if (moodActive || guidedProgression || previous.size > 0) suggestedFrom = previous;
         suggestedDeparture = departure;
-        suggested = khord::suggest(h, v, root, suggestedFrom, departure);
+        suggestedProgression = config.progression;
+        suggestedPosition = played;
+        suggested = khord::suggest(h, v, root, suggestedFrom, departure, config.progression, played);
         for (std::size_t i = 0; i < suggested.size(); ++i)
         {
             const auto& next = suggested[i];
             auto& button = suggestionButtons[i];
             if (next.root < 0)
             {
+                if (suggestionHeld[i]) continue;
                 button.setEnabled(false);
+                button.setVisible(!guidedProgression && mood.value.isVisible());
                 button.setButtonText("Unavailable");
                 continue;
             }
             button.setEnabled(true);
+            button.setVisible(mood.value.isVisible());
             const auto kind = next.kind;
             const bool chromatic = kind == khord::SuggestionKind::standardBorrowed || khord::leavesHome(kind);
             const bool home = kind == khord::SuggestionKind::home;
@@ -974,9 +1180,7 @@ private:
     template <typename Update>
     void modify(Update update)
     {
-        auto config = processor.readSettings();
-        update(config);
-        processor.updateSettings(config);
+        processor.modifySettings(std::move(update));
     }
 
     static void select(Field& field, int value)
@@ -1086,11 +1290,11 @@ private:
 
     void showPage(Page next)
     {
+        stopSettingLearn();
         if (next != Page::performance) release();
         if (next != Page::settings) processor.armLearn(false);
         page = next;
-        subtitle.setText(page == Page::orchestration ? "MIDI ORCHESTRATION" : "MIDI CHORD GENERATOR",
-                         juce::dontSendNotification);
+        updateSubtitle();
         if (page == Page::presets) presetPanel.refresh();
         layoutVisibility();
         poll();
@@ -1101,7 +1305,7 @@ private:
         const bool performance = page == Page::performance;
         const bool editing = page == Page::settings;
         settingsButton.setVisible(performance);
-        presetsButton.setVisible(performance);
+        presetsButton.setVisible(performance && learningTarget == khord::MidiTarget::count);
         orchestrationButton.setVisible(performance);
         back.setVisible(!performance);
         presetPanel.setVisible(page == Page::presets);
@@ -1129,11 +1333,18 @@ private:
         suggestionsSection.setVisible(performance && processor.getSuggestionsEnabled());
         labelsSection.setVisible(performance && shownKeyboardMode == khord::KeyboardMode::singleOctave);
         const bool showChords = suggestionsSection.isVisible() && suggestionsSection.getToggleState();
+        progression.setVisible(showChords);
+        const bool showProgression = showChords && progressionControlsVisible;
+        cadence.visible(showProgression);
+        progressionLength.visible(showProgression);
+        progressionCount.setVisible(showProgression);
+        resetProgression.setVisible(showProgression);
         mood.visible(showChords);
-        for (auto& button : suggestionButtons)
+        for (std::size_t i = 0; i < suggestionButtons.size(); ++i)
         {
+            auto& button = suggestionButtons[i];
             if (!showChords && button.isDown()) button.setState(juce::Button::buttonNormal);
-            button.setVisible(showChords);
+            button.setVisible(showChords && (!progressionControlsVisible || suggested[i].root >= 0 || suggestionHeld[i]));
         }
         const bool showHistory = performance && historySection.getToggleState();
         replayAll.setVisible(showHistory);
@@ -1152,9 +1363,12 @@ private:
         auto config = processor.readSettings();
         if (config.singleOctave())
         {
-            config.transposeOctaves = std::clamp(config.transposeOctaves + octaves,
-                                                 khord::minTransposeOctaves, khord::maxTransposeOctaves);
-            processor.updateSettings(config);
+            modify([octaves](auto& settings)
+            {
+                if (settings.singleOctave())
+                    settings.transposeOctaves = std::clamp(settings.transposeOctaves + octaves,
+                                                           khord::minTransposeOctaves, khord::maxTransposeOctaves);
+            });
             poll();
             return;
         }
@@ -1211,6 +1425,20 @@ private:
                 item->place(controls.removeFromLeft(width).withTrimmedRight(7));
         }
 
+        if (progression.isVisible())
+        {
+            auto row = content.removeFromTop(30);
+            progression.setBounds(row.removeFromLeft(124));
+            if (cadence.value.isVisible())
+            {
+                cadence.label.setBounds(row.removeFromLeft(58));
+                cadence.value.setBounds(row.removeFromLeft(170).withTrimmedRight(10));
+                progressionLength.label.setBounds(row.removeFromLeft(56));
+                progressionLength.value.setBounds(row.removeFromLeft(58).withTrimmedRight(8));
+                progressionCount.setBounds(row.removeFromLeft(110));
+                resetProgression.setBounds(row.removeFromLeft(106).withTrimmedRight(6));
+            }
+        }
         if (mood.value.isVisible())
         {
             auto row = content.removeFromTop(30);
@@ -1270,11 +1498,15 @@ private:
     Field keyboardMode, mode, tonic, scale, quality, inversion, inputChannel, outputChannel, bassRegister, displayScale, globalSwitch;
     juce::TableListBox mappingTable;
     Field mappingFunction, mappingValue, mappingNote, mappingMode;
-    juce::ToggleButton spread, smooth, bass, sustain, divisi, showSuggestions, captureHistory, captureTiming;
+    Learnable<juce::ToggleButton> spread, smooth, bass, sustain, divisi;
+    juce::ToggleButton showSuggestions, captureHistory, captureTiming;
     Field performanceMode;
     Number interval, gate, velocity, humanTime, humanVelocity, historyCapacity;
-    Field mood;
-    juce::Label historyHint;
+    Field mood, cadence, progressionLength;
+    Learnable<juce::ToggleButton> progression;
+    Learnable<juce::TextButton> resetProgression;
+    juce::TextButton cancelMidi;
+    juce::Label historyHint, progressionCount;
     std::array<juce::TextButton, suggestionOpacities.size()> suggestionButtons;
     juce::TextButton harmonySection, readoutSection, playSection, suggestionsSection, historySection, labelsSection;
     juce::TextButton replayAll, clearHistory;
@@ -1284,11 +1516,14 @@ private:
     khord::HistorySnapshot history;
     khord::Harmony suggestedHarmony;
     khord::Voicing suggestedVoicing;
+    khord::Progression suggestedProgression;
     khord::Pitches suggestedFrom;
     khord::SuggestionKind suggestedDeparture = khord::SuggestionKind::standard;
     Suggestions suggested, playingSuggestions;
     std::array<bool, suggestionOpacities.size()> suggestionHeld {};
     int lastSuggestionRoot = -1;
+    int suggestedPosition = 0;
+    bool progressionControlsVisible = false;
     bool suggestionsInitialized = false;
     Keyboard keyboard;
     juce::Viewport keyboardView;
@@ -1301,6 +1536,9 @@ private:
     khord::KeyboardMode shownKeyboardMode = khord::KeyboardMode::full;
     int selected = 0;
     Page page = Page::performance;
+    khord::MidiTarget learningTarget = khord::MidiTarget::count;
+    unsigned learnSession = 0;
+    bool confirmingLearn = false;
     bool refreshingTable = false, focused = false;
 };
 

@@ -6,3 +6,5 @@
 5. Versioned preset library/import/export and host state, preset manager UI.
 6. Host integration, DPI, stress tests, packaging; evaluate optional MIDI drag and drop. Document limitations and installation. Do not mark milestones complete without evidence.
 7. Offline orchestration page with MIDI file drop, chord-history input, mood-based voice extraction and individual or multitrack MIDI export.
+8. Cadence-aware progression suggestions, live chord counting, and manual and automatic reset.
+9. MIDI Learn for performance controls, with conflict confirmation, state restoration, and refreshed installers.
