@@ -43,7 +43,7 @@ editor session. Export a MIDI file to keep the result after closing the editor.
 The mood sets the ensemble, register, doubling, and countermelody spacing.
 **Full** layers strings, winds and brass. **Thin** keeps one inner voice and
 starts with doubling off. **Dark** uses lower registers and darker winds.
-**Bright** pairs upper winds with trumpet. **Warm** uses oboe, close strings
+**Bright** pairs upper winds with trumpet. **Warm** uses oboe, strings
 and a softer horn layer. **Airy** gives flute and lighter strings more space.
 
 The timeline aligns all parts to the source. Each row shows its role and has

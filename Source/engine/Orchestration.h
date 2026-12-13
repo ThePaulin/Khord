@@ -6,8 +6,8 @@
 
 namespace khord::orchestration
 {
-constexpr int maxTick = 0x0fffffff; // Largest standard MIDI delta time.
-constexpr std::size_t maxNotes = 20000;
+inline constexpr int maxTick = 0x0fffffff; // Largest standard MIDI delta time.
+inline constexpr std::size_t maxNotes = 20000;
 
 struct Note
 {
@@ -15,13 +15,13 @@ struct Note
 };
 
 enum class Mood { full, thin, dark, bright, warm, airy };
-constexpr std::array moodNames {"Full", "Thin", "Dark", "Bright", "Warm", "Airy"};
-constexpr std::array moodDescriptions {
+inline constexpr std::array moodNames {"Full", "Thin", "Dark", "Bright", "Warm", "Airy"};
+inline constexpr std::array moodDescriptions {
     "Layered strings, winds and brass with octave and unison doubling.",
     "A small ensemble with one inner voice and no default doubling.",
     "Low strings, horn and bassoon with a restrained English horn answer.",
     "High winds, strings and trumpet with a nimble oboe answer.",
-    "Oboe and close string voicings with a softer horn doubling.",
+    "Oboe and strings with a softer horn doubling.",
     "Flute and light strings with an upper octave and space between phrases."
 };
 
@@ -31,7 +31,7 @@ struct Instrument
     int program, low, high; // Zero-based GM program. All pitches are sounding pitches.
 };
 
-constexpr std::array instruments {
+inline constexpr std::array instruments {
     Instrument{"Violin I", 40, 55, 103},
     Instrument{"Violin II", 40, 55, 91},
     Instrument{"Viola", 41, 48, 84},
