@@ -28,5 +28,11 @@ sustained voices, octave and unison doubling, countermelody, mood changes,
 instrument ranges and MIDI file round trips. The editor test uses the same JUCE
 file-drop callback as native drops, checks malformed-file recovery, and
 verifies the workflow at 840 × 680. Local macOS Release passed all six CTest
-suites. The engine passed all five suites under UBSan. End-to-end drag from a
-file manager, native file dialogs, and reimport in Windows Cubase remain manual.
+suites. The engine passed all five suites under UBSan. A macOS smoke test
+passed a MIDI file URL through the Cocoa drag destination and generated an
+exportable score. Dragging into a Windows Cubase instance, native file dialogs
+in a DAW, and reimport remain manual checks.
+
+The installer workflow passed CTest and packaging checks on macOS universal,
+Windows x64, Linux x86-64 and Linux ARM64. The refreshed installers and
+SHA-256 checksums are in [release](../release/README.md).
