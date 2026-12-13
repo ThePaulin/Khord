@@ -48,7 +48,12 @@ automatic wrap at the configured length, reset with a held chord, the
 assignments, event ordering, CC filtering, and preset and project migration.
 
 A macOS editor smoke test exercised the right-click menu with simulated MIDI
-input and verified Cancel, Proceed, hardware control activation, and Unset.
-A local VST3 host smoke test also verified the existing CC passthrough path,
-C-major note routing, and silent audio. Testing the two new features with
-physical hardware in Windows Cubase remains open.
+input and verified Cancel, Proceed, control activation, and Unset. A local
+VST3 host smoke test restored a learned CC from project state, checked
+channel-specific interception and same-block velocity changes, and confirmed
+the changed value was saved. The existing CC passthrough and note routing
+smoke test also passed. Testing the two new features with physical hardware
+in Windows Cubase remains open.
+
+The [installer workflow](https://github.com/ThePaulin/Khord/actions/runs/49116969254)
+passed CTest and packaging checks for all four [release installers](../release/README.md).
