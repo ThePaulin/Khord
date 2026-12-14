@@ -14,3 +14,4 @@
 - Resizable UI within usable minimum dimensions; retro 1980s synth/gaming aesthetic; clear active/inactive keyswitches and generated notes.
 - Advanced settings and preset manager separate from main performance panel.
 - An offline Orchestration page accepts MIDI file drops, file selection, and Khord chord history. It extracts orchestral lines, applies mood-based ensemble, voicing and doubling, and can add a countermelody. Save or drag individual lines or a multitrack MIDI score. Keep the arrangement in memory for the lifetime of the plug-in instance.
+- An offline Palette page imports a MIDI melody and generates retrograde, inversion, rhythmic augmentation and diminution, plus Heroic, Sinister, Major and Minor harmonizations. Save or drag each variant as MIDI. Restore the imported MIDI and settings with the host project or from the last local Palette workspace on a fresh launch.

@@ -1,4 +1,5 @@
 #include "PresetStore.h"
+#include "PaletteMidi.h"
 
 #include <algorithm>
 #include <cstring>
@@ -259,10 +260,12 @@ bool sameSettings(const Settings& a, const Settings& b) noexcept
 
 juce::String encode(const Preset& preset) { return juce::JSON::toString(json(preset)); }
 
-juce::String encodeState(const State& state)
+juce::String encodeState(const State& state, const juce::var& palette)
 {
-    return juce::JSON::toString(object({{"format", "KhordState"}, {"version", 1}, {"preset", json(state.preset)},
-                                        {"id", state.id}, {"modified", state.dirty}}), true);
+    auto root = object({{"format", "KhordState"}, {"version", 1}, {"preset", json(state.preset)},
+                        {"id", state.id}, {"modified", state.dirty}});
+    if (!palette.isVoid()) root.getDynamicObject()->setProperty("palette", palette);
+    return juce::JSON::toString(root, true);
 }
 
 juce::Result decode(const juce::String& text, Preset& target)
@@ -274,12 +277,14 @@ juce::Result decode(const juce::String& text, Preset& target)
     return readJson(parsed, target);
 }
 
-juce::Result decodeState(const void* data, int size, State& target)
+juce::Result decodeState(const void* data, int size, State& target, juce::var* palette)
 {
-    if (data == nullptr || size <= 0 || size > maxBytes) return juce::Result::fail("Invalid project state size.");
+    if (data == nullptr || size <= 0 || size > maxBytes + khord::palette::maxStateBytes)
+        return juce::Result::fail("Invalid project state size.");
     if (size == 4 && std::memcmp(data, "KHP0", 4) == 0)
     {
         target = {};
+        if (palette != nullptr) *palette = juce::var{};
         return juce::Result::ok();
     }
     if (std::memchr(data, 0, static_cast<std::size_t>(size)) != nullptr)
@@ -298,6 +303,7 @@ juce::Result decodeState(const void* data, int size, State& target)
         || !root.read("id", next.id) || (next.id.isNotEmpty() && !validId(next.id)) || !root.read("modified", next.dirty))
         return juce::Result::fail("Invalid project state header.");
     if (auto result = readJson(root.get("preset"), next.preset); result.failed()) return result;
+    if (palette != nullptr) *palette = root.get("palette");
     target = std::move(next);
     return juce::Result::ok();
 }

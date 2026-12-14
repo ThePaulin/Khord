@@ -421,6 +421,153 @@ static void testMoodEditor(const juce::File& screenshotDirectory)
     CHECK(midi.getNumEvents() == 4 && (*midi.begin()).data[1] == 36);
 }
 
+static void testPaletteEditor(const juce::File& temporary, const juce::File& screenshotDirectory)
+{
+    namespace palette = khord::palette;
+    const auto input = temporary.getChildFile("Palette Melody.mid");
+    juce::MidiFile file;
+    file.setTicksPerQuarterNote(480);
+    juce::MidiMessageSequence track;
+    track.addEvent(juce::MidiMessage::keySignatureMetaEvent(0, false));
+    track.addEvent(juce::MidiMessage::timeSignatureMetaEvent(3, 4));
+    track.addEvent(juce::MidiMessage::tempoMetaEvent(600000));
+    track.addEvent(juce::MidiMessage::tempoMetaEvent(500000), 480);
+    // Force project state to exceed the original preset-sized state limit.
+    track.addEvent(juce::MidiMessage::textMetaEvent(1, juce::String::repeatedString("a", 70000)));
+    constexpr std::array pitches {60, 64, 67, 69, 67, 62, 59, 60};
+    for (std::size_t i = 0; i < pitches.size(); ++i)
+    {
+        const auto time = 31 + static_cast<int>(i) * 240;
+        track.addEvent(juce::MidiMessage::noteOn(1, pitches[i], static_cast<juce::uint8>(100)), time);
+        track.addEvent(juce::MidiMessage::noteOff(1, pitches[i]), time + 201);
+    }
+    track.addEvent(juce::MidiMessage::noteOn(10, 38, static_cast<juce::uint8>(100)), 0);
+    track.addEvent(juce::MidiMessage::noteOff(10, 38), 100);
+    file.addTrack(track);
+    juce::MemoryOutputStream bytes;
+    CHECK(file.writeTo(bytes, 0));
+    CHECK(input.replaceWithData(bytes.getData(), bytes.getDataSize()));
+
+    const auto preferences = temporary.getChildFile("palette-prefs").getChildFile("Preferences.json");
+    auto instance = std::make_unique<PerformanceProcessor>(preferences);
+    std::unique_ptr<juce::AudioProcessorEditor> editor(instance->createEditor());
+    editor->setSize(840, 680);
+    auto* open = dynamic_cast<juce::TextButton*>(find(*editor, "Palette"));
+    CHECK(open && open->isVisible());
+    open->onClick();
+    auto* panel = find(*editor, "Palette page");
+    auto* drop = dynamic_cast<juce::FileDragAndDropTarget*>(panel);
+    CHECK(panel && panel->isVisible() && drop);
+    CHECK(!find(*panel, "Drag Retrograde MIDI")->isEnabled());
+
+    const juce::StringArray files {input.getFullPathName()};
+    CHECK(drop->isInterestedInFileDrag(files));
+    drop->fileDragEnter(files, 4, 4);
+    drop->filesDropped(files, 4, 4);
+    auto state = instance->readPalette();
+    CHECK(state.source && state.source->tonic == 0 && state.source->sketch.notes.size() == pitches.size());
+
+    for (std::size_t i = 0; i < palette::variations.size(); ++i)
+    {
+        const auto variation = palette::variations[i];
+        const juce::String name = palette::names[i];
+        const auto* drag = find(*panel, "Drag " + name + " MIDI");
+        const auto* save = find(*panel, "Save " + name);
+        CHECK(drag && drag->isEnabled() && save && save->isEnabled());
+        CHECK(drag->getParentComponent()->getLocalBounds().contains(drag->getBounds()));
+        CHECK(drag->getRight() <= save->getX());
+        const auto clip = palette::generate(state.source->sketch.notes, 480, variation, state.options);
+        juce::MemoryOutputStream exported;
+        CHECK(palette::writeClip(exported, *state.source, clip, variation, state.source->tonic));
+        juce::MemoryInputStream exportedInput(exported.getData(), exported.getDataSize(), false);
+        juce::MidiFile midi;
+        int type = -1;
+        CHECK(midi.readFrom(exportedInput, true, &type));
+        const bool harmonized = i >= 4;
+        CHECK(type == (harmonized ? 1 : 0));
+        CHECK(midi.getNumTracks() == (harmonized ? 3 : 1));
+        CHECK(midi.getTimeFormat() == (variation == palette::Variation::diminished ? 960 : 480));
+        CHECK(std::any_of(midi.getTrack(0)->begin(), midi.getTrack(0)->end(), [&](auto* event)
+        {
+            return event->message.isTempoMetaEvent() && event->message.getTimeStamp() == midi.getTimeFormat();
+        }));
+        int melodyNotes = 0;
+        for (const auto* event : *midi.getTrack(harmonized ? 1 : 0))
+            if (event->message.isNoteOn())
+            {
+                const auto& expected = clip.melody[static_cast<std::size_t>(melodyNotes++)];
+                CHECK(event->message.getChannel() == 1 && event->message.getNoteNumber() == expected.pitch);
+                CHECK(event->message.getTimeStamp() == expected.start);
+                CHECK(event->noteOffObject && event->noteOffObject->message.getTimeStamp() == expected.end);
+            }
+        CHECK(melodyNotes == static_cast<int>(pitches.size()));
+        if (harmonized)
+        {
+            CHECK(std::any_of(midi.getTrack(2)->begin(), midi.getTrack(2)->end(), [](auto* event)
+            {
+                return event->message.isNoteOn() && event->message.getChannel() == 2 && event->noteOffObject != nullptr;
+            }));
+        }
+        if (variation == palette::Variation::major || variation == palette::Variation::minor)
+            CHECK(std::any_of(midi.getTrack(0)->begin(), midi.getTrack(0)->end(), [&](auto* event)
+            {
+                return event->message.isKeySignatureMetaEvent()
+                    && event->message.isKeySignatureMajorKey() == (variation == palette::Variation::major);
+            }));
+    }
+
+    const auto rejected = temporary.getChildFile("Invalid Melody.mid");
+    CHECK(rejected.replaceWithText("bad MIDI"));
+    drop->filesDropped({rejected.getFullPathName()}, 4, 4);
+    const auto* status = dynamic_cast<juce::Label*>(find(*panel, "Palette status"));
+    CHECK(status && status->getText().contains("could not be read"));
+    CHECK(instance->readPalette().source == state.source);
+
+    const auto set = [&](const char* control, int id)
+    {
+        dynamic_cast<juce::ComboBox&>(*find(*panel, control)).setSelectedId(id, juce::sendNotificationSync);
+    };
+    set("Palette harmony tonic", 4); // D.
+    set("Palette chord changes", 4);
+    set("Palette inversion pivot", 2);
+    if (screenshotDirectory != juce::File{})
+        screenshot(*editor, screenshotDirectory.getChildFile("melody-palette.png"));
+
+    juce::MemoryBlock project;
+    instance->getStateInformation(project);
+    CHECK(project.getSize() > 65536);
+    CHECK(input.deleteFile());
+    editor.reset();
+    editor.reset(instance->createEditor());
+    CHECK(find(*editor, "Palette page")->isVisible());
+    CHECK(instance->readPalette().source->name == "Palette Melody.mid");
+    editor.reset();
+    instance.reset();
+
+    auto checkRestored = [&](PerformanceProcessor& restored)
+    {
+        const auto recalled = restored.readPalette();
+        CHECK(recalled.pageOpen && recalled.source && recalled.source->midi == state.source->midi);
+        CHECK(recalled.options.tonic == 2 && recalled.options.chordBeats == 4 && recalled.options.centreInversion);
+        const std::unique_ptr<juce::AudioProcessorEditor> reopened(restored.createEditor());
+        CHECK(find(*reopened, "Palette page")->isVisible());
+        CHECK(find(*reopened, "Drag Minor MIDI")->isEnabled());
+    };
+    auto fresh = std::make_unique<PerformanceProcessor>(preferences);
+    checkRestored(*fresh);
+    const std::unique_ptr<juce::AudioProcessorEditor> freshEditor(fresh->createEditor());
+    dynamic_cast<juce::TextButton&>(*find(*freshEditor, "Clear Palette MIDI")).onClick();
+    CHECK(!find(*freshEditor, "Drag Retrograde MIDI")->isEnabled());
+    CHECK(!std::make_unique<PerformanceProcessor>(preferences)->readPalette().source);
+
+    const auto restored = std::make_unique<PerformanceProcessor>(juce::File{});
+    restored->setStateInformation(project.getData(), static_cast<int>(project.getSize()));
+    checkRestored(*restored);
+    const auto old = khord::presets::encodeState({});
+    restored->setStateInformation(old.toRawUTF8(), static_cast<int>(old.getNumBytesAsUTF8()));
+    CHECK(!restored->readPalette().source && !restored->readPalette().pageOpen);
+}
+
 static void testOrchestrationEditor(const juce::File& temporary, const juce::File& screenshotDirectory)
 {
     namespace orch = khord::orchestration;
@@ -988,6 +1135,7 @@ int main(int argc, char** argv)
     testEditorPreferences(temporary.getChildFile("Preferences.json"));
     testMoodEditor(argc > 1 ? juce::File(juce::String(argv[1])) : juce::File{});
     testOrchestrationEditor(temporary, argc > 1 ? juce::File(juce::String(argv[1])) : juce::File{});
+    testPaletteEditor(temporary, argc > 1 ? juce::File(juce::String(argv[1])) : juce::File{});
     testHistoryPlaybackEditor();
     CHECK(temporary.deleteRecursively());
 

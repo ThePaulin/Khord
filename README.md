@@ -42,6 +42,13 @@ the arrangement for the project session. In Performance, use **Replay all**,
 **Pause**, and **Resume** to control chord history playback.
 [Orchestration workflow](UI_SPEC.md#orchestration)
 
+Open **Palette** and drop a MIDI melody or choose **Browse MIDI**. Khord
+generates **Retrograde**, **Inversion**, **Augmented**, **Diminished**,
+and four harmonizations in **Heroic**, **Sinister**, **Major**, and **Minor**.
+Drag any card's MIDI to a track or choose **Save**. The Palette restores its
+melody and settings from the saved project or your last local workspace.
+[Melody Palette workflow](UI_SPEC.md#melody-palette)
+
 - [Milestone status and evidence](docs/IMPLEMENTATION_PLAN.md)
 - [Build instructions and dependency pins](docs/BUILDING.md)
 - [Release candidates](release/README.md)

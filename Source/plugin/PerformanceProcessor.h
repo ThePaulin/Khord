@@ -6,6 +6,7 @@
 #include "RealtimeMailbox.h"
 #include "PresetStore.h"
 #include "OrchestrationMidi.h"
+#include "PaletteMidi.h"
 
 #include <mutex>
 
@@ -81,6 +82,9 @@ public:
     khord::presets::EditorSize readEditorSize() const;
     void saveEditorSize(khord::presets::EditorSize);
     khord::orchestration::Session& orchestrationSession() noexcept { return orchestration; }
+    khord::palette::State readPalette() const;
+    juce::Result changePalette(const std::function<void(khord::palette::State&)>&);
+    std::shared_ptr<khord::palette::DragDirectory> paletteDragDirectory();
 
 private:
     struct Configuration
@@ -108,6 +112,9 @@ private:
     khord::presets::PerformanceSections sections;
     khord::presets::EditorSize editorSize;
     khord::orchestration::Session orchestration;
+    mutable std::mutex paletteMutex;
+    khord::palette::State palette;
+    std::shared_ptr<khord::palette::DragDirectory> paletteExports; // Editor thread only.
     juce::String presetName { "Init" }, presetId;
     khord::Settings savedSettings;
     bool restoredDirty = false;

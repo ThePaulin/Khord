@@ -58,3 +58,23 @@
 - Save and recall a preset and a project. Verify progression settings,
   learned assignments, and hardware-adjusted settings survive, and counting
   restarts. Check that older presets migrate and invalid assignments are rejected.
+
+## Melody Palette acceptance
+
+- At 840 × 680, open **Palette**, drop or browse for a MIDI melody, and
+  verify that all eight cards offer Save and Drag MIDI. Drop an invalid
+  file and verify that the original stays available.
+- Use a phrase with a pickup, uneven note lengths, and a rest. Verify
+  backward event timing, inverted semitone intervals, and 2× and ½×
+  onset spacing and note lengths. Include a pitch-range edge case
+  and odd tick positions.
+- Change the tonic, chord changes, and inversion pivot. Export each version
+  and check the note-on/off timing, MIDI channels, track names, and
+  tempo/meter. The four harmonizations should preserve the same melody on
+  one track and put the generated notes on a separate track.
+- Delete or move the original test MIDI. Reopen the editor, reopen a saved
+  project, and create a fresh instance. Verify recall of the melody,
+  settings, and page. Check legacy state and that Clear persists.
+- In a DAW, drop a file from the OS file manager. Drag a transformed melody
+  and a harmonization onto DAW tracks and compare them with saved copies.
+  Verify that each DAW exposes both parts of the multitrack harmony file.

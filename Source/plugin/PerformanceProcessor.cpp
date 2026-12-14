@@ -8,6 +8,7 @@ PerformanceProcessor::PerformanceProcessor(juce::File preferences)
       preferencesFile(std::move(preferences))
 {
     if (preferencesFile == juce::File{}) return;
+    palette = khord::palette::readWorkspace(preferencesFile.getSiblingFile("Palette.json"));
     const auto values = khord::presets::readPreferences(preferencesFile);
     uiScale.store(values.scale);
     suggestionsEnabled.store(values.suggestions);
@@ -596,14 +597,47 @@ void PerformanceProcessor::processBlockBypassed(juce::AudioBuffer<float>& audio,
 
 void PerformanceProcessor::getStateInformation(juce::MemoryBlock& state)
 {
-    const auto text = khord::presets::encodeState(presetState());
+    const auto text = khord::presets::encodeState(presetState(), khord::palette::encode(readPalette()));
     state.replaceAll(text.toRawUTF8(), text.getNumBytesAsUTF8());
 }
 
 void PerformanceProcessor::setStateInformation(const void* data, int size)
 {
     khord::presets::State state;
-    if (khord::presets::decodeState(data, size, state).wasOk()) installState(state);
+    juce::var savedPalette;
+    if (khord::presets::decodeState(data, size, state, &savedPalette).failed()) return;
+    khord::palette::State next;
+    khord::palette::decode(savedPalette, next);
+    {
+        const std::lock_guard<std::mutex> guard(paletteMutex);
+        palette = std::move(next);
+    }
+    installState(state);
+}
+
+khord::palette::State PerformanceProcessor::readPalette() const
+{
+    const std::lock_guard<std::mutex> guard(paletteMutex);
+    return palette;
+}
+
+juce::Result PerformanceProcessor::changePalette(const std::function<void(khord::palette::State&)>& change)
+{
+    khord::palette::State next;
+    {
+        const std::lock_guard<std::mutex> guard(paletteMutex);
+        change(palette);
+        next = palette;
+    }
+    updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true));
+    return khord::palette::writeWorkspace(
+        preferencesFile == juce::File{} ? juce::File{} : preferencesFile.getSiblingFile("Palette.json"), next);
+}
+
+std::shared_ptr<khord::palette::DragDirectory> PerformanceProcessor::paletteDragDirectory()
+{
+    if (!paletteExports) paletteExports = std::make_shared<khord::palette::DragDirectory>();
+    return paletteExports;
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new PerformanceProcessor; }

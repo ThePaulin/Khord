@@ -33,3 +33,18 @@ ends. Per-control atomic generations carry hardware values back to project
 state and the editor, and fence out callbacks from before a control edit or
 preset recall. Loading state restores settings and assignments with a fresh
 progression count.
+
+## Offline Melody Palette
+
+The Palette uses the Orchestration MIDI parser and a pure C++ transformation
+and harmonization engine. JUCE writes melody variants as type 0 MIDI and
+harmonizations as type 1 MIDI with separate melody and harmony tracks.
+Generation, previews, file export and native drop run on the editor thread.
+
+The processor keeps an immutable snapshot of the original MIDI, a parsed
+sketch, and the current options. The project JSON has an optional versioned
+Palette entry containing the MIDI bytes and settings, separate from presets.
+The last edited workspace is also replaced atomically in a local Palette
+file. Loading a project takes precedence and leaves the local workspace
+available for fresh instances. Both state paths are bounded. The audio
+callback does not read or write Palette state.

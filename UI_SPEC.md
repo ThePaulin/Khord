@@ -86,3 +86,56 @@ Inputs accept type 0 and type 1 MIDI with ticks-per-quarter timing, up to
 1 MiB and 20,000 pitched notes. MIDI channel 10 is treated as percussion.
 The arrangement uses note timing and velocity. It omits the source’s
 controller, pitch bend and program change messages.
+
+## Melody Palette
+
+Open **Palette** in the header. Drop one `.mid` or `.midi` file anywhere on
+the page or choose **Browse MIDI**. Each card shows a piano roll on a common
+time scale. Teal shows the melody and violet shows added harmony. Drag a
+card's **Drag MIDI** onto a DAW track that accepts MIDI files, or use **Save**
+and import the file. **Clear** removes the source and its eight variations.
+
+| Variation | Khord's MIDI treatment |
+| --- | --- |
+| Retrograde | Reflects each note's start and end within the span from the first onset to the last release. This reverses the rhythms, rests within the phrase, and note order of a monophonic melody. Any count-in before the phrase stays in place. |
+| Inversion | Reflects pitches around the first note by default, preserving interval size in semitones and reversing direction. **Pitch range centre** reflects around the midpoint between the highest and lowest notes. A first-note inversion can shift by an octave to fit MIDI 0–127. For a range too wide for an octave shift, Khord uses the range centre. |
+| Augmented | Doubles note lengths and onset spacing from the clip origin. |
+| Diminished | Halves note lengths and onset spacing. Khord doubles MIDI tick resolution to represent half ticks when possible. For MIDI already above 16,383 ticks per quarter note, it rounds to the original tick resolution with a one-tick minimum duration. |
+| Heroic | Favors tonic and dominant arrivals, the borrowed major ♭VII, and widely spaced voicings with low open fifths. |
+| Sinister | Sets a low tonic pedal against minor and chromatic harmony, favoring diminished colors, the lowered second, and the tritone region. |
+| Major | Harmonizes with diatonic major-key chords, emphasizing tonic, subdominant, and dominant. |
+| Minor | Harmonizes with minor-key chords and includes the major dominant with the raised leading tone. |
+
+Retrograde, inversion, augmentation, and diminution follow the standard
+motivic techniques. Khord uses real (chromatic) inversion, which preserves
+the sizes of intervals in semitones. [University of Puget Sound, Melodic Alteration](https://musictheory.pugetsound.edu/mt21c/MelodicAlteration.html)
+
+In the four harmonizations, the source melody keeps its pitches, velocities
+and timing on a separate MIDI track. Chord selection favors chord tones at
+phrase accents and on longer notes, and considers tonic arrivals and
+movement from the previous harmony. Heroic and Sinister are Khord's
+film-scoring voicings. The borrowed ♭VII reflects Mixolydian color, while
+the tonic pedal can clash against the chromatic chords above it.
+[Open Music Theory, Harmony and Cadences](https://viva.pressbooks.pub/openmusictheorycopy/chapter/intro-to-harmony/) ·
+[Tom Schneller, Modal Interchange in John Williams](https://www.researchgate.net/publication/273276987_Modal_Interchange_and_Semantic_Resonance_in_Themes_by_John_Williams) ·
+[Music Theory Online, Bernard Herrmann's Harmonic Polytonality](https://www.mtosmt.org/issues/mto.25.31.4/mto.25.31.4.moreira.html)
+
+**Harmony tonic** sets the tonal centre for all four harmonizations. Auto
+uses the key signature at the first note or estimates the tonic from
+the melody. Select a tonic explicitly for ambiguous or modal phrases.
+**Chord changes** sets harmony slots one, two, or four quarter notes apart
+from the phrase's first onset. New chords start with played notes.
+
+The Palette accepts type 0 and 1 Standard MIDI Files with quarter-note
+timing, up to 1 MiB and 20,000 pitched notes. It imports pitched notes from
+all tracks, ignores percussion on MIDI channel 10, and combines overlapping
+instances of the same pitch within an exported track. Tempo and meter stay
+at their original beat positions. Exports carry notes and relevant tonal
+metadata. Imported CC, program changes, and pitch bend are excluded.
+
+The original MIDI bytes and the Palette settings are embedded in the host
+project and also saved locally as the last edited workspace. Reopening the
+editor, reopening the saved project, or starting a fresh instance recalls
+the corresponding workspace, even if the original MIDI file moved. Project
+state takes precedence over local recall. Older projects start with an
+empty Palette.

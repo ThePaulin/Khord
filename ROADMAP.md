@@ -8,3 +8,4 @@
 7. Offline orchestration page with MIDI file drop, chord-history input, mood-based voice extraction and individual or multitrack MIDI export.
 8. Cadence-aware progression suggestions, live chord counting, and manual and automatic reset.
 9. MIDI Learn for performance controls, with conflict confirmation, state restoration, and refreshed installers.
+10. Offline Melody Palette with MIDI import and export, four melodic transformations, four harmonizations, and workspace recall.

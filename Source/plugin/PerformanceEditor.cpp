@@ -1,5 +1,6 @@
 #include "PerformanceEditor.h"
 #include "OrchestrationPanel.h"
+#include "PalettePanel.h"
 #include "PresetPanel.h"
 
 #include <cmath>
@@ -431,11 +432,11 @@ class PerformanceEditor::Interface final : public juce::Component, private juce:
                                            private juce::FocusChangeListener
 {
     using Sections = khord::presets::PerformanceSections;
-    enum class Page { performance, settings, presets, orchestration };
+    enum class Page { performance, settings, presets, orchestration, palette };
 
 public:
     explicit Interface(PerformanceProcessor& p)
-        : processor(p), keyboard(p), presetPanel(p), orchestrationPanel(p.orchestrationSession())
+        : processor(p), keyboard(p), presetPanel(p), orchestrationPanel(p.orchestrationSession()), palettePanel(p)
     {
         setLookAndFeel(&look);
         caption(brand, "Khord");
@@ -448,8 +449,11 @@ public:
         setupButton(presetsButton, "Presets", "Open the preset library.", [&] { showPage(Page::presets); });
         setupButton(orchestrationButton, "Orchestration", "Arrange a MIDI sketch for orchestral instruments.",
                     [&] { showPage(Page::orchestration); });
+        setupButton(paletteButton, "Palette", "Create and export variations of a MIDI melody.",
+                    [&] { showPage(Page::palette); });
         addAndMakeVisible(presetPanel);
         addAndMakeVisible(orchestrationPanel);
+        addAndMakeVisible(palettePanel);
         setupButton(panic, "Panic", "Send note-offs and clear held triggers.", [&] { processor.panic(); keyboard.releaseAll(); });
         panic.setColour(juce::TextButton::buttonColourId, orange.darker(0.55f));
         caption(mainDisplay, "Ready");
@@ -673,7 +677,8 @@ public:
         refreshMapping(processor.readSettings());
         refreshHistory();
         keyboardView.setViewPosition(keyboard.positionOf(48), 0);
-        showPage(p.orchestrationSession().pageOpen ? Page::orchestration : Page::performance);
+        showPage(p.readPalette().pageOpen ? Page::palette
+                 : p.orchestrationSession().pageOpen ? Page::orchestration : Page::performance, false);
         juce::Desktop::getInstance().addFocusChangeListener(this);
     }
 
@@ -688,6 +693,13 @@ public:
 
     void poll()
     {
+        const auto palette = processor.readPalette();
+        if (palette.pageOpen != (page == Page::palette))
+        {
+            showPage(palette.pageOpen ? Page::palette : Page::performance, false);
+            return;
+        }
+        if (page == Page::palette) palettePanel.refresh(palette);
         pollSettingLearn();
         const auto state = processor.presetState();
         const auto& config = state.preset.settings;
@@ -828,7 +840,7 @@ public:
     {
         auto body = getLocalBounds().reduced(20, 14);
         auto header = body.removeFromTop(64);
-        auto headerButtons = header.removeFromRight(562).reduced(0, 13);
+        auto headerButtons = header.removeFromRight(632).reduced(0, 13);
         auto wordmark = header.withTrimmedLeft(14);
         brand.setBounds(wordmark.removeFromTop(34));
         subtitle.setBounds(wordmark.removeFromTop(19));
@@ -837,6 +849,8 @@ public:
         settingsButton.setBounds(headerButtons.removeFromRight(101));
         headerButtons.removeFromRight(8);
         orchestrationButton.setBounds(headerButtons.removeFromRight(121));
+        headerButtons.removeFromRight(8);
+        paletteButton.setBounds(headerButtons.removeFromRight(72));
         headerButtons.removeFromRight(8);
         presetsButton.setBounds(headerButtons);
         cancelMidi.setBounds(headerButtons.removeFromRight(105));
@@ -848,6 +862,7 @@ public:
         if (page == Page::presets) presetPanel.setBounds(body);
         else if (page == Page::settings) layoutSettings(body);
         else if (page == Page::orchestration) orchestrationPanel.setBounds(body);
+        else if (page == Page::palette) palettePanel.setBounds(body);
         else layoutPerformance(body);
     }
 
@@ -929,6 +944,7 @@ private:
     void updateSubtitle()
     {
         juce::String text = page == Page::orchestration ? "MIDI ORCHESTRATION" : "MIDI CHORD GENERATOR";
+        if (page == Page::palette) text = "MELODY VARIATIONS";
         if (learningTarget != khord::MidiTarget::count)
             text = "Move a control or play a note";
         subtitle.setText(text, juce::dontSendNotification);
@@ -1299,17 +1315,22 @@ private:
         mappingStatus.setText("Mapping saved.", juce::dontSendNotification);
     }
 
-    void showPage(Page next)
+    void showPage(Page next, bool rememberPalettePage = true)
     {
         stopSettingLearn();
         if (next != Page::performance) release();
         if (next != Page::settings) processor.armLearn(false);
+        const bool palettePage = next == Page::palette;
+        auto saved = juce::Result::ok();
+        if (rememberPalettePage && palettePage != (page == Page::palette))
+            saved = processor.changePalette([palettePage](auto& state) { state.pageOpen = palettePage; });
         page = next;
         processor.orchestrationSession().pageOpen = page == Page::orchestration;
         updateSubtitle();
         if (page == Page::presets) presetPanel.refresh();
         layoutVisibility();
         poll();
+        if (saved.failed() && palettePage) palettePanel.report(saved.getErrorMessage(), true);
     }
 
     void layoutVisibility()
@@ -1319,9 +1340,11 @@ private:
         settingsButton.setVisible(performance);
         presetsButton.setVisible(performance && learningTarget == khord::MidiTarget::count);
         orchestrationButton.setVisible(performance);
+        paletteButton.setVisible(performance);
         back.setVisible(!performance);
         presetPanel.setVisible(page == Page::presets);
         orchestrationPanel.setVisible(page == Page::orchestration);
+        palettePanel.setVisible(page == Page::palette);
         const bool showHarmony = performance && harmonySection.getToggleState();
         const bool showReadout = performance && readoutSection.getToggleState();
         const bool showPlay = performance && playSection.getToggleState();
@@ -1505,7 +1528,7 @@ private:
 
     PerformanceProcessor& processor;
     HardwareLook look;
-    juce::TextButton settingsButton, presetsButton, orchestrationButton, back, panic, lo, hi, apply, remove, learn, addMapping;
+    juce::TextButton settingsButton, presetsButton, orchestrationButton, paletteButton, back, panic, lo, hi, apply, remove, learn, addMapping;
     juce::Label brand, subtitle, mainDisplay, noteDisplay, legend, transposeLabel, mappingHeader, mappingStatus, mappingHint;
     Field keyboardMode, mode, tonic, scale, quality, inversion, inputChannel, outputChannel, bassRegister, displayScale, globalSwitch;
     juce::TableListBox mappingTable;
@@ -1541,6 +1564,7 @@ private:
     juce::Viewport keyboardView;
     PresetPanel presetPanel;
     OrchestrationPanel orchestrationPanel;
+    PalettePanel palettePanel;
     juce::TooltipWindow tooltips { this, 650 };
     juce::Rectangle<int> surface, display;
     khord::ChordSnapshot snapshot;
