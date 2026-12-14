@@ -3,6 +3,12 @@
 Khord is a MIDI-only VST3. Route its MIDI output to a separate instrument
 track in a host that exposes VST3 event output.
 
+Open **Palette** and drop a MIDI melody. Drag or save **Retrograde**,
+**Inversion**, **Augmented**, **Diminished**, and **Heroic**, **Sinister**,
+**Major**, or **Minor** harmonizations. The source and settings are embedded
+in saved projects and recalled from the last local workspace in fresh
+instances. [Melody Palette workflow](../UI_SPEC.md#melody-palette)
+
 Turn on **Progression** above the chord suggestions to choose an ending and
 a length from one to ten chords. **Reset count** starts a new cycle, and the
 count also wraps when you play the last chord. Right-click a performance
@@ -37,18 +43,21 @@ and sustain, to all 16 output channels. [Divisi](../CHORD_ENGINE.md#divisi) · [
 | Linux ARM64 | [ARM64 archive](Khord-0.2.0-Linux-aarch64.tar.gz) | CTest and installer smoke test passed on Ubuntu 22.04 ARM64. |
 | Windows x64 | [Windows Setup](Khord-0.2.0-Windows-x64.exe) | CTest and installer smoke test passed on Windows Server 2022 x64. Installer unsigned. |
 
-The project owner previously verified MIDI routing in Windows Cubase.
-Automated tests cover opening a new editor for the same instance, keeping
-arrangements separate between instances, and MIDI note timing on history
-pause and resume. Orchestration drag and drop onto a DAW track still needs
-host verification. Other remaining Cubase checks include Progression and
+The project owner previously verified live MIDI routing in Windows Cubase.
+The Palette's eight MIDI exports and state recall passed the automated
+tests. A local macOS VST3 host smoke test confirmed recall from the packaged
+plug-in. Native Palette and Orchestration drag onto DAW tracks remains
+untested in Cubase. Other remaining Cubase checks include Progression and
 MIDI Learn with physical hardware, Divisi, MIDI controller routing, mood
 suggestions, generated-MIDI recording, project reopen, transport, panic,
 and DPI.
 
 See [installation instructions](../docs/INSTALLING.md),
-[artifact checksums](SHA256SUMS), the [installer workflow run for a5677b8](https://github.com/ThePaulin/Khord/actions/runs/49168694145), and the
-[Cubase verification protocol](../docs/CUBASE_ROUTING_TEST.md).
+[artifact checksums](SHA256SUMS), the
+[Windows and Linux installer jobs for 255576a](https://github.com/ThePaulin/Khord/actions/runs/49392241144),
+and the [Cubase verification protocol](../docs/CUBASE_ROUTING_TEST.md).
+The macOS job was cancelled. The macOS installer was built and verified
+locally from the same source commit.
 
 The installers are published under the [GNU Affero General Public License,
 version 3](../LICENSE). [Corresponding source](../packaging/Corresponding-Source.txt)

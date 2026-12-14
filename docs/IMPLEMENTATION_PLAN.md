@@ -11,6 +11,7 @@
 | 7. Offline orchestration | Implemented and locally tested. Native drag and file dialogs inside a DAW remain manual checks. | [Workflow](../UI_SPEC.md#orchestration), [acceptance checks](../TESTING.md#orchestration-acceptance) |
 | 8. Progression suggestions | Implemented and locally tested. | [Chord behavior](../CHORD_ENGINE.md#progression-suggestions), [acceptance checks](../TESTING.md#progression-and-midi-learn-acceptance) |
 | 9. MIDI Learn | Implemented and locally tested. Physical hardware and Cubase checks remain open. | [MIDI behavior](../CHORD_ENGINE.md#midi-learn), [acceptance checks](../TESTING.md#progression-and-midi-learn-acceptance) |
+| 10. Melody Palette | Implemented. Tests passed on macOS, Windows and both Linux architectures. Native drag into a DAW still needs host verification. | [Palette workflow and research](../UI_SPEC.md#melody-palette), [acceptance checks](../TESTING.md#melody-palette-acceptance), [installers](../release/README.md) |
 
 The project owner approved editor and later milestone implementation while
 the Windows Cubase check was pending. The probe retains its distinct VST3
