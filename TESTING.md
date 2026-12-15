@@ -78,3 +78,14 @@
 - In a DAW, drop a file from the OS file manager. Drag a transformed melody
   and a harmonization onto DAW tracks and compare them with saved copies.
   Verify that each DAW exposes both parts of the multitrack harmony file.
+
+## MIDI preview and editing
+
+The processor suite auditions both pages through their Play controls.
+It checks sample offsets across tempo changes, shared and per-voice routing,
+pause and resume, score solo, editor selection during playback, and note
+cleanup on stop, replacement, panic and host transport changes. It also
+checks edited playback against file events, including the Palette drag
+payload, and tests state recall and regeneration. See
+[MIDI preview verification](docs/MIDI_PREVIEW_RESULTS.md) for results and
+the manual DAW procedure.

@@ -5,7 +5,7 @@ Critical gate: verify JUCE VST3 event input/output buses and Cubase routing. A p
 
 Use versioned state schema, validate imported presets, atomic file replacement, migration tests. Host state includes current parameters/mappings, not active notes; history persistence is not required for v1. Separate global preferences from per-preset settings; per-switch behavior is preset data. No external dependencies beyond justified pinned libraries. Build Windows x64 via CMake/MSVC; add CI if available. Verify licensing and redistribution conditions.
 
-## Offline orchestration
+## Orchestration generation
 
 The editor hands pitched notes and tick resolution to a pure C++ arranger.
 It ranks simultaneous pitches into up to four source voices, carries sustained
@@ -34,7 +34,7 @@ state and the editor, and fence out callbacks from before a control edit or
 preset recall. Loading state restores settings and assignments with a fresh
 progression count.
 
-## Offline Melody Palette
+## Melody Palette generation
 
 The Palette uses the Orchestration MIDI parser and a pure C++ transformation
 and harmonization engine. JUCE writes melody variants as type 0 MIDI and

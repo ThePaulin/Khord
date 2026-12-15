@@ -41,8 +41,7 @@ become available.
    previews, bypass, and host stop and seek. Check the recording or MIDI
    monitor for paired notes.
 
-No DAW validation was performed for this milestone. Cubase compatibility
-for preview and routing remains pending.
+DAW validation, including Windows Cubase preview and routing, remains pending.
 
 ## Milestone 2 · Note editing and MIDI export
 
@@ -70,3 +69,29 @@ Tests cover both recall paths and generation changes on each page.
 The note editor, full-score lanes and Palette cards were checked using
 captures from the macOS JUCE interface. Native DAW drag reception, a real
 instrument routing test, and Windows display scaling remain manual checks.
+
+## 0.3.0 release build
+
+The macOS universal Release build passed all seven CTest suites. The
+processor suite also passed under both arm64 and x86_64 (Rosetta).
+The expanded package's VST3 matches the Release bundle byte for byte,
+provides arm64 and x86_64 slices, reports 0.3.0, and passes strict ad-hoc
+signature verification. A macOS VST3 host harness ran both slices from
+the expanded package. It opened the Palette editor, auditioned an edited
+harmonization in Shared Preview and Per-Voice Routing, checked the accessible
+bar and beat, observed Stop note-offs, and verified project state recall and
+silent audio. The native package-install attempt used an isolated disk image
+and stopped at macOS Installer's administrator requirement.
+
+Both Ubuntu 22.04 Release builds passed all seven CTest suites. The Linux
+packaging workflow installed each archive twice into an isolated destination
+and compared the installed VST3 to the packaged module. The archives were
+then inspected for the expected ELF architecture, 0.3.0 VST3 metadata,
+executable installer and license files. The x86-64 run used the x86-64
+environment in Docker Desktop on Apple Silicon.
+
+The Windows workflow could not be started from this checkout. The existing
+0.2.0 Windows x64 Setup
+remains in the release folder with the earlier feature set.
+Windows 0.3.0 build, payload inspection, installation and DAW checks remain
+pending. The SHA-256 manifest covers every installer in the release folder.
