@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <deque>
 #include <map>
+#include <tuple>
 
 namespace khord::orchestration
 {
@@ -110,7 +111,50 @@ Sketch fromHistory(const HistorySnapshot& history)
     return sketch;
 }
 
-bool writeScore(juce::OutputStream& stream, const Sketch& sketch, const std::vector<Part>& parts, int selectedPart)
+std::size_t partSlot(const std::vector<Part>& parts, std::size_t index)
+{
+    const auto& part = parts[index];
+    const auto role = static_cast<std::size_t>(part.voice) * 3;
+    if (!part.doubling) return role;
+    const auto earlier = std::count_if(parts.begin(), parts.begin() + static_cast<std::ptrdiff_t>(index),
+        [&](const Part& other) { return other.doubling && other.voice == part.voice; });
+    return role + 1 + static_cast<std::size_t>(earlier);
+}
+
+std::vector<Note> noteIntervals(const std::vector<Note>& notes)
+{
+    auto ordered = notes;
+    std::stable_sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b)
+    {
+        return std::tie(a.pitch, a.start) < std::tie(b.pitch, b.start);
+    });
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < ordered.size();)
+    {
+        auto note = ordered[i++];
+        while (i < ordered.size() && ordered[i].pitch == note.pitch && ordered[i].start < note.end)
+            note.end = std::max(note.end, ordered[i++].end);
+        ordered[count++] = note;
+    }
+    ordered.resize(count);
+    std::stable_sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) { return a.start < b.start; });
+    return ordered;
+}
+
+std::vector<Note> soundingNotes(const Part& part, const NoteEdit& edit)
+{
+    if (edit) return *edit;
+    auto notes = part.notes;
+    for (auto& note : notes)
+    {
+        note.pitch = voicedPitch(part, note.pitch);
+        note.velocity = std::clamp(note.velocity + part.velocityOffset, 1, 127);
+    }
+    return notes;
+}
+
+bool writeScore(juce::OutputStream& stream, const Sketch& sketch, const std::vector<Part>& parts,
+                int selectedPart, const PartEdits& edits)
 {
     if (parts.empty() || parts.size() > 15 || selectedPart < -1 || selectedPart >= static_cast<int>(parts.size()))
         return false;
@@ -129,12 +173,10 @@ bool writeScore(juce::OutputStream& stream, const Sketch& sketch, const std::vec
         juce::MidiMessageSequence track;
         track.addEvent(juce::MidiMessage::textMetaEvent(3, juce::String(instrument.name) + " - " + roleName(part)));
         track.addEvent(juce::MidiMessage::programChange(channel, instrument.program));
-        for (const auto& note : part.notes)
+        for (const auto& note : noteIntervals(soundingNotes(part, edits[partSlot(parts, static_cast<std::size_t>(index))])))
         {
-            const int pitch = voicedPitch(part, note.pitch);
-            const int velocity = std::clamp(note.velocity + part.velocityOffset, 1, 127);
-            track.addEvent(juce::MidiMessage::noteOn(channel, pitch, static_cast<juce::uint8>(velocity)), note.start);
-            track.addEvent(juce::MidiMessage::noteOff(channel, pitch), note.end);
+            track.addEvent(juce::MidiMessage::noteOn(channel, note.pitch, static_cast<juce::uint8>(note.velocity)), note.start);
+            track.addEvent(juce::MidiMessage::noteOff(channel, note.pitch), note.end);
         }
         file.addTrack(track);
     }

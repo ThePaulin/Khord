@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/History.h"
-#include "engine/Orchestration.h"
+#include "MidiLane.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
 namespace khord::orchestration
@@ -14,6 +14,8 @@ struct Sketch
 };
 
 class DragExports;
+using PartEdits = std::array<NoteEdit, 15>;
+std::size_t partSlot(const std::vector<Part>&, std::size_t index);
 
 // Message-thread state shared by successive editors of one plug-in instance.
 struct Session
@@ -21,6 +23,9 @@ struct Session
     Sketch sketch;
     std::vector<Part> parts;
     Options options;
+    PartEdits edits;
+    preview::Routing routing;
+    int selected = -1;
     juce::String sourceName, sourceStem, status;
     std::shared_ptr<DragExports> dragExports;
     bool statusIsError = false;
@@ -29,5 +34,7 @@ struct Session
 
 juce::Result readSketch(juce::InputStream&, Sketch&);
 Sketch fromHistory(const HistorySnapshot&);
-bool writeScore(juce::OutputStream&, const Sketch&, const std::vector<Part>&, int selectedPart = -1);
+std::vector<Note> soundingNotes(const Part&, const NoteEdit& = {});
+std::vector<Note> noteIntervals(const std::vector<Note>&);
+bool writeScore(juce::OutputStream&, const Sketch&, const std::vector<Part>&, int selectedPart = -1, const PartEdits& edits = {});
 }

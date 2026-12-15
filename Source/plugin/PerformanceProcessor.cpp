@@ -20,6 +20,7 @@ PerformanceProcessor::PerformanceProcessor(juce::File preferences)
 void PerformanceProcessor::prepareToPlay(double rate, int)
 {
     engine.prepare(rate);
+    previewRate = rate > 0 ? rate : 48000;
     // Three MIDI bytes, a sample position and a length per event in JUCE's buffer.
     largeMidiOutput.ensureSize(vstEventLimit * 9);
     transferredMidiStorage = false;
@@ -434,6 +435,7 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
     }
     if (progressionResetPending.exchange(false)) engine.resetProgression();
 
+    const bool previouslyPlaying = wasPlaying;
     const bool transport = transportChanged(block);
     const bool requested = panicPending.exchange(false);
     const bool overflow = uiOverflow.exchange(false);
@@ -452,6 +454,7 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
             input[count++] = queued[read];
     readIndex.store(end, std::memory_order_release);
 
+    bool midiPanic = false;
     if (!bypassed && !overflow)
     {
         std::size_t inspected = 0;
@@ -504,7 +507,11 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
                 physicalDown[id] = pressed;
             }
             else if (!event.isController()) continue;
-            else if (event.isPanicController()) physicalDown.fill(false);
+            else if (event.isPanicController())
+            {
+                physicalDown.fill(false);
+                midiPanic = true;
+            }
             else
             {
                 const bool captured = captureSetting(midiAddresses + id);
@@ -519,7 +526,8 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
             input[count++] = event;
         }
     }
-    if (!engine.process(input.data(), count, output, flush, block))
+    const bool accepted = engine.process(input.data(), count, output, flush, block);
+    if (!accepted)
     {
         capturedNotes.fill(false);
         physicalDown.fill(false);
@@ -529,27 +537,50 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
         [](const khord::Event& event) { return !event.isController(); }));
     const std::size_t controllerChannels = applied.settings.divisi ? khord::midiChannels : 1;
     const auto eventCount = noteCount + (output.size - noteCount) * controllerChannels;
+    auto noteSlots = vstEventLimit - nDeferredOutput;
+    const auto previewCount = preview.render(block, previewRate,
+        flush || midiPanic || !accepted || (!previouslyPlaying && wasPlaying),
+        previewEvents.data(), noteSlots - std::min(noteSlots, noteCount));
+    noteSlots -= previewCount;
     midi.clear();
     // The VST3 adapter reuses its MIDI buffer. Give it preallocated storage
     // on the first burst that exceeds its normal 2048-byte reserve.
-    if (!transferredMidiStorage && eventCount + nDeferredOutput > khord::EventOutput::chordCapacity)
+    if (!transferredMidiStorage && eventCount + nDeferredOutput + previewCount > khord::EventOutput::chordCapacity)
     {
         midi.swapWith(largeMidiOutput);
         transferredMidiStorage = true;
     }
-    const auto write = [&midi](const khord::Event& event, int sample)
+    const auto write = [&](const khord::Event& event, int sample, bool fromPreview)
     {
+        if (!event.isController())
+        {
+            const auto address = (event.status & 15) * 128 + event.note;
+            auto& own = fromPreview ? previewNotes[address] : liveNotes[address];
+            const bool other = fromPreview ? liveNotes[address] : previewNotes[address];
+            own = (event.status & 0xf0) == 0x90 && event.velocity != 0;
+            if (other) return; // Keep a shared channel/pitch sounding until both sources release it.
+        }
         const std::uint8_t bytes[] {event.status, event.note, event.velocity};
         midi.addEvent(bytes, 3, sample);
     };
-    for (std::size_t i = 0; i < nDeferredOutput; ++i) write(deferredOutput[i], 0);
-    auto noteSlots = vstEventLimit - nDeferredOutput;
+    std::size_t previewIndex = 0;
+    const auto through = [&](int sample)
+    {
+        while (previewIndex < previewCount && previewEvents[previewIndex].sample <= sample)
+        {
+            const auto& event = previewEvents[previewIndex++];
+            write(event, event.sample, true);
+        }
+    };
+    through(0);
+    for (std::size_t i = 0; i < nDeferredOutput; ++i) write(deferredOutput[i], 0, false);
     // Reserve room for every note event before writing controllers. If a dense
     // panic needs another callback, defer only its excess note events.
     auto controllerSlots = noteSlots - std::min(noteCount, noteSlots);
     nDeferredOutput = 0;
     for (auto event = output.events.begin(); event != endOfOutput; ++event)
     {
+        through(event->sample);
         if (event->isController())
         {
             // Deliver each CC to every Divisi part or drop the entire copy
@@ -562,7 +593,7 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
                 for (int channel = 0; channel < khord::midiChannels; ++channel)
                 {
                     controller.status = static_cast<std::uint8_t>(0xb0 | channel);
-                    write(controller, event->sample);
+                    write(controller, event->sample, false);
                 }
                 continue;
             }
@@ -573,8 +604,9 @@ void PerformanceProcessor::run(juce::AudioBuffer<float>& audio, juce::MidiBuffer
             continue;
         }
         else --noteSlots;
-        write(*event, event->sample);
+        write(*event, event->sample, false);
     }
+    through(block - 1);
     publishMidiValues(engine.baseSettings());
     snapshots.publish(engine.snapshot());
     const auto revision = engine.historyRevision();

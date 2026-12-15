@@ -1,12 +1,19 @@
 #pragma once
 
 #include "OrchestrationMidi.h"
+#include "PreviewControls.h"
+#include "MidiNoteEditor.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+
+class PerformanceProcessor;
 
 class OrchestrationPanel final : public juce::Component, public juce::FileDragAndDropTarget
 {
 public:
-    explicit OrchestrationPanel(khord::orchestration::Session&);
+    explicit OrchestrationPanel(PerformanceProcessor&);
+    int contentHeight() const;
+    std::function<void()> layoutChanged;
+    void updatePlayback(khord::preview::Position);
     ~OrchestrationPanel() override;
     void setHistory(const khord::HistorySnapshot&);
     void paint(juce::Graphics&) override;
@@ -35,6 +42,12 @@ private:
     void useHistory();
     void regenerate();
     void refreshScore();
+    void play(int part, bool continueScore = false);
+    void refreshRouting();
+    void selectPart(int);
+    void openNoteEditor();
+    void updateTimeline();
+    void replaceSource();
     void exportMidi(int part);
     void dragMidi(int part, juce::Component& source);
     juce::String midiFilename(int part) const;
@@ -42,9 +55,16 @@ private:
     void report(const juce::String&, bool error = false);
 
     khord::HistorySnapshot history;
+    PerformanceProcessor& processor;
     khord::orchestration::Session& session;
+    PreviewControls playback;
+    MidiNoteEditor noteEditor;
+    std::array<MidiNoteEditor::History, 15> editHistory;
+    juce::TextButton playScore;
+    khord::preview::Position position;
+    int endTick = 1;
     std::vector<std::unique_ptr<PartRow>> rows;
-    juce::Label sourceHeading, sourceName, moodHeading, moodDescription, partsHeading, emptyScore, status;
+    juce::Label sourceHeading, sourceName, moodHeading, moodDescription, partsHeading, emptyScore, status, channelHeading;
     juce::TextButton browse, useCaptured, exportScore;
     DragButton dragScore;
     juce::ToggleButton doubling, counter;

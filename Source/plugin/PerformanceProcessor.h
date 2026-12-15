@@ -7,6 +7,7 @@
 #include "PresetStore.h"
 #include "OrchestrationMidi.h"
 #include "PaletteMidi.h"
+#include "MidiPreview.h"
 
 #include <mutex>
 
@@ -82,6 +83,7 @@ public:
     khord::presets::EditorSize readEditorSize() const;
     void saveEditorSize(khord::presets::EditorSize);
     khord::orchestration::Session& orchestrationSession() noexcept { return orchestration; }
+    khord::preview::Player& midiPreview() noexcept { return preview; }
     khord::palette::State readPalette() const;
     juce::Result changePalette(const std::function<void(khord::palette::State&)>&);
     std::shared_ptr<khord::palette::DragDirectory> paletteDragDirectory();
@@ -132,6 +134,10 @@ private:
     // JUCE's VST3 conversion accepts at most 2048 events per callback.
     static constexpr std::size_t vstEventLimit = 2048;
     std::array<khord::Event, khord::EventOutput::noteCapacity - vstEventLimit> deferredOutput {};
+    khord::preview::Player preview;
+    std::array<khord::Event, vstEventLimit> previewEvents {};
+    std::array<bool, khord::preview::Player::addresses> liveNotes {}, previewNotes {};
+    double previewRate = 48000;
     std::size_t nDeferredOutput = 0;
     bool wasPlaying = false;
     juce::Optional<juce::int64> expectedPosition;

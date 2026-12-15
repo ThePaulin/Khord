@@ -9,3 +9,5 @@
 8. Cadence-aware progression suggestions, live chord counting, and manual and automatic reset.
 9. MIDI Learn for performance controls, with conflict confirmation, state restoration, and refreshed installers.
 10. Offline Melody Palette with MIDI import and export, four melodic transformations, four harmonizations, and workspace recall.
+11. Host-routed MIDI previews for Palette and Orchestration, with synchronized playback position and solo.
+12. Shared note editor, edit-aware preview and export, and refreshed installers. [Verification](docs/MIDI_PREVIEW_RESULTS.md)

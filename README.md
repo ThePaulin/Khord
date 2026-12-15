@@ -36,8 +36,8 @@ Open **Orchestration** and drop a `.mid` or `.midi` file onto the page,
 browse for one, or use Khord’s chord history. Choose **Full**, **Thin**,
 **Dark**, **Bright**, **Warm**, or **Airy** for different instrument
 combinations and registers. Adjust the instrument on any part, toggle
-doubling and countermelody, and save or drag a single part or the full
-multitrack MIDI score into your DAW. Reopening the same plug-in window keeps
+doubling and countermelody, and select a part to edit its notes. Use **Play Score** or solo a part,
+then save or drag a single part or the full edited score into your DAW. Reopening the same plug-in window keeps
 the arrangement for the project session. In Performance, use **Replay all**,
 **Pause**, and **Resume** to control chord history playback.
 [Orchestration workflow](UI_SPEC.md#orchestration)
@@ -45,9 +45,14 @@ the arrangement for the project session. In Performance, use **Replay all**,
 Open **Palette** and drop a MIDI melody or choose **Browse MIDI**. Khord
 generates **Retrograde**, **Inversion**, **Augmented**, **Diminished**,
 and four harmonizations in **Heroic**, **Sinister**, **Major**, and **Minor**.
-Drag any card's MIDI to a track or choose **Save**. The Palette restores its
-melody and settings from the saved project or your last local workspace.
+Choose a card to edit its notes, select **Play** to audition it, or export it
+with **Save** or **Drag MIDI**. The Palette restores its source, settings,
+and edits from the saved project or your last local workspace.
 [Melody Palette workflow](UI_SPEC.md#melody-palette)
+
+Both pages preview through the DAW's MIDI routing. Use **Shared Preview**
+for one instrument or assign individual channels with **Per-Voice Routing**.
+[Preview and editing controls](UI_SPEC.md#midi-previews-and-note-editing)
 
 - [Milestone status and evidence](docs/IMPLEMENTATION_PLAN.md)
 - [Build instructions and dependency pins](docs/BUILDING.md)

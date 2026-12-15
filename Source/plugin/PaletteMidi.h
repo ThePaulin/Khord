@@ -6,7 +6,12 @@
 namespace khord::palette
 {
 inline constexpr int maxMidiBytes = 1024 * 1024;
-inline constexpr int maxStateBytes = (maxMidiBytes + 2) / 3 * 4 + 4096;
+inline constexpr int layerSlots = 12; // Four transforms and four harmonizations with two layers each.
+inline constexpr int noteBytes = 10;
+inline constexpr int layerStateBytes = ((static_cast<int>(maxEditedNotes) * noteBytes + 2) / 3) * 4;
+inline constexpr int maxStateBytes = (maxMidiBytes + 2) / 3 * 4 + layerSlots * layerStateBytes + 8192;
+using LayerEdits = std::array<NoteEdit, layerSlots>;
+constexpr std::size_t layerSlot(std::size_t card, int layer) { return card < 4 ? card : 4 + (card - 4) * 2 + layer; }
 
 struct Source
 {
@@ -20,6 +25,8 @@ struct State
 {
     std::shared_ptr<const Source> source;
     Options options;
+    LayerEdits edits;
+    preview::Routing routing;
     bool pageOpen = false;
 };
 

@@ -39,7 +39,7 @@ progression count.
 The Palette uses the Orchestration MIDI parser and a pure C++ transformation
 and harmonization engine. JUCE writes melody variants as type 0 MIDI and
 harmonizations as type 1 MIDI with separate melody and harmony tracks.
-Generation, previews, file export and native drop run on the editor thread.
+Generation, preview preparation, file export and native drop run on the editor thread.
 
 The processor keeps an immutable snapshot of the original MIDI, a parsed
 sketch, and the current options. The project JSON has an optional versioned
@@ -48,3 +48,24 @@ The last edited workspace is also replaced atomically in a local Palette
 file. Loading a project takes precedence and leaves the local workspace
 available for fresh instances. Both state paths are bounded. The audio
 callback does not read or write Palette state.
+
+## Preview scheduling and editable lanes
+
+Each page builds a preview plan on the message thread from the same note
+lanes and conductor used for MIDI export. It resolves tempo and meter,
+normalizes overlapping notes at each routed MIDI address, and prepares
+ordered events and note intervals. A three-slot mailbox swaps plan storage
+between the message and processing threads. The processing thread schedules
+MIDI within blocks, publishes a lightweight position snapshot, and tracks
+each preview address independently of the live engine. The adapter shares
+the existing VST3 event budget and protects live note output. Owned preview
+notes are released on cancellation, and a paused or soloed score can chase
+the notes active at its position.
+
+The note editor works with sounding-pitch overrides for each generated lane.
+Palette persists its layer overrides and preview routing in workspace schema
+version 2. A missing override uses generated notes and an empty override
+represents a deliberately silent layer. Orchestration keeps overrides
+and routing in the instance session, keyed by voice role and doubling order.
+Save and external file drag use the same serializers. Imported source
+material remains available to regenerate and reset the working lanes.

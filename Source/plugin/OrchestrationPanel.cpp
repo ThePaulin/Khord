@@ -1,9 +1,11 @@
 #include "OrchestrationPanel.h"
+#include "PerformanceProcessor.h"
 
 #include <algorithm>
 
 namespace
 {
+namespace preview = khord::preview;
 namespace orch = khord::orchestration;
 const juce::Colour ivory(0xffe6d9bd), charcoal(0xff292a2b), amber(0xffffb340), teal(0xff49c5b1);
 const juce::Colour violet(0xffbba0e8), blue(0xff9bc6fb), orange(0xffe77735);
@@ -67,26 +69,34 @@ void OrchestrationPanel::DragButton::mouseDrag(const juce::MouseEvent& event)
 class OrchestrationPanel::PartRow final : public juce::Component
 {
 public:
-    PartRow(orch::Part& p, int end, int quarter, int low, int high, std::function<void()> exportPart,
-            std::function<void(juce::Component&)> dragPart)
-        : part(p), roll(p, end, quarter, low, high)
+    PartRow(orch::Part& p, int quarter, std::function<void()> exportPart,
+            std::function<void(juce::Component&)> dragPart, std::function<void()> soloPart,
+            std::function<void(int)> changeChannel, std::function<void()> changeInstrument,
+            std::function<void()> selectPart)
+        : part(p), roll(p, quarter), select(std::move(selectPart))
     {
         int id = 1;
         for (const auto& option : orch::instruments) instrument.addItem(option.name, id++);
         instrument.setSelectedId(static_cast<int>(part.instrument) + 1, juce::dontSendNotification);
-        instrument.onChange = [this]
+        instrument.onChange = [this, changeInstrument]
         {
             const int selected = instrument.getSelectedId();
             if (selected > 0) part.instrument = static_cast<std::size_t>(selected - 1);
             updatePart();
             roll.repaint();
+            changeInstrument();
         };
-        label(role, orch::roleName(part), 13);
+        button(role, orch::roleName(part), "Open this part in the MIDI note editor.", select);
         button(save, "Export", "Export this part as a MIDI file.", std::move(exportPart));
         drag.setButtonText("Drag MIDI");
         drag.setMouseCursor(juce::MouseCursor::DraggingHandCursor);
         drag.startDrag = std::move(dragPart);
+        button(solo, "Solo", "Preview only this part on the score timeline.", std::move(soloPart));
+        PreviewControls::fillChannels(channel, juce::String(orch::roleName(part)) + " preview MIDI channel");
+        channel.onChange = [this, changeChannel] { changeChannel(channel.getSelectedId()); };
         updatePart();
+        addAndMakeVisible(solo);
+        addAndMakeVisible(channel);
         addAndMakeVisible(instrument);
         addAndMakeVisible(role);
         addAndMakeVisible(roll);
@@ -94,13 +104,66 @@ public:
         addAndMakeVisible(drag);
     }
 
+    juce::Rectangle<int> channelBounds() const { return channel.getBounds().translated(getX(), getY()); }
+
+    void setRouting(int midiChannel, bool editable)
+    {
+        channel.setSelectedId(midiChannel, juce::dontSendNotification);
+        channel.setEnabled(editable);
+    }
+
+    void setPosition(preview::Position next, bool soloed)
+    {
+        if (position.tick == next.tick && position.mode == next.mode && isSolo == soloed) return;
+        position = next;
+        isSolo = soloed;
+        solo.setButtonText(isSolo ? "Solo on" : "Solo");
+        repaint(roll.getBounds());
+    }
+
+    void setNotes(std::vector<orch::Note> notes, int end)
+    {
+        roll.notes = std::move(notes);
+        roll.endTick = end;
+        roll.repaint();
+    }
+
+    void setSelected(bool active)
+    {
+        selected = active;
+        role.setToggleState(active, juce::dontSendNotification);
+        repaint();
+    }
+
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (event.mods.isLeftButtonDown() && !event.mouseWasDraggedSinceMouseDown()) select();
+    }
+
+    void paintOverChildren(juce::Graphics& g) override
+    {
+        if (selected)
+        {
+            g.setColour(ivory);
+            g.drawRoundedRectangle(getLocalBounds().reduced(0, 2).toFloat(), 4, 1.5f);
+        }
+        if (position.mode == preview::Mode::stopped) return;
+        const auto area = roll.getBounds();
+        const auto x = juce::roundToInt(area.getX() + 2 + (area.getWidth() - 4)
+            * std::clamp(position.tick / roll.endTick, 0.0, 1.0));
+        g.setColour(amber);
+        g.drawVerticalLine(x, static_cast<float>(area.getY()), static_cast<float>(area.getBottom()));
+    }
+
     void resized() override
     {
         auto row = getLocalBounds().reduced(0, 5);
-        instrument.setBounds(row.removeFromLeft(125).withTrimmedRight(8));
-        role.setBounds(row.removeFromLeft(129).withTrimmedRight(6));
+        instrument.setBounds(row.removeFromLeft(109).withTrimmedRight(8));
+        role.setBounds(row.removeFromLeft(112).withTrimmedRight(6));
         drag.setBounds(row.removeFromRight(80).withTrimmedLeft(7));
         save.setBounds(row.removeFromRight(65).withTrimmedLeft(7));
+        solo.setBounds(row.removeFromRight(62).withTrimmedLeft(6));
+        channel.setBounds(row.removeFromRight(59).withTrimmedLeft(6));
         roll.setBounds(row);
     }
 
@@ -108,8 +171,7 @@ private:
     class Roll final : public juce::Component
     {
     public:
-        Roll(const orch::Part& p, int end, int beat, int low, int high)
-            : part(p), endTick(end), ticksPerQuarter(beat), lowest(low), highest(high)
+        Roll(const orch::Part& p, int beat) : part(p), ticksPerQuarter(beat)
         {
             setAccessible(false);
             setInterceptsMouseClicks(false, false);
@@ -129,17 +191,16 @@ private:
             const auto colour = part.voice == orch::Voice::counter ? orange : part.doubling ? violet
                 : part.voice == orch::Voice::bass ? blue : teal;
             g.setColour(colour);
-            for (const auto& note : part.notes)
+            for (const auto& note : notes)
             {
-                const int pitch = std::clamp(orch::voicedPitch(part, note.pitch), lowest, highest);
-                const float y = 2 + (area.getHeight() - 6) * static_cast<float>(highest - pitch) / (highest - lowest);
+                const float y = 2 + (area.getHeight() - 6) * static_cast<float>(127 - note.pitch) / 127;
                 g.fillRect(2 + note.start * scale, y, std::max(1.0f, (note.end - note.start) * scale), 2.0f);
             }
         }
 
-    private:
         const orch::Part& part;
-        int endTick, ticksPerQuarter, lowest, highest;
+        int endTick = 1, ticksPerQuarter;
+        std::vector<orch::Note> notes;
     };
 
     void updatePart()
@@ -150,17 +211,22 @@ private:
         identify(instrument, name + " instrument", detail);
         identify(save, "Export " + name, "Export " + detail + " as a MIDI file.");
         identify(drag, "Drag MIDI for " + name, "Drag " + detail + " into your DAW as a MIDI file.");
+        identify(solo, "Solo " + detail, "Preview only this part.");
+        identify(role, "Edit " + name + " " + orch::roleName(part), "Open " + detail + " in the MIDI note editor.");
     }
 
     orch::Part& part;
     Roll roll;
-    juce::ComboBox instrument;
-    juce::Label role;
-    juce::TextButton save;
+    juce::ComboBox instrument, channel;
+    preview::Position position;
+    bool isSolo = false, selected = false;
+    juce::TextButton role, save, solo;
+    std::function<void()> select;
     DragButton drag;
 };
 
-OrchestrationPanel::OrchestrationPanel(orch::Session& s) : session(s)
+OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
+    : processor(p), session(p.orchestrationSession()), playback(p.midiPreview())
 {
     setName("Orchestration page");
     label(sourceHeading, "MIDI source", 18, true);
@@ -170,6 +236,8 @@ OrchestrationPanel::OrchestrationPanel(orch::Session& s) : session(s)
     label(moodDescription, orch::moodDescriptions.front(), 14);
     moodDescription.setJustificationType(juce::Justification::topLeft);
     label(partsHeading, "Instrument parts", 21, true);
+    label(channelHeading, "MIDI ch", 12, true);
+    channelHeading.setJustificationType(juce::Justification::centred);
     label(emptyScore, "Drop a MIDI sketch or use chord history to generate parts.", 15);
     emptyScore.setJustificationType(juce::Justification::centred);
     label(status, {}, 14);
@@ -223,6 +291,21 @@ OrchestrationPanel::OrchestrationPanel(orch::Session& s) : session(s)
     for (auto* item : std::array<juce::Component*, 14>{&sourceHeading, &sourceName, &browse, &useCaptured, &moodHeading,
              &mood, &moodDescription, &doubling, &counter, &partsHeading, &emptyScore, &exportScore, &dragScore, &status})
         addAndMakeVisible(*item);
+    button(playScore, "Play Score", "Preview the full score through the DAW's MIDI routing.", [this] { play(-1); });
+    addAndMakeVisible(playScore);
+    addAndMakeVisible(playback);
+    addAndMakeVisible(channelHeading);
+    addChildComponent(noteEditor);
+    noteEditor.setHasLayers(false, 0);
+    noteEditor.closed = [this] { selectPart(-1); };
+    playback.routingChanged = [this](bool perVoice, int channel)
+    {
+        auto& routing = session.routing;
+        routing.perVoice = perVoice;
+        routing.shared = channel;
+        processor.midiPreview().stopPage(false);
+        refreshRouting();
+    };
     refreshScore();
     updateStatus();
 }
@@ -276,9 +359,15 @@ void OrchestrationPanel::resized()
     dragScore.setBounds(header.removeFromRight(87).withTrimmedLeft(7));
     exportScore.setBounds(header.removeFromRight(137));
     partsHeading.setBounds(header.withTrimmedRight(6));
-    right.removeFromTop(9);
+    auto transport = right.removeFromTop(37).reduced(0, 2);
+    playScore.setBounds(transport.removeFromLeft(96).withTrimmedRight(8));
+    playback.setBounds(transport);
     emptyScore.setBounds(right.removeFromTop(rows.empty() ? 64 : 0));
+    const auto headings = right.removeFromTop(rows.empty() ? 0 : 17);
     for (auto& row : rows) row->setBounds(right.removeFromTop(rowHeight));
+    if (!rows.empty())
+        channelHeading.setBounds(rows.front()->channelBounds().withY(headings.getY()).withHeight(headings.getHeight()));
+    if (session.selected >= 0) noteEditor.setBounds(right.withTrimmedTop(7));
     repaint();
 }
 
@@ -331,6 +420,7 @@ void OrchestrationPanel::loadFile(const juce::File& file)
         report(result.getErrorMessage(), true);
         return;
     }
+    replaceSource();
     session.sourceStem = file.getFileNameWithoutExtension();
     session.sourceName = file.getFileName();
     regenerate();
@@ -339,21 +429,37 @@ void OrchestrationPanel::loadFile(const juce::File& file)
 void OrchestrationPanel::useHistory()
 {
     if (history.count == 0) return;
+    replaceSource();
     session.sketch = orch::fromHistory(history);
     session.sourceName = session.sourceStem = "Khord history";
     regenerate();
 }
 
+void OrchestrationPanel::replaceSource()
+{
+    selectPart(-1);
+    session.edits = {};
+    editHistory = {};
+}
+
 void OrchestrationPanel::regenerate()
 {
     if (session.sketch.notes.empty()) return;
+    processor.midiPreview().stopPage(false);
+    const auto oldSlot = session.selected < 0 ? -1
+        : static_cast<int>(orch::partSlot(session.parts, static_cast<std::size_t>(session.selected)));
     rows.clear();
     session.parts = orch::arrange(session.sketch.notes, session.sketch.ticksPerQuarter, session.options);
+    session.selected = -1;
+    for (std::size_t i = 0; oldSlot >= 0 && i < session.parts.size(); ++i)
+        if (orch::partSlot(session.parts, i) == static_cast<std::size_t>(oldSlot)) session.selected = static_cast<int>(i);
     refreshScore();
     const auto partCount = session.parts.size();
     const auto noteCount = session.sketch.notes.size();
+    const bool retainsEdits = std::any_of(session.edits.begin(), session.edits.end(), [](const auto& edit) { return edit != nullptr; });
     report(juce::String(static_cast<int>(partCount)) + (partCount == 1 ? " instrument part" : " instrument parts")
-           + " from " + juce::String(static_cast<int>(noteCount)) + (noteCount == 1 ? " source note" : " source notes") + ".");
+           + " from " + juce::String(static_cast<int>(noteCount)) + (noteCount == 1 ? " source note." : " source notes.")
+           + (retainsEdits ? " Note edits kept." : ""));
 }
 
 void OrchestrationPanel::refreshScore()
@@ -363,22 +469,117 @@ void OrchestrationPanel::refreshScore()
         sourceName.setText(session.sourceName, juce::dontSendNotification);
         identify(sourceName, "MIDI source name", session.sourceName);
     }
-    const auto& sketch = session.sketch;
-    int end = 1;
-    for (const auto& note : sketch.notes) end = std::max(end, note.end);
     for (std::size_t index = 0; index < session.parts.size(); ++index)
     {
         const auto part = static_cast<int>(index);
-        auto row = std::make_unique<PartRow>(session.parts[index], end, sketch.ticksPerQuarter, 24, 108,
+        const auto slot = orch::partSlot(session.parts, index);
+        auto row = std::make_unique<PartRow>(session.parts[index], session.sketch.ticksPerQuarter,
             [this, part] { exportMidi(part); },
-            [this, part](juce::Component& source) { dragMidi(part, source); });
+            [this, part](juce::Component& source) { dragMidi(part, source); },
+            [this, part] { play(position.source == preview::firstSolo + part ? -1 : part, true); },
+            [this, slot](int channel)
+            {
+                session.routing.channels[slot] = channel;
+                processor.midiPreview().stopPage(false);
+            },
+            [this]
+            {
+                processor.midiPreview().stopPage(false);
+                updateTimeline();
+                if (session.selected >= 0) openNoteEditor();
+            },
+            [this, part] { selectPart(part); });
         addAndMakeVisible(*row);
         rows.push_back(std::move(row));
     }
+    updateTimeline();
     emptyScore.setVisible(rows.empty());
     exportScore.setEnabled(!rows.empty());
     dragScore.setEnabled(!rows.empty());
+    channelHeading.setVisible(!rows.empty());
+    playScore.setEnabled(!rows.empty());
+    refreshRouting();
+    selectPart(session.selected);
+}
+
+void OrchestrationPanel::refreshRouting()
+{
+    const auto& routing = session.routing;
+    playback.setRouting(routing);
+    for (std::size_t i = 0; i < rows.size(); ++i)
+        rows[i]->setRouting(routing.channel(orch::partSlot(session.parts, i)), routing.perVoice);
+}
+
+void OrchestrationPanel::play(int part, bool continueScore)
+{
+    if (session.parts.empty()) return;
+    const auto& routing = session.routing;
+    std::vector<std::vector<orch::Note>> notes;
+    std::vector<preview::Lane> lanes;
+    notes.reserve(session.parts.size());
+    for (std::size_t i = 0; i < session.parts.size(); ++i)
+        if (part < 0 || static_cast<int>(i) == part)
+        {
+            const auto slot = orch::partSlot(session.parts, i);
+            notes.push_back(orch::soundingNotes(session.parts[i], session.edits[slot]));
+            lanes.push_back({notes.back(), routing.channel(slot)});
+        }
+    processor.midiPreview().play(preview::prepare(session.sketch, session.sketch.ticksPerQuarter, endTick,
+        part < 0 ? preview::score : preview::firstSolo + part, lanes), continueScore);
+}
+
+void OrchestrationPanel::updatePlayback(preview::Position next)
+{
+    position = next.source >= preview::score ? next : preview::Position{};
+    playback.setPosition(position);
+    noteEditor.setPosition(position);
+    for (std::size_t i = 0; i < rows.size(); ++i)
+        rows[i]->setPosition(position, position.source == preview::firstSolo + static_cast<int>(i));
+}
+
+int OrchestrationPanel::contentHeight() const
+{
+    return std::max(450, 155 + rowHeight * static_cast<int>(rows.size()) + (session.selected >= 0 ? 223 : 0));
+}
+
+void OrchestrationPanel::updateTimeline()
+{
+    endTick = 1;
+    for (const auto& note : session.sketch.notes) endTick = std::max(endTick, note.end);
+    std::vector<std::vector<orch::Note>> notes;
+    for (std::size_t i = 0; i < session.parts.size(); ++i)
+    {
+        notes.push_back(orch::soundingNotes(session.parts[i], session.edits[orch::partSlot(session.parts, i)]));
+        for (const auto& note : notes.back()) endTick = std::max(endTick, note.end);
+    }
+    for (std::size_t i = 0; i < rows.size(); ++i) rows[i]->setNotes(std::move(notes[i]), endTick);
+    noteEditor.setTimelineEnd(endTick);
+}
+
+void OrchestrationPanel::selectPart(int part)
+{
+    session.selected = part;
+    for (std::size_t i = 0; i < rows.size(); ++i) rows[i]->setSelected(static_cast<int>(i) == part);
+    if (part < 0) noteEditor.close();
+    else openNoteEditor();
     resized();
+    if (layoutChanged) layoutChanged();
+}
+
+void OrchestrationPanel::openNoteEditor()
+{
+    const auto index = static_cast<std::size_t>(session.selected);
+    const auto& part = session.parts[index];
+    const auto slot = orch::partSlot(session.parts, index);
+    noteEditor.open(juce::String(orch::instruments[part.instrument].name) + " · " + orch::roleName(part),
+                    orch::soundingNotes(part), session.edits[slot], editHistory[slot], session.sketch.ticksPerQuarter,
+                    endTick, orch::maxTick,
+        [this, slot](khord::NoteEdit edit)
+        {
+            processor.midiPreview().stopPage(false);
+            session.edits[slot] = std::move(edit);
+            updateTimeline();
+        });
 }
 
 void OrchestrationPanel::exportMidi(int index)
@@ -386,7 +587,7 @@ void OrchestrationPanel::exportMidi(int index)
     if (session.parts.empty()) return;
     // Capture the exact export before the chooser opens. Controls may change while it is open.
     juce::MemoryOutputStream data;
-    if (!orch::writeScore(data, session.sketch, session.parts, index))
+    if (!orch::writeScore(data, session.sketch, session.parts, index, session.edits))
     {
         report("Could not create the MIDI export.", true);
         return;
@@ -428,7 +629,7 @@ void OrchestrationPanel::dragMidi(int index, juce::Component& source)
     }
     const auto file = exports->directory.getNonexistentChildFile(midiFilename(index).dropLastCharacters(4), ".mid", false);
     juce::MemoryOutputStream bytes;
-    if (!orch::writeScore(bytes, session.sketch, session.parts, index)
+    if (!orch::writeScore(bytes, session.sketch, session.parts, index, session.edits)
         || !file.replaceWithData(bytes.getData(), bytes.getDataSize()))
     {
         report("Could not write the MIDI drag export.", true);

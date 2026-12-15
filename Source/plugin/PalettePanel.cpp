@@ -6,6 +6,7 @@
 
 namespace
 {
+namespace preview = khord::preview;
 namespace palette = khord::palette;
 const juce::Colour ivory(0xffe6d9bd), charcoal(0xff292a2b), teal(0xff49c5b1), amber(0xffffb340);
 const juce::Colour violet(0xffbba0e8), muted(0xffc3b9a7), screen(0xff202223);
@@ -71,35 +72,42 @@ private:
 class PalettePanel::Card final : public juce::Component
 {
 public:
-    Card(PalettePanel& owner, std::size_t index) : accent(index >= 4 ? violet : teal)
+    Card(PalettePanel& owner, std::size_t index) : select([&owner, index] { owner.selectCard(static_cast<int>(index)); }), accent(index >= 4 ? violet : teal)
     {
         const juce::String name(palette::names[index]);
-        label(title, name, 18, true);
-        title.setColour(juce::Label::textColourId, accent);
+        button(title, "Edit " + name + " notes", name, "Open this variation in the MIDI note editor.", select);
+        title.setColour(juce::TextButton::textColourOffId, accent);
         label(description, descriptions[index], 12);
         description.setColour(juce::Label::textColourId, muted);
         label(length, {}, 12);
         length.setJustificationType(juce::Justification::centredRight);
         length.setColour(juce::Label::textColourId, muted);
         length.setTooltip("Length from clip start, in quarter notes.");
+        description.setInterceptsMouseClicks(false, false);
+        length.setInterceptsMouseClicks(false, false);
         button(save, "Save " + name, "Save", "Save " + name + " as a MIDI file.",
             [&owner, index] { owner.save(index); });
         button(drag, "Drag " + name + " MIDI", "Drag MIDI", "Drag " + name + " onto a track that accepts MIDI files.");
         drag.start = [&owner, index, this] { owner.drag(index, drag); };
         drag.setWantsKeyboardFocus(false); // Save provides the equivalent keyboard-accessible export.
         drag.setColour(juce::TextButton::buttonColourId, accent.withMultipliedBrightness(0.36f));
-        for (auto* item : std::array<juce::Component*, 5>{&title, &description, &length, &drag, &save})
+        button(play, "Play " + name, "Play", "Preview " + name + " through the DAW's MIDI routing.",
+            [&owner, index] { owner.play(index); });
+        for (auto* item : std::array<juce::Component*, 6>{&title, &description, &length, &drag, &save, &play})
             addAndMakeVisible(*item);
     }
 
-    void setClip(palette::Clip next, float viewBeats)
+    void setClip(palette::Clip next, double viewBeats, bool editable)
     {
         clip = std::move(next);
         exportFile = juce::File{};
-        const bool available = !clip.melody.empty();
-        drag.setEnabled(available);
-        save.setEnabled(available);
-        const auto beats = noteEnd(clip.melody) / static_cast<double>(clip.ticksPerQuarter);
+        timelineEnd = std::max(1.0, viewBeats * clip.ticksPerQuarter);
+        title.setEnabled(editable);
+        const bool available = !clip.melody.empty() || !clip.harmony.empty();
+        play.setEnabled(available);
+        drag.setEnabled(editable);
+        save.setEnabled(editable);
+        const auto beats = std::max(noteEnd(clip.melody), noteEnd(clip.harmony)) / static_cast<double>(clip.ticksPerQuarter);
         length.setText(available ? juce::String(beats, 2).trimCharactersAtEnd("0").trimCharactersAtEnd(".") + " qn" : "",
                        juce::dontSendNotification);
 
@@ -110,7 +118,7 @@ public:
             constexpr int pixels = 384, pitches = 128;
             melodyImage = juce::Image(juce::Image::ARGB, pixels, pitches, true);
             juce::Graphics draw(melodyImage);
-            const float scale = pixels / std::max(1.0f, viewBeats * clip.ticksPerQuarter);
+            const float scale = pixels / timelineEnd;
             auto show = [&](const auto& notes, juce::Colour colour)
             {
                 draw.setColour(colour);
@@ -136,12 +144,20 @@ public:
         repaint();
     }
 
+    void setPosition(preview::Position next)
+    {
+        if (position.source == next.source && position.mode == next.mode && position.tick == next.tick
+            && position.bar == next.bar && position.beat == next.beat) return;
+        position = next;
+        repaint();
+    }
+
     void paint(juce::Graphics& g) override
     {
         g.setColour(charcoal);
         g.fillRoundedRectangle(getLocalBounds().toFloat(), 6);
-        g.setColour(accent.withAlpha(0.30f));
-        g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 6, 1);
+        g.setColour(selected ? ivory : accent.withAlpha(0.30f));
+        g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(selected ? 1.0f : 0.5f), 6, selected ? 2.0f : 1.0f);
         g.setColour(screen);
         g.fillRect(graph);
         g.setColour(ivory.withAlpha(0.09f));
@@ -153,6 +169,19 @@ public:
             g.setOpacity(1.0f);
             g.drawImage(melodyImage, graph.toFloat(), juce::RectanglePlacement::stretchToFit);
         }
+        if (position.mode != preview::Mode::stopped)
+        {
+            const auto x = graph.getX() + juce::roundToInt((graph.getWidth() - 1)
+                * std::clamp(position.tick / timelineEnd, 0.0, 1.0));
+            g.setColour(amber);
+            g.drawVerticalLine(x, static_cast<float>(graph.getY()), static_cast<float>(graph.getBottom()));
+            const auto caption = graph.withHeight(16);
+            g.setColour(screen.withAlpha(0.88f));
+            g.fillRect(caption.withWidth(104));
+            g.setColour(amber);
+            g.setFont(juce::FontOptions(12));
+            g.drawText(preview::positionText(position), caption.reduced(3, 0), juce::Justification::centredLeft);
+        }
     }
 
     void resized() override
@@ -163,25 +192,41 @@ public:
         title.setBounds(top);
         description.setBounds(area.removeFromTop(18));
         auto actions = area.removeFromBottom(28);
-        save.setBounds(actions.removeFromRight(46));
-        actions.removeFromRight(5);
+        play.setBounds(actions.removeFromLeft(41).withTrimmedRight(4));
+        save.setBounds(actions.removeFromRight(44).withTrimmedLeft(4));
         drag.setBounds(actions);
         graph = area.reduced(0, 6);
+    }
+
+    void mouseUp(const juce::MouseEvent& event) override
+    {
+        if (event.mods.isLeftButtonDown() && title.isEnabled() && !event.mouseWasDraggedSinceMouseDown()) select();
+    }
+
+    void setSelected(bool active)
+    {
+        selected = active;
+        title.setToggleState(active, juce::dontSendNotification);
+        repaint();
     }
 
     palette::Clip clip {480, {}, {}};
     juce::File exportFile;
 
 private:
-    juce::Label title, description, length;
-    juce::TextButton save;
+    std::function<void()> select;
+    juce::Label description, length;
+    juce::TextButton title, save, play;
+    bool selected = false;
+    preview::Position position;
+    double timelineEnd = 1;
     DragButton drag;
     const juce::Colour accent;
     juce::Rectangle<int> graph;
     juce::Image melodyImage;
 };
 
-PalettePanel::PalettePanel(PerformanceProcessor& p) : processor(p)
+PalettePanel::PalettePanel(PerformanceProcessor& p) : processor(p), playback(p.midiPreview())
 {
     setName("Palette page");
     label(title, "Melody Palette", 24, true);
@@ -197,7 +242,7 @@ PalettePanel::PalettePanel(PerformanceProcessor& p) : processor(p)
     button(browseButton, "Browse Palette MIDI", "Browse MIDI", "Choose a Standard MIDI file.", [this] { browse(); });
     button(clear, "Clear Palette MIDI", "Clear", "Remove the source and its variations.", [this]
     {
-        const auto result = processor.changePalette([](auto& state) { state.source.reset(); });
+        const auto result = processor.changePalette([](auto& state) { state.source.reset(); state.edits = {}; });
         refresh(processor.readPalette());
         report(result.getErrorMessage(), result.failed());
     });
@@ -225,40 +270,137 @@ PalettePanel::PalettePanel(PerformanceProcessor& p) : processor(p)
         cards[i] = std::make_unique<Card>(*this, i);
         addAndMakeVisible(*cards[i]);
     }
+    playback.routingChanged = [this](bool perVoice, int channel)
+    {
+        changeRouting([&](auto& routing) { routing.perVoice = perVoice; routing.shared = channel; });
+    };
+    PreviewControls::fillChannels(melodyChannel, "Palette melody MIDI channel");
+    PreviewControls::fillChannels(harmonyChannel, "Palette harmony MIDI channel");
+    label(melodyChannelLabel, "Melody ch");
+    label(harmonyChannelLabel, "Harmony ch");
+    melodyChannel.onChange = [this]
+    {
+        changeRouting([&](auto& routing) { routing.channels[0] = melodyChannel.getSelectedId(); });
+    };
+    harmonyChannel.onChange = [this]
+    {
+        changeRouting([&](auto& routing) { routing.channels[1] = harmonyChannel.getSelectedId(); });
+    };
+    for (auto* control : std::array<juce::Component*, 5>{&playback, &melodyChannelLabel, &melodyChannel,
+                                                       &harmonyChannelLabel, &harmonyChannel})
+        addAndMakeVisible(*control);
+    addChildComponent(noteEditor);
+    noteEditor.layerChanged = [this](int layer)
+    {
+        selectedLayer = layer;
+        openNoteEditor();
+    };
+    noteEditor.closed = [this] { selectCard(-1); };
+
     // Initialise the controls even when the default workspace is empty.
     refresh(processor.readPalette());
 }
 
 PalettePanel::~PalettePanel() = default;
 
-void PalettePanel::refresh(const palette::State& state)
+void PalettePanel::refresh(const palette::State& state, bool updateEditor)
 {
-    if (state.source == shown.source && state.options.tonic == shown.options.tonic
-        && state.options.chordBeats == shown.options.chordBeats && state.options.centreInversion == shown.options.centreInversion
-        && tonic.getSelectedId() != 0)
-        return;
+    const bool sourceChanged = state.source != shown.source;
+    const bool regenerate = sourceChanged || state.options.tonic != shown.options.tonic
+        || state.options.chordBeats != shown.options.chordBeats
+        || state.options.centreInversion != shown.options.centreInversion || tonic.getSelectedId() == 0;
+    const bool editsChanged = state.edits != shown.edits;
+    const bool routingChanged = !(state.routing == shown.routing);
+    if (!regenerate && !editsChanged && !routingChanged) return;
 
+    processor.midiPreview().stopPage(true);
+    if (sourceChanged)
+    {
+        selectCard(-1);
+        editHistory = {};
+    }
+    const auto previous = shown.edits;
     shown = state;
+    refreshRouting();
+    if (!regenerate && !editsChanged) return;
     report({});
     const auto source = shown.source;
-    const auto autoTonic = source ? "Auto (" + juce::String(khord::pitchNames[static_cast<std::size_t>(source->tonic)]) + ")" : "Auto";
-    tonic.changeItemText(1, autoTonic);
-    tonic.setSelectedId(shown.options.tonic + 2, juce::dontSendNotification);
-    chordBeats.setSelectedId(shown.options.chordBeats, juce::dontSendNotification);
-    pivot.setSelectedId(shown.options.centreInversion ? 2 : 1, juce::dontSendNotification);
-    clear.setEnabled(source != nullptr);
-    const juce::String detail = source
-        ? source->name + "  |  " + juce::String(static_cast<int>(source->sketch.notes.size())) + " notes"
-        : "Drop a .mid or .midi file anywhere on this page.";
-    summary.setText(detail, juce::dontSendNotification);
-    summary.setTooltip(detail);
-    auto options = shown.options;
-    if (source && options.tonic == -1) options.tonic = source->tonic;
-    const float beats = source ? 2.0f * noteEnd(source->sketch.notes) / source->sketch.ticksPerQuarter : 1.0f;
+    if (regenerate)
+    {
+        const auto autoTonic = source ? "Auto (" + juce::String(khord::pitchNames[static_cast<std::size_t>(source->tonic)]) + ")" : "Auto";
+        tonic.changeItemText(1, autoTonic);
+        tonic.setSelectedId(shown.options.tonic + 2, juce::dontSendNotification);
+        chordBeats.setSelectedId(shown.options.chordBeats, juce::dontSendNotification);
+        pivot.setSelectedId(shown.options.centreInversion ? 2 : 1, juce::dontSendNotification);
+        clear.setEnabled(source != nullptr);
+        const juce::String detail = source
+            ? source->name + "  |  " + juce::String(static_cast<int>(source->sketch.notes.size())) + " notes"
+            : "Drop a .mid or .midi file anywhere on this page.";
+        summary.setText(detail, juce::dontSendNotification);
+        summary.setTooltip(detail);
+        auto options = shown.options;
+        if (source && options.tonic == -1) options.tonic = source->tonic;
+        for (std::size_t i = 0; i < cards.size(); ++i)
+            generated[i] = source ? palette::generate(source->sketch.notes, source->sketch.ticksPerQuarter,
+                                                       palette::variations[i], options) : palette::Clip{480, {}, {}};
+    }
+    double beats = source ? 2.0 * noteEnd(source->sketch.notes) / source->sketch.ticksPerQuarter : 1.0;
     for (std::size_t i = 0; i < cards.size(); ++i)
-        cards[i]->setClip(source ? palette::generate(source->sketch.notes, source->sketch.ticksPerQuarter,
-                                                    palette::variations[i], options)
-                                 : palette::Clip{480, {}, {}}, beats);
+    {
+        const auto& melody = shown.edits[palette::layerSlot(i, 0)];
+        const auto& harmony = i >= 4 ? shown.edits[palette::layerSlot(i, 1)] : khord::NoteEdit{};
+        beats = std::max(beats, noteEnd(melody ? *melody : generated[i].melody) / double(generated[i].ticksPerQuarter));
+        beats = std::max(beats, noteEnd(harmony ? *harmony : generated[i].harmony) / double(generated[i].ticksPerQuarter));
+    }
+    for (std::size_t i = 0; i < cards.size(); ++i)
+    {
+        const auto melody = palette::layerSlot(i, 0);
+        const auto harmony = i >= 4 ? palette::layerSlot(i, 1) : melody;
+        const auto hasEdits = shown.edits[melody] || shown.edits[harmony];
+        if (regenerate || viewBeats != beats || shown.edits[melody] != previous[melody]
+            || shown.edits[harmony] != previous[harmony])
+        {
+            auto clip = generated[i];
+            if (shown.edits[melody]) clip.melody = *shown.edits[melody];
+            if (i >= 4 && shown.edits[harmony]) clip.harmony = *shown.edits[harmony];
+            cards[i]->setClip(std::move(clip), beats, source != nullptr);
+        }
+        cards[i]->setDescription(hasEdits ? "Edited variation" : descriptions[i]);
+    }
+    viewBeats = beats;
+    if (selected >= 0 && updateEditor) openNoteEditor();
+}
+
+void PalettePanel::selectCard(int index)
+{
+    if (index >= 0 && !shown.source) return;
+    if (index != selected) selectedLayer = 0;
+    selected = index;
+    for (std::size_t i = 0; i < cards.size(); ++i) cards[i]->setSelected(static_cast<int>(i) == selected);
+    if (selected < 0) noteEditor.close();
+    else openNoteEditor();
+    resized();
+    if (layoutChanged) layoutChanged();
+}
+
+void PalettePanel::openNoteEditor()
+{
+    const auto index = static_cast<std::size_t>(selected);
+    const auto slot = palette::layerSlot(index, selectedLayer);
+    const auto& base = generated[index];
+    const int limit = (index == 2 ? 2 : 1) * khord::orchestration::maxTick;
+    const auto endTick = static_cast<int>(std::min<double>(limit, std::ceil(viewBeats * base.ticksPerQuarter)));
+    noteEditor.setHasLayers(index >= 4, selectedLayer);
+    noteEditor.open(palette::names[index], selectedLayer == 0 ? base.melody : base.harmony, shown.edits[slot],
+                    editHistory[slot], base.ticksPerQuarter, endTick, limit,
+        [this, slot, index, limit](khord::NoteEdit edit)
+        {
+            const auto result = processor.changePalette([&](auto& state) { state.edits[slot] = std::move(edit); });
+            refresh(processor.readPalette(), false);
+            noteEditor.setTimelineEnd(static_cast<int>(std::min<double>(limit,
+                std::ceil(viewBeats * generated[index].ticksPerQuarter))));
+            if (result.failed()) report(result.getErrorMessage(), true);
+        });
 }
 
 void PalettePanel::paint(juce::Graphics& g)
@@ -294,7 +436,14 @@ void PalettePanel::resized()
     fields.removeFromLeft(gap);
     distribute(fields.removeFromLeft(fieldWidth), pivotLabel, pivot);
 
+    auto transport = area.removeFromTop(32);
+    playback.setBounds(transport.removeFromLeft(420));
+    melodyChannelLabel.setBounds(transport.removeFromLeft(65));
+    melodyChannel.setBounds(transport.removeFromLeft(65).reduced(2, 3));
+    harmonyChannelLabel.setBounds(transport.removeFromLeft(72));
+    harmonyChannel.setBounds(transport.removeFromLeft(65).reduced(2, 3));
     status.setBounds(area.removeFromBottom(24));
+    if (selected >= 0) noteEditor.setBounds(area.removeFromBottom(230).withTrimmedTop(8));
     const int rowHeight = (area.getHeight() - 2 * 26 - gap) / 2;
     for (std::size_t row = 0; row < 2; ++row)
     {
@@ -355,7 +504,7 @@ void PalettePanel::load(const juce::File& file)
         report(result.getErrorMessage(), true);
         return;
     }
-    const auto result = processor.changePalette([&](auto& state) { state.source = std::move(source); });
+    const auto result = processor.changePalette([&](auto& state) { state.source = std::move(source); state.edits = {}; });
     refresh(processor.readPalette());
     if (result.failed()) report(result.getErrorMessage(), true);
 }
@@ -381,6 +530,42 @@ bool PalettePanel::write(std::size_t index, juce::MemoryOutputStream& bytes)
     if (!shown.source) return false;
     const int root = shown.options.tonic < 0 ? shown.source->tonic : shown.options.tonic;
     return palette::writeClip(bytes, *shown.source, cards[index]->clip, palette::variations[index], root);
+}
+
+void PalettePanel::refreshRouting()
+{
+    const auto& routing = shown.routing;
+    playback.setRouting(routing);
+    melodyChannel.setSelectedId(routing.channels[0], juce::dontSendNotification);
+    harmonyChannel.setSelectedId(routing.channels[1], juce::dontSendNotification);
+    for (auto* control : std::array<juce::Component*, 4>{&melodyChannelLabel, &melodyChannel,
+                                                       &harmonyChannelLabel, &harmonyChannel})
+        control->setVisible(routing.perVoice);
+}
+
+void PalettePanel::changeRouting(const std::function<void(preview::Routing&)>& change)
+{
+    const auto result = processor.changePalette([&](auto& state) { change(state.routing); });
+    refresh(processor.readPalette());
+    if (result.failed()) report(result.getErrorMessage(), true);
+}
+
+void PalettePanel::play(std::size_t index)
+{
+    const auto& clip = cards[index]->clip;
+    if (!shown.source || (clip.melody.empty() && clip.harmony.empty())) return;
+    const auto& routing = shown.routing;
+    processor.midiPreview().play(preview::prepare(shown.source->sketch, clip.ticksPerQuarter, 0,
+        static_cast<int>(index), {{clip.melody, routing.channel(0)}, {clip.harmony, routing.channel(1)}}));
+}
+
+void PalettePanel::updatePlayback(preview::Position next)
+{
+    position = next.source >= 0 && next.source < static_cast<int>(cards.size()) ? next : preview::Position{};
+    playback.setPosition(position);
+    noteEditor.setPosition(position.source == selected ? position : preview::Position{});
+    for (std::size_t i = 0; i < cards.size(); ++i)
+        cards[i]->setPosition(position.source == static_cast<int>(i) ? position : preview::Position{});
 }
 
 void PalettePanel::save(std::size_t index)
@@ -429,7 +614,7 @@ void PalettePanel::drag(std::size_t index, juce::Component& source)
         }
         file = std::move(next);
     }
-    if (!juce::DragAndDropContainer::performExternalDragDropOfFiles({file.getFullPathName()}, false, &source,
+    if (!source.getPeer() || !juce::DragAndDropContainer::performExternalDragDropOfFiles({file.getFullPathName()}, false, &source,
                                                                    [dir] { (void) dir; }))
         report("Could not start the MIDI drag. Use Save to export it.", true);
 }

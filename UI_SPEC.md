@@ -139,3 +139,40 @@ editor, reopening the saved project, or starting a fresh instance recalls
 the corresponding workspace, even if the original MIDI file moved. Project
 state takes precedence over local recall. Older projects start with an
 empty Palette.
+
+## MIDI previews and note editing
+
+Palette cards have **Play**, **Save**, and **Drag MIDI**. Select a card title
+or preview area to open its note editor. A harmonization has **Melody** and
+**Harmony** editing layers. Orchestration has **Play Score** and **Solo**
+beside each part. Select the part's role or score lane to open it in the
+editor without changing what plays. Soloing during score playback keeps the
+current position. Choose the active **Solo** button again to hear the full
+score. Other lanes stay visible.
+
+Both pages start with **Shared Preview** on MIDI channel 1. Change the
+shared channel or choose **Per-Voice Routing**, then set the channel for
+each part or layer. Route Khord's VST3 MIDI output to a DAW instrument.
+The file export channels follow the existing MIDI file conventions.
+Use **Pause**, **Resume**, or **Stop** in the page toolbar. The amber
+playhead and bar-and-beat display follow the input tempo and meter.
+Pausing holds the position and releases the preview's sounding notes.
+A host start, stop or seek ends the preview. Routing and note changes
+take effect the next time you play the preview.
+
+Select a note in the roll or list. Drag a note to move it, drag its right
+edge to resize it, or adjust its velocity bar. Double-click blank roll
+space or use **Add note** to insert a note. The note list displays pitch,
+start, length and velocity. Edit the selected row with the fields below
+the list. Start and length are in MIDI ticks. **Undo** and **Redo** apply
+to the open part or layer within the current editor. **Reset** restores
+its current generated notes.
+
+Changing generation options updates generated lanes and retains edited
+lanes in sounding pitches. Orchestration matches edits by part role and
+doubling order. Returning a part hidden by a generation setting brings
+back its edits. Loading a different source starts a new set of edits.
+Palette stores edits and preview routing in project state and in the
+last local workspace. Orchestration stores its score, edits and routing
+for the current plug-in instance. Export the full score for portable
+recall outside that instance.

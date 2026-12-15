@@ -436,7 +436,7 @@ class PerformanceEditor::Interface final : public juce::Component, private juce:
 
 public:
     explicit Interface(PerformanceProcessor& p)
-        : processor(p), keyboard(p), presetPanel(p), orchestrationPanel(p.orchestrationSession()), palettePanel(p)
+        : processor(p), keyboard(p), presetPanel(p), orchestrationPanel(p), palettePanel(p)
     {
         setLookAndFeel(&look);
         caption(brand, "Khord");
@@ -452,8 +452,15 @@ public:
         setupButton(paletteButton, "Palette", "Create and export variations of a MIDI melody.",
                     [&] { showPage(Page::palette); });
         addAndMakeVisible(presetPanel);
-        addAndMakeVisible(orchestrationPanel);
-        addAndMakeVisible(palettePanel);
+        orchestrationView.setViewedComponent(&orchestrationPanel, false);
+        paletteView.setViewedComponent(&palettePanel, false);
+        for (auto* view : {&orchestrationView, &paletteView})
+        {
+            view->setScrollBarsShown(true, false);
+            addAndMakeVisible(*view);
+        }
+        orchestrationPanel.layoutChanged = [this] { resized(); };
+        palettePanel.layoutChanged = [this] { resized(); };
         setupButton(panic, "Panic", "Send note-offs and clear held triggers.", [&] { processor.panic(); keyboard.releaseAll(); });
         panic.setColour(juce::TextButton::buttonColourId, orange.darker(0.55f));
         caption(mainDisplay, "Ready");
@@ -699,7 +706,13 @@ public:
             showPage(palette.pageOpen ? Page::palette : Page::performance, false);
             return;
         }
-        if (page == Page::palette) palettePanel.refresh(palette);
+        const auto preview = processor.midiPreview().read();
+        if (page == Page::palette)
+        {
+            palettePanel.refresh(palette);
+            palettePanel.updatePlayback(preview);
+        }
+        if (page == Page::orchestration) orchestrationPanel.updatePlayback(preview);
         pollSettingLearn();
         const auto state = processor.presetState();
         const auto& config = state.preset.settings;
@@ -861,12 +874,21 @@ public:
             back.setBounds(orchestrationButton.getBounds().withLeft(orchestrationButton.getX() - 24));
         if (page == Page::presets) presetPanel.setBounds(body);
         else if (page == Page::settings) layoutSettings(body);
-        else if (page == Page::orchestration) orchestrationPanel.setBounds(body);
-        else if (page == Page::palette) palettePanel.setBounds(body);
+        else if (page == Page::orchestration) sizeNotePage(orchestrationView, orchestrationPanel, body,
+                                                          orchestrationPanel.contentHeight());
+        else if (page == Page::palette) sizeNotePage(paletteView, palettePanel, body, palettePanel.contentHeight());
         else layoutPerformance(body);
     }
 
 private:
+    static void sizeNotePage(juce::Viewport& viewport, juce::Component& panel, juce::Rectangle<int> bounds, int minimum)
+    {
+        viewport.setBounds(bounds);
+        const int height = std::max(bounds.getHeight(), minimum);
+        const int width = bounds.getWidth() - (height > bounds.getHeight() ? viewport.getScrollBarThickness() : 0);
+        panel.setSize(std::max(0, width), height);
+    }
+
     void mouseDown(const juce::MouseEvent& event) override
     {
         // A slider's editable value label is a child with its own mouse handler.
@@ -1343,6 +1365,8 @@ private:
         paletteButton.setVisible(performance);
         back.setVisible(!performance);
         presetPanel.setVisible(page == Page::presets);
+        orchestrationView.setVisible(page == Page::orchestration);
+        paletteView.setVisible(page == Page::palette);
         orchestrationPanel.setVisible(page == Page::orchestration);
         palettePanel.setVisible(page == Page::palette);
         const bool showHarmony = performance && harmonySection.getToggleState();
@@ -1565,6 +1589,7 @@ private:
     PresetPanel presetPanel;
     OrchestrationPanel orchestrationPanel;
     PalettePanel palettePanel;
+    juce::Viewport orchestrationView, paletteView;
     juce::TooltipWindow tooltips { this, 650 };
     juce::Rectangle<int> surface, display;
     khord::ChordSnapshot snapshot;

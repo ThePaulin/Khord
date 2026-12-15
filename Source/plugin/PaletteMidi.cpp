@@ -60,17 +60,8 @@ void addTrack(juce::MidiFile& file, Messages messages)
 void appendNotes(Messages& messages, const std::vector<Note>& notes, int channel, const juce::String& name)
 {
     messages.push_back(juce::MidiMessage::textMetaEvent(3, name));
-    auto ordered = notes;
-    // Export one sounding interval per pitch per track when input lanes overlap on that pitch.
-    std::stable_sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b)
+    for (const auto& note : orchestration::noteIntervals(notes))
     {
-        return std::tie(a.pitch, a.start) < std::tie(b.pitch, b.start);
-    });
-    for (std::size_t i = 0; i < ordered.size();)
-    {
-        auto note = ordered[i++];
-        while (i < ordered.size() && ordered[i].pitch == note.pitch && ordered[i].start < note.end)
-            note.end = std::max(note.end, ordered[i++].end);
         auto on = juce::MidiMessage::noteOn(channel, note.pitch, static_cast<juce::uint8>(note.velocity));
         auto off = juce::MidiMessage::noteOff(channel, note.pitch);
         on.setTimeStamp(note.start);
@@ -79,6 +70,43 @@ void appendNotes(Messages& messages, const std::vector<Note>& notes, int channel
         messages.push_back(std::move(off));
     }
 }
+juce::var encodeLayer(const NoteEdit& edit)
+{
+    if (!edit) return {};
+    juce::MemoryOutputStream bytes;
+    for (const auto& note : *edit)
+    {
+        bytes.writeInt(note.start);
+        bytes.writeInt(note.end);
+        bytes.writeByte(static_cast<char>(note.pitch));
+        bytes.writeByte(static_cast<char>(note.velocity));
+    }
+    return juce::Base64::toBase64(bytes.getData(), bytes.getDataSize());
+}
+
+bool decodeLayer(const juce::var& value, NoteEdit& edit, int limit)
+{
+    if (value.isVoid()) return true;
+    if (!value.isString() || value.toString().length() > layerStateBytes) return false;
+    juce::MemoryOutputStream bytes;
+    if (!juce::Base64::convertFromBase64(bytes, value.toString()) || bytes.getDataSize() % noteBytes != 0
+        || bytes.getDataSize() / noteBytes > maxEditedNotes) return false;
+    juce::MemoryInputStream input(bytes.getData(), bytes.getDataSize(), false);
+    auto notes = std::make_shared<std::vector<Note>>();
+    notes->reserve(bytes.getDataSize() / noteBytes);
+    while (!input.isExhausted())
+    {
+        const int start = input.readInt(), end = input.readInt();
+        const auto pitch = static_cast<unsigned char>(input.readByte());
+        const auto velocity = static_cast<unsigned char>(input.readByte());
+        if (start < 0 || end <= start || end > limit || pitch > 127 || velocity < 1 || velocity > 127)
+            return false;
+        notes->push_back({start, end, pitch, velocity});
+    }
+    edit = std::move(notes);
+    return true;
+}
+
 }
 
 juce::Result loadSource(const juce::File& file, std::shared_ptr<const Source>& source)
@@ -95,13 +123,20 @@ juce::Result loadSource(const juce::File& file, std::shared_ptr<const Source>& s
 juce::var encode(const State& state)
 {
     auto node = std::make_unique<juce::DynamicObject>();
-    node->setProperty("version", 1);
+    node->setProperty("version", 2);
     node->setProperty("open", state.pageOpen);
     node->setProperty("tonic", state.options.tonic);
     node->setProperty("chordBeats", state.options.chordBeats);
     node->setProperty("centreInversion", state.options.centreInversion);
+    node->setProperty("perVoice", state.routing.perVoice);
+    node->setProperty("shared", state.routing.shared);
+    node->setProperty("melodyChannel", state.routing.channels[0]);
+    node->setProperty("harmonyChannel", state.routing.channels[1]);
     if (state.source)
     {
+        juce::Array<juce::var> edits;
+        for (const auto& edit : state.edits) edits.add(encodeLayer(edit));
+        node->setProperty("edits", juce::var(std::move(edits)));
         node->setProperty("name", state.source->name);
         node->setProperty("midi", juce::Base64::toBase64(state.source->midi.getData(), state.source->midi.getSize()));
     }
@@ -123,7 +158,7 @@ juce::Result decode(const juce::var& value, State& output)
     const auto beats = node->getProperty("chordBeats");
     const auto centre = node->getProperty("centreInversion");
     const auto open = node->getProperty("open");
-    if (!version.isInt() || int(version) != 1 || !tonic.isInt() || int(tonic) < -1 || int(tonic) > 11
+    if (!version.isInt() || (int(version) != 1 && int(version) != 2) || !tonic.isInt() || int(tonic) < -1 || int(tonic) > 11
         || !beats.isInt() || (int(beats) != 1 && int(beats) != 2 && int(beats) != 4) || !centre.isBool() || !open.isBool())
         return juce::Result::fail("Invalid Palette settings.");
     next.options = {int(tonic), int(beats), bool(centre)};
@@ -140,6 +175,30 @@ juce::Result decode(const juce::var& value, State& output)
             return juce::Result::fail("Invalid Palette MIDI data.");
         if (const auto result = parseSource(name.toString(), bytes.getMemoryBlock(), next.source); result.failed())
             return result;
+    }
+    if (int(version) == 2)
+    {
+        const auto split = node->getProperty("perVoice");
+        const auto shared = node->getProperty("shared");
+        const auto melody = node->getProperty("melodyChannel");
+        const auto harmony = node->getProperty("harmonyChannel");
+        const auto validChannel = [](const juce::var& channel) { return channel.isInt() && int(channel) >= 1 && int(channel) <= 16; };
+        if (!split.isBool() || !validChannel(shared) || !validChannel(melody) || !validChannel(harmony))
+            return juce::Result::fail("Invalid Palette preview routing.");
+        next.routing.perVoice = bool(split);
+        next.routing.shared = int(shared);
+        next.routing.channels[0] = int(melody);
+        next.routing.channels[1] = int(harmony);
+        if (next.source)
+        {
+            const auto& encoded = node->getProperty("edits");
+            const auto* edits = encoded.getArray();
+            if (!edits || edits->size() != layerSlots) return juce::Result::fail("Invalid Palette note edits.");
+            for (int i = 0; i < layerSlots; ++i)
+                if (!decodeLayer((*edits)[i], next.edits[static_cast<std::size_t>(i)],
+                                 i == static_cast<int>(layerSlot(2, 0)) ? 2 * orchestration::maxTick : orchestration::maxTick))
+                    return juce::Result::fail("Invalid Palette note edits.");
+        }
     }
     output = std::move(next);
     return juce::Result::ok();
@@ -165,14 +224,15 @@ juce::Result writeWorkspace(const juce::File& file, const State& state)
 
 bool writeClip(juce::OutputStream& stream, const Source& source, const Clip& clip, Variation variation, int tonic)
 {
-    if (clip.melody.empty()) return false;
+
     juce::MidiFile file;
     file.setTicksPerQuarterNote(clip.ticksPerQuarter);
+    const bool harmonized = variation >= Variation::heroic;
     Messages conductor;
     for (const auto* event : source.sketch.conductor)
     {
         auto message = event->message;
-        if (message.isKeySignatureMetaEvent() && (variation == Variation::inversion || !clip.harmony.empty())) continue;
+        if (message.isKeySignatureMetaEvent() && (variation == Variation::inversion || harmonized)) continue;
         message.setTimeStamp(message.getTimeStamp() * clip.ticksPerQuarter / source.sketch.ticksPerQuarter);
         conductor.push_back(std::move(message));
     }
@@ -184,7 +244,7 @@ bool writeClip(juce::OutputStream& stream, const Source& source, const Clip& cli
     }
 
     const auto* name = names[static_cast<std::size_t>(variation)];
-    if (clip.harmony.empty())
+    if (!harmonized)
     {
         appendNotes(conductor, clip.melody, 1, name);
         addTrack(file, std::move(conductor));

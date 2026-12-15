@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Khord VERSION 0.2.0 LANGUAGES C CXX)
+project(Khord VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -67,7 +67,8 @@ if(KHORD_BUILD_PLUGIN)
         set(khord_sources Source/plugin/PerformanceProcessor.cpp Source/plugin/PerformanceEditor.cpp
             Source/plugin/PresetStore.cpp Source/plugin/PresetPanel.cpp
             Source/plugin/OrchestrationMidi.cpp Source/plugin/OrchestrationPanel.cpp
-            Source/plugin/PaletteMidi.cpp Source/plugin/PalettePanel.cpp)
+            Source/plugin/PaletteMidi.cpp Source/plugin/PalettePanel.cpp
+            Source/plugin/MidiPreview.cpp Source/plugin/PreviewControls.cpp Source/plugin/MidiNoteEditor.cpp)
         set(khord_tests Tests/PerformanceProcessorTests.cpp)
     endif()
     juce_add_plugin(Khord
