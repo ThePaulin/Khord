@@ -142,37 +142,44 @@ empty Palette.
 
 ## MIDI previews and note editing
 
-Palette cards have **Play**, **Save**, and **Drag MIDI**. Select a card title
-or preview area to open its note editor. A harmonization has **Melody** and
-**Harmony** editing layers. Orchestration has **Play Score** and **Solo**
-beside each part. Select the part's role or score lane to open it in the
-editor without changing what plays. Soloing during score playback keeps the
-current position. Choose the active **Solo** button again to hear the full
-score. Other lanes stay visible.
+Palette cards have **Play**, **Save**, **Drag MIDI**, and a MIDI channel
+selector. Harmonizations have separate **Mel** and **Harm** selectors for
+melody and harmony. Select a card title or preview area to edit its notes.
+Orchestration has **Play Score** and a MIDI channel selector and **Solo**
+beside each part. Select the part's role or score lane to edit it without
+changing what plays. Soloing during score playback keeps the current
+position. Choose the active **Solo** button again to hear the full score.
 
-Both pages start with **Shared Preview** on MIDI channel 1. Change the
-shared channel or choose **Per-Voice Routing**, then set the channel for
-each part or layer. Route Khord's VST3 MIDI output to a DAW instrument.
-The file export channels follow the existing MIDI file conventions.
-Use **Pause**, **Resume**, or **Stop** in the page toolbar. The amber
-playhead and bar-and-beat display follow the input tempo and meter.
-Pausing holds the position and releases the preview's sounding notes.
-A host start, stop or seek ends the preview. Routing and note changes
-take effect the next time you play the preview.
+Each Play button becomes **Pause** for the active preview and **Resume**
+while paused. Pausing releases the sounding notes. **Stop** returns the
+preview to the beginning. The ruler shows bars and beats from the imported
+meter. Click in the ruler or drag the amber playhead to set the preview
+position. Playback continues from that point when you release a drag
+started during playback. Seeking while idle or paused sets a silent cue
+point for Resume. A host start, stop or seek ends the preview.
 
-Select a note in the roll or list. Drag a note to move it, drag its right
-edge to resize it, or adjust its velocity bar. Double-click blank roll
-space or use **Add note** to insert a note. The note list displays pitch,
-start, length and velocity. Edit the selected row with the fields below
-the list. Start and length are in MIDI ticks. **Undo** and **Redo** apply
-to the open part or layer within the current editor. **Reset** restores
-its current generated notes.
+Both pages start with **Shared Preview** on channel 1. Choose a clip or
+part's channel to switch to **Per-Voice Routing** and assign that destination
+channel. Switch back to Shared Preview to use the shared channel for every
+clip or part. Routing affects preview through the DAW. MIDI files retain
+their export channels. Palette retains per-clip and layer settings in its
+workspace and project. Orchestration retains each part's channel for the
+plug-in instance. Routing and note changes take effect the next time you
+play the preview.
+
+Use the piano roll to select and move notes in time and pitch. Drag a note's
+right edge to resize it or drag its velocity bar to set its velocity.
+Double-click empty space or use **Add note** to insert a note. The selected
+note's pitch, start, length and velocity appear in the fields above the
+roll. Start and length are in MIDI ticks. Use **Delete** to remove the
+selected note. **Undo** and **Redo** apply within the open part or layer.
+**Reset** restores the generated notes. Save and Drag MIDI include edited
+notes.
 
 Changing generation options updates generated lanes and retains edited
 lanes in sounding pitches. Orchestration matches edits by part role and
 doubling order. Returning a part hidden by a generation setting brings
 back its edits. Loading a different source starts a new set of edits.
-Palette stores edits and preview routing in project state and in the
-last local workspace. Orchestration stores its score, edits and routing
-for the current plug-in instance. Export the full score for portable
-recall outside that instance.
+Palette stores edits in the project and last local workspace. Orchestration
+stores its score and edits for the current plug-in instance. Export the
+full score for portable recall outside that instance.

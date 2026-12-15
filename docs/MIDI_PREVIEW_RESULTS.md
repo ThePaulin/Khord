@@ -127,3 +127,19 @@ downloaded artifact matched the archive digest recorded by GitHub Actions.
 The project owner runs Cubase host tests manually after the Windows installer
 is available on GitHub. The SHA-256 manifest covers every installer in the
 release folder.
+
+## 0.3.1 piano roll and preview transport
+
+All seven macOS Debug CTest suites passed. Processor tests select, move and
+resize notes in the full-width roll and edit velocity. The Palette test
+pauses from its card, drags the playhead across a tempo change and resumes a
+held melody and harmony pair on their assigned channels. The Orchestration
+test seeks while a solo is playing, checks note-off and reattack, then uses
+the score's Play/Pause toggle to release and resume the solo. Palette
+retains different channels for different clips and layers in both project
+and workspace state. The edited Save and Drag MIDI files keep the export
+channels and remain byte-identical.
+
+Native editor captures on macOS were inspected for the ruler, velocity
+lane, one- and two-digit clip channel numbers, and action labels. The
+Palette card controls were checked at 840 × 680.

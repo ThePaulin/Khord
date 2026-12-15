@@ -132,6 +132,9 @@ juce::var encode(const State& state)
     node->setProperty("shared", state.routing.shared);
     node->setProperty("melodyChannel", state.routing.channels[0]);
     node->setProperty("harmonyChannel", state.routing.channels[1]);
+    juce::Array<juce::var> channels;
+    for (const auto channel : state.clipChannels) channels.add(channel);
+    node->setProperty("clipChannels", juce::var(std::move(channels)));
     if (state.source)
     {
         juce::Array<juce::var> edits;
@@ -189,6 +192,20 @@ juce::Result decode(const juce::var& value, State& output)
         next.routing.shared = int(shared);
         next.routing.channels[0] = int(melody);
         next.routing.channels[1] = int(harmony);
+        const auto& clipChannels = node->getProperty("clipChannels");
+        if (!clipChannels.isVoid())
+        {
+            const auto* channels = clipChannels.getArray();
+            if (!channels || channels->size() != layerSlots)
+                return juce::Result::fail("Invalid Palette clip channels.");
+            for (int i = 0; i < layerSlots; ++i)
+            {
+                const auto& channel = (*channels)[i];
+                if (!channel.isInt() || int(channel) < 0 || int(channel) > 16)
+                    return juce::Result::fail("Invalid Palette clip channels.");
+                next.clipChannels[static_cast<std::size_t>(i)] = int(channel);
+            }
+        }
         if (next.source)
         {
             const auto& encoded = node->getProperty("edits");

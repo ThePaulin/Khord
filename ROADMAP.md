@@ -11,3 +11,4 @@
 10. Offline Melody Palette with MIDI import and export, four melodic transformations, four harmonizations, and workspace recall.
 11. Host-routed MIDI previews for Palette and Orchestration, with synchronized playback position and solo.
 12. Shared note editor, edit-aware preview and export, and refreshed installers. [Verification](docs/MIDI_PREVIEW_RESULTS.md)
+13. DAW-style piano roll, seekable MIDI previews, Play/Pause transport, and individual clip routing. [Acceptance](TESTING.md#midi-preview-and-editing)

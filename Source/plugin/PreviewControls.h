@@ -17,6 +17,6 @@ public:
 private:
     khord::preview::Player& player;
     juce::ComboBox routing, shared;
-    juce::TextButton pause, stop;
+    juce::TextButton stop;
     juce::Label sharedLabel, position;
 };

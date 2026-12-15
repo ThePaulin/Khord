@@ -50,8 +50,10 @@ with **Save** or **Drag MIDI**. The Palette restores its source, settings,
 and edits from the saved project or your last local workspace.
 [Melody Palette workflow](UI_SPEC.md#melody-palette)
 
-Both pages preview through the DAW's MIDI routing. Use **Shared Preview**
-for one instrument or assign individual channels with **Per-Voice Routing**.
+Both pages preview through the DAW's MIDI routing. Play doubles as Pause and
+Resume. Click or drag the amber playhead in the piano roll to cue playback.
+Use **Shared Preview** for one destination or choose a MIDI channel beside a
+Palette clip, harmonization layer or Orchestration part.
 [Preview and editing controls](UI_SPEC.md#midi-previews-and-note-editing)
 
 - [Milestone status and evidence](docs/IMPLEMENTATION_PLAN.md)

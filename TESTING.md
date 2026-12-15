@@ -93,6 +93,10 @@ It checks sample offsets across tempo changes, shared and per-voice routing,
 pause and resume, score solo, editor selection during playback, and note
 cleanup on stop, replacement, panic and host transport changes. It also
 checks edited playback against file events, including the Palette drag
-payload, and tests state recall and regeneration. See
+payload, and tests state recall and regeneration. The piano roll gestures
+cover selecting, moving and resizing notes and adjusting velocity. Preview
+controls are tested by dragging the ruler while paused and while playing a
+solo, then verifying MIDI cleanup and note chase. Card-level routing is
+checked against MIDI output and project and workspace recall. See
 [MIDI preview verification](docs/MIDI_PREVIEW_RESULTS.md) for results and
 the manual DAW procedure.

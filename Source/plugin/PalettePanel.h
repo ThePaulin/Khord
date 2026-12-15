@@ -13,7 +13,7 @@ public:
     explicit PalettePanel(PerformanceProcessor&);
     ~PalettePanel() override;
     void refresh(const khord::palette::State&, bool updateEditor = true);
-    int contentHeight() const { return selected >= 0 ? 730 : 525; }
+    int contentHeight() const { return selected >= 0 ? 795 : 548; }
     std::function<void()> layoutChanged;
     void updatePlayback(khord::preview::Position);
     void report(const juce::String&, bool error = false);
@@ -30,9 +30,10 @@ private:
     void browse();
     void load(const juce::File&);
     void changeSettings();
-    void play(std::size_t);
+    void togglePlayback(std::size_t);
+    void play(std::size_t, int tick = 0, khord::preview::Mode = khord::preview::Mode::playing);
     void refreshRouting();
-    void changeRouting(const std::function<void(khord::preview::Routing&)>&);
+    void changeRouting(const std::function<void(khord::palette::State&)>&);
     void selectCard(int);
     void openNoteEditor();
     void save(std::size_t);
@@ -48,8 +49,7 @@ private:
     std::array<khord::palette::Clip, khord::palette::variations.size()> generated;
     double viewBeats = 1;
     int selected = -1, selectedLayer = 0;
-    juce::ComboBox melodyChannel, harmonyChannel;
-    juce::Label melodyChannelLabel, harmonyChannelLabel;
+    bool resumeAfterSeek = false;
     khord::preview::Position position;
     std::weak_ptr<khord::palette::DragDirectory> dragDirectory;
     std::array<std::unique_ptr<Card>, khord::palette::variations.size()> cards;

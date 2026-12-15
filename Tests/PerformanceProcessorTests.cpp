@@ -574,6 +574,28 @@ static void dragGesture(juce::Component& component, juce::Point<float> start, ju
     component.mouseUp(event(end, true));
 }
 
+static float rollX(juce::Component& roll, double fraction)
+{
+    return 55.0f + static_cast<float>(fraction * (roll.getWidth() - 55));
+}
+
+static void selectRollNote(juce::Component& roll, const std::vector<khord::orchestration::Note>& notes, int endTick)
+{
+    int low = 127, high = 0;
+    for (const auto& note : notes)
+    {
+        low = std::min(low, note.pitch);
+        high = std::max(high, note.pitch);
+    }
+    low = std::max(0, low - 3);
+    high = std::min(127, std::max(low + 11, high + 3));
+    low = std::min(low, high - 11);
+    const auto& note = notes.front();
+    const auto x = rollX(roll, (note.start + (note.end - note.start) * 0.25) / endTick);
+    const auto y = 28.0f + (high - note.pitch + 0.5f) * (roll.getHeight() - 67) / (high - low + 1);
+    dragGesture(roll, {x, y}, {x, y});
+}
+
 static void testNoteEditorRoll()
 {
     MidiNoteEditor editor;
@@ -584,15 +606,14 @@ static void testNoteEditorRoll()
     editor.open("Test part", {{100, 230, 60, 80}}, {}, history, 480, 480, khord::orchestration::maxTick,
                 [&](khord::NoteEdit next) { edit = std::move(next); });
     auto* roll = find(editor, "Piano roll and velocity lane");
-    auto* list = dynamic_cast<juce::ListBox*>(find(editor, "MIDI note list"));
-    CHECK(roll && list);
-    const auto x = [&](int tick) { return tick * roll->getWidth() / 480.0f; };
-    const auto y = (roll->getHeight() - 39) / 12.0f;
+    CHECK(roll && !find(editor, "MIDI note list"));
+    const auto x = [&](int tick) { return rollX(*roll, tick / 480.0); };
+    const auto y = [&](float row) { return 28.0f + row * (roll->getHeight() - 67) / 12.0f; };
     // Fit places MIDI 60 three rows above the bottom of this twelve-row view.
-    dragGesture(*roll, {x(130), y * 8.5f}, {x(150), y * 7.5f});
+    dragGesture(*roll, {x(130), y(8.5f)}, {x(150), y(7.5f)});
     CHECK(edit && edit->front().start == 120 && edit->front().end == 250 && edit->front().pitch == 61);
-    CHECK(list->getSelectedRow() == 0);
-    dragGesture(*roll, {x(250) - 2, y * 8.5f}, {x(280) - 2, y * 8.5f});
+    CHECK(dynamic_cast<juce::TextEditor&>(*find(editor, "Note pitch")).getText() == "61");
+    dragGesture(*roll, {x(250) - 2, y(8.5f)}, {x(280) - 2, y(8.5f)});
     CHECK(edit->front().start == 120 && edit->front().end == 280);
     dragGesture(*roll, {x(120) + 1, static_cast<float>(roll->getHeight() - 4)},
                       {x(120) + 1, static_cast<float>(roll->getHeight() - 20)});
@@ -695,15 +716,16 @@ static void testPaletteEditor(const juce::File& temporary, const juce::File& scr
             }));
     }
 
-    // Use the real Palette controls, including list/roll selection and edit history.
+    // Use the real Palette controls, including roll selection and edit history.
     auto& play = dynamic_cast<PalettePanel&>(*panel);
     button(*panel, "Edit Heroic notes").onClick();
     auto* noteEditor = find(*panel, "MIDI note editor");
     CHECK(noteEditor && noteEditor->isVisible());
-    auto* list = dynamic_cast<juce::ListBox*>(find(*noteEditor, "MIDI note list"));
     auto* roll = find(*noteEditor, "Piano roll and velocity lane");
-    CHECK(list && roll && !roll->getBounds().isEmpty());
-    list->selectRow(0);
+    CHECK(roll && !roll->getBounds().isEmpty());
+    const auto initialClip = palette::generate(state.source->sketch.notes, 480, palette::Variation::heroic, state.options);
+    const auto clipEnd = std::max(initialClip.melody.back().end, initialClip.harmony.back().end);
+    selectRollNote(*roll, initialClip.melody, clipEnd);
     CHECK(dynamic_cast<juce::TextEditor&>(*find(*noteEditor, "Note pitch")).getText() == "60");
     button(*noteEditor, "Add MIDI note").onClick();
     setNoteField(*noteEditor, "Note pitch", 112);
@@ -714,7 +736,7 @@ static void testPaletteEditor(const juce::File& temporary, const juce::File& scr
     const auto harmonySlot = palette::layerSlot(4, 1);
     const auto editedMelody = instance->readPalette().edits[melodySlot];
     CHECK(editedMelody && editedMelody->size() == pitches.size() + 1);
-    CHECK(editedMelody->back().pitch == 112 && list->getSelectedRow() == static_cast<int>(pitches.size()));
+    CHECK(editedMelody->back().pitch == 112);
     choose(*noteEditor, "Palette editing layer", 2);
     button(*noteEditor, "Add MIDI note").onClick();
     setNoteField(*noteEditor, "Note pitch", 38);
@@ -735,9 +757,10 @@ static void testPaletteEditor(const juce::File& temporary, const juce::File& scr
     button(*noteEditor, "Undo MIDI edit").onClick();
 
     // Set distinct preview channels and compare the emitted events with the actual drag file.
-    choose(*panel, "Preview routing", 2);
-    choose(*panel, "Palette melody MIDI channel", 5);
-    choose(*panel, "Palette harmony MIDI channel", 12);
+    choose(*panel, "Heroic melody MIDI channel", 5);
+    choose(*panel, "Heroic harmony MIDI channel", 12);
+    choose(*panel, "Retrograde MIDI channel", 16);
+    CHECK(instance->readPalette().channel(5, 0) == 1);
     instance->prepareToPlay(48000, 50000);
     juce::AudioBuffer<float> audio(2, 50000);
     juce::MidiBuffer out;
@@ -756,6 +779,28 @@ static void testPaletteEditor(const juce::File& temporary, const juce::File& scr
     CHECK((matched == std::array<int, 4>{40800, 46800, 40800, 46800}));
     play.updatePlayback(instance->midiPreview().read());
     CHECK(dynamic_cast<juce::Label&>(*find(*panel, "Preview bar and beat")).getText().contains("Beat 2"));
+    auto& heroicTransport = button(*panel, "Play Heroic");
+    CHECK(heroicTransport.getButtonText() == "Pause");
+    heroicTransport.onClick();
+    out.clear();
+    instance->processBlock(audio, out);
+    CHECK(heroicTransport.getButtonText() == "Resume");
+    CHECK(instance->midiPreview().read().mode == khord::preview::Mode::paused);
+    dragGesture(*roll, {rollX(*roll, 0.4), 9}, {rollX(*roll, (755.0 / clipEnd)), 9});
+    out.clear();
+    instance->processBlock(audio, out);
+    CHECK(out.isEmpty() && std::abs(instance->midiPreview().read().tick - 755) <= 1);
+    heroicTransport.onClick();
+    audio.setSize(2, 64);
+    instance->processBlock(audio, out);
+    bool chasedMelody = false, chasedHarmony = false;
+    for (const auto event : out)
+    {
+        chasedMelody |= event.data[0] == 0x94 && event.data[1] == 112 && event.samplePosition == 0;
+        chasedHarmony |= event.data[0] == 0x9b && event.data[1] == 38 && event.samplePosition == 0;
+    }
+    CHECK(chasedMelody && chasedHarmony && heroicTransport.getButtonText() == "Pause");
+    play.updatePlayback(instance->midiPreview().read());
     auto& dragHeroic = button(*panel, "Drag Heroic MIDI");
     dragGesture(dragHeroic, {4, 7}, {20, 7});
     const auto dragFiles = instance->paletteDragDirectory()->file.findChildFiles(juce::File::findFiles, false, "*.mid");
@@ -774,7 +819,7 @@ static void testPaletteEditor(const juce::File& temporary, const juce::File& scr
     CHECK(dragFiles[0].loadFileAsData(dragBytes) && dragBytes == saved.getMemoryBlock());
     if (screenshotDirectory != juce::File{})
     {
-        editor->setSize(1100, 860);
+        editor->setSize(1100, 920);
         screenshot(*editor, screenshotDirectory.getChildFile("palette-note-editor.png"));
         editor->setSize(840, 680);
     }
@@ -815,7 +860,8 @@ static void testPaletteEditor(const juce::File& temporary, const juce::File& scr
         const auto recalled = restored.readPalette();
         CHECK(recalled.pageOpen && recalled.source && recalled.source->midi == state.source->midi);
         CHECK(recalled.options.tonic == 2 && recalled.options.chordBeats == 4 && recalled.options.centreInversion);
-        CHECK(recalled.routing.perVoice && recalled.routing.channels[0] == 5 && recalled.routing.channels[1] == 12);
+        CHECK(recalled.routing.perVoice && recalled.channel(4, 0) == 5 && recalled.channel(4, 1) == 12
+              && recalled.channel(0, 0) == 16 && recalled.channel(5, 0) == 1);
         CHECK(recalled.edits[melodySlot] && recalled.edits[melodySlot]->back().pitch == 112);
         CHECK(recalled.edits[harmonySlot] && recalled.edits[harmonySlot]->back().velocity == 86);
         const std::unique_ptr<juce::AudioProcessorEditor> reopened(restored.createEditor());
@@ -960,21 +1006,23 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
     button(*panel, "Edit Violin I Melody").onClick();
     auto* noteEditor = find(*panel, "MIDI note editor");
     CHECK(noteEditor && noteEditor->isVisible());
-    auto* noteList = dynamic_cast<juce::ListBox*>(find(*noteEditor, "MIDI note list"));
-    CHECK(noteList != nullptr);
-    noteList->selectRow(0);
+    auto* roll = find(*noteEditor, "Piano roll and velocity lane");
+    CHECK(roll != nullptr);
+    const auto lead = orch::soundingNotes(orchestration.parts[0]);
+    const auto inner = orch::soundingNotes(orchestration.parts[1]);
+    selectRollNote(*roll, lead, 510);
     setNoteField(*noteEditor, "Note pitch", 111);
     setNoteField(*noteEditor, "Note velocity", 79);
     button(*panel, "Edit Violin II Upper harmony").onClick();
-    noteList->selectRow(0);
+    selectRollNote(*roll, inner, 510);
     setNoteField(*noteEditor, "Note pitch", 106);
     CHECK(orchestration.edits[melodyIndex] && orchestration.edits[upperIndex]);
     const auto editedLead = orchestration.edits[melodyIndex]->front();
     const auto editedInner = orchestration.edits[upperIndex]->front();
     CHECK(editedLead.pitch == 111 && editedInner.pitch == 106);
 
-    choose(*panel, "Preview routing", 2);
     choose(*panel, "Melody preview MIDI channel", 5);
+    CHECK(orchestration.routing.perVoice);
     choose(*panel, "Upper harmony preview MIDI channel", 12);
     button(*panel, "Play Score").onClick();
     midi.clear();
@@ -1008,10 +1056,28 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
     dynamic_cast<OrchestrationPanel&>(*panel).updatePlayback(processor->midiPreview().read());
     if (screenshotDirectory != juce::File{})
     {
-        editor->setSize(1100, 860);
+        editor->setSize(1100, 920);
         screenshot(*editor, screenshotDirectory.getChildFile("orchestration-note-editor.png"));
         editor->setSize(840, 680);
     }
+    auto& scoreTransport = button(*panel, "Play Score");
+    CHECK(scoreTransport.getButtonText() == "Pause Score");
+    dragGesture(*roll, {rollX(*roll, soloPosition.tick / 510), 11}, {rollX(*roll, 0.6), 11});
+    midi.clear();
+    audio.setSize(2, 64);
+    processor->processBlock(audio, midi);
+    const auto seeked = processor->midiPreview().read();
+    CHECK(seeked.source == khord::preview::firstSolo && seeked.mode == khord::preview::Mode::playing
+          && seeked.tick > 306 && seeked.tick < 309);
+    CHECK(midi.getNumEvents() == 2);
+    scoreTransport.onClick();
+    midi.clear();
+    processor->processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 1 && scoreTransport.getButtonText() == "Resume Score");
+    scoreTransport.onClick();
+    midi.clear();
+    processor->processBlock(audio, midi);
+    CHECK(midi.getNumEvents() == 1 && scoreTransport.getButtonText() == "Pause Score");
     button(*panel, "Stop MIDI preview").onClick();
     midi.clear();
     processor->processBlock(audio, midi);

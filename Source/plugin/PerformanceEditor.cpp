@@ -118,6 +118,16 @@ public:
         setColour(juce::ScrollBar::thumbColourId, ivory.withAlpha(0.55f));
     }
 
+    void positionComboBoxText(juce::ComboBox& box, juce::Label& label) override
+    {
+        LookAndFeel_V4::positionComboBoxText(box, label);
+        if (box.getProperties().contains("compactMidiChannel"))
+        {
+            label.setBorderSize({0, 2, 0, 0});
+            label.setFont(face(13.0f));
+        }
+    }
+
     void drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& colour,
                               bool hover, bool down) override
     {

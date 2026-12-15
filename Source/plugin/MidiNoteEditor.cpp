@@ -9,7 +9,7 @@ namespace
 namespace preview = khord::preview;
 const juce::Colour ivory(0xffe6d9bd), charcoal(0xff292a2b), screen(0xff202223);
 const juce::Colour amber(0xffffb340), teal(0xff49c5b1);
-constexpr std::array<const char*, 4> fieldNames {"Pitch", "Start", "Length", "Velocity"};
+constexpr std::array<const char*, 4> fieldNames {"Pitch", "Start (ticks)", "Length (ticks)", "Velocity"};
 constexpr std::array<const char*, 4> accessibleNames {"Note pitch", "Note start tick", "Note length ticks", "Note velocity"};
 constexpr std::array zoomFactors {1, 2, 4, 8, 16, 32, 64};
 
@@ -19,9 +19,9 @@ void name(juce::Component& component, const juce::String& title)
     component.setTitle(title);
 }
 
-int noteHeight(int low, int high, int height)
+bool blackKey(int pitch)
 {
-    return std::max(1, height / (high - low + 1));
+    return (0x54a & (1 << (pitch % 12))) != 0;
 }
 }
 
@@ -31,7 +31,8 @@ public:
     explicit Roll(MidiNoteEditor& editor) : owner(editor)
     {
         name(*this, "Piano roll and velocity lane");
-        setDescription("Drag a note to move it. Drag its right edge to resize. Double-click empty space to add a note.");
+        setWantsKeyboardFocus(true);
+        setDescription("Drag a note to move it. Drag its right edge to resize. Double-click empty space to add a note. Click or drag in the ruler to move the preview playhead.");
     }
 
     void setView(int start, int span)
@@ -40,6 +41,8 @@ public:
         viewSpan = span;
         repaint();
     }
+
+    void setMeters(std::vector<preview::Plan::Meter> next) { meters = std::move(next); repaint(); }
 
     void fitPitch()
     {
@@ -65,67 +68,99 @@ public:
 
     void resized() override
     {
-        plot = getLocalBounds();
-        velocity = plot.removeFromBottom(39).withTrimmedTop(4);
+        auto area = getLocalBounds();
+        keys = area.removeFromLeft(55);
+        ruler = area.removeFromTop(28);
+        keys.removeFromTop(28);
+        velocity = area.removeFromBottom(39).withTrimmedTop(4);
+        plot = area;
+        keys = keys.withHeight(plot.getHeight());
     }
 
     void paint(juce::Graphics& g) override
     {
         g.fillAll(screen);
-        const auto gridStep = std::max(1, viewSpan / std::max(1, owner.quarter * 24)) * owner.quarter;
-        g.setColour(ivory.withAlpha(0.12f));
-        for (auto tick = (viewStart / gridStep + 1) * gridStep; tick < viewStart + viewSpan; tick += gridStep)
-            g.drawVerticalLine(juce::roundToInt(x(tick)), 0, static_cast<float>(getHeight()));
-
-        const auto height = noteHeight(low, high, plot.getHeight());
-        if (height >= 3)
-            for (int pitch = low; pitch <= high; ++pitch)
-                if (pitch % 12 == 0)
-                {
-                    g.setColour(ivory.withAlpha(0.21f));
-                    const auto y = pitchY(pitch);
-                    g.drawHorizontalLine(y + height, 0, static_cast<float>(getWidth()));
-                    g.setFont(juce::FontOptions(10));
-                    g.drawText("C" + juce::String(pitch / 12 - 1), 2, std::clamp(y - 4, 0, std::max(0, plot.getHeight() - 12)),
-                               23, 12, juce::Justification::centredLeft);
-                }
-
         g.setColour(charcoal);
+        g.fillRect(ruler);
         g.fillRect(velocity);
-        for (std::size_t i = 0; i < owner.notes().size(); ++i)
+        for (int pitch = low; pitch <= high; ++pitch)
         {
-            const auto& note = static_cast<int>(i) == dragging ? draft : owner.notes()[i];
-            if (note.end <= viewStart || note.start >= viewStart + viewSpan) continue;
-            const auto bounds = noteBounds(note);
-            const bool selected = static_cast<int>(i) == owner.selected;
-            const auto colour = selected ? amber : teal.withAlpha(0.82f);
-            g.setColour(colour);
-            g.fillRect(bounds);
-            const auto bar = velocityBounds(note);
-            g.fillRect(bar);
-            if (selected)
+            const auto y = pitchY(pitch);
+            const auto height = pitchY(pitch - 1) - y;
+            if (height == 0) continue;
+            const bool black = blackKey(pitch);
+            g.setColour(ivory.withAlpha(black ? 0.025f : 0.065f));
+            g.fillRect(plot.getX(), y, plot.getWidth(), height - 1);
+            g.setColour(black ? screen.brighter(0.09f) : ivory);
+            const int keyWidth = black ? keys.getWidth() * 2 / 3 : keys.getWidth();
+            g.fillRect(keys.getX(), y, keyWidth - 1, height - 1);
+        }
+        g.setFont(juce::FontOptions(10));
+        for (int pitch = high - high % 12; pitch >= low; pitch -= 12)
+        {
+            const int y = std::clamp(pitchY(pitch) - 2, keys.getY(), std::max(keys.getY(), keys.getBottom() - 11));
+            const auto octave = juce::Rectangle<int>(keys.getRight() - 19, y, 18, 11);
+            g.setColour(charcoal);
+            g.fillRect(octave);
+            g.setColour(ivory);
+            g.drawText("C" + juce::String(pitch / 12 - 1), octave, juce::Justification::centred);
+        }
+        paintRuler(g);
+
+        {
+            const juce::Graphics::ScopedSaveState clipped(g);
+            g.reduceClipRegion(plot.getUnion(velocity));
+            for (std::size_t i = 0; i < owner.notes().size(); ++i)
             {
-                g.setColour(ivory);
-                g.drawRect(bounds.expanded(1, 1), 1);
-                g.drawRect(bar.expanded(1, 0), 1);
+                const auto& note = static_cast<int>(i) == dragging ? draft : owner.notes()[i];
+                if (note.end <= viewStart || note.start >= viewStart + viewSpan) continue;
+                const auto bounds = noteBounds(note);
+                const bool selected = static_cast<int>(i) == owner.selected;
+                const auto colour = selected ? amber : teal.withAlpha(0.82f);
+                g.setColour(colour);
+                g.fillRect(bounds);
+                const auto bar = velocityBounds(note);
+                g.fillRect(bar);
+                if (selected)
+                {
+                    g.setColour(ivory);
+                    g.drawRect(bounds.expanded(1, 1), 1);
+                    if (bounds.getWidth() >= 8) g.fillRect(bounds.withX(bounds.getRight() - 3).withWidth(3));
+                    g.drawRect(bar.expanded(1, 0), 1);
+                }
             }
         }
         g.setColour(ivory);
         g.setFont(juce::FontOptions(11));
-        g.drawText("Velocity", velocity.reduced(4, 0), juce::Justification::topRight);
-
-        if (position.mode != preview::Mode::stopped && position.tick >= viewStart
-            && position.tick <= viewStart + viewSpan)
+        g.drawText("Velocity", keys.withY(velocity.getY()).withHeight(velocity.getHeight()),
+                   juce::Justification::centred);
+        const double tick = seeking ? seekTick : position.tick;
+        if (tick >= viewStart && tick <= viewStart + viewSpan)
         {
+            const auto px = std::clamp(juce::roundToInt(x(tick)), plot.getX(), std::max(plot.getX(), plot.getRight() - 1));
             g.setColour(amber);
-            g.drawVerticalLine(juce::roundToInt(x(position.tick)), 0, static_cast<float>(getHeight()));
+            g.drawVerticalLine(px, static_cast<float>(ruler.getBottom() - 8), static_cast<float>(velocity.getBottom()));
+            juce::Path handle;
+            handle.addTriangle(float(px - 5), float(ruler.getBottom() - 9), float(px + 5),
+                               float(ruler.getBottom() - 9), float(px), float(ruler.getBottom() - 2));
+            g.fillPath(handle);
         }
     }
 
     void mouseDown(const juce::MouseEvent& event) override
     {
         if (!event.mods.isLeftButtonDown()) return;
+        if (ruler.contains(event.getPosition()) && owner.seek)
+        {
+            seeking = true;
+            seekTick = tickAt(event.position.x);
+            owner.seek(seekTick, false);
+            repaint();
+            return;
+        }
         const bool inVelocity = velocity.contains(event.getPosition());
+        if (!inVelocity && !plot.contains(event.getPosition())) return;
+        if (isShowing()) grabKeyboardFocus();
         int hit = -1;
         for (int row = static_cast<int>(owner.notes().size()) - 1; row >= 0; --row)
         {
@@ -140,15 +175,22 @@ public:
         if (hit < 0) return;
         dragging = hit;
         initial = draft = owner.notes()[static_cast<std::size_t>(hit)];
+        const auto bounds = noteBounds(initial);
         action = inVelocity ? Action::velocity
-            : event.position.x >= noteBounds(initial).getRight() - 5 && x(initial.end) <= getWidth()
+            : bounds.getWidth() >= 8 && event.position.x >= bounds.getRight() - 5 && x(initial.end) <= plot.getRight()
                 ? Action::resize : Action::move;
     }
 
     void mouseDrag(const juce::MouseEvent& event) override
     {
+        if (seeking)
+        {
+            seekTick = tickAt(event.position.x);
+            repaint();
+            return;
+        }
         if (dragging < 0) return;
-        const auto delta = event.getDistanceFromDragStartX() * double(viewSpan) / std::max(1, getWidth());
+        const auto delta = event.getDistanceFromDragStartX() * double(viewSpan) / std::max(1, plot.getWidth());
         const int dt = juce::roundToInt(std::clamp(delta, -double(owner.tickLimit), double(owner.tickLimit)));
         if (action == Action::velocity)
         {
@@ -170,6 +212,13 @@ public:
 
     void mouseUp(const juce::MouseEvent& event) override
     {
+        if (std::exchange(seeking, false))
+        {
+            position.tick = seekTick = tickAt(event.position.x);
+            if (owner.seek) owner.seek(seekTick, true);
+            repaint();
+            return;
+        }
         const int row = std::exchange(dragging, -1);
         if (row >= 0 && (event.mouseWasDraggedSinceMouseDown() || action == Action::velocity))
         {
@@ -182,30 +231,84 @@ public:
     void mouseDoubleClick(const juce::MouseEvent& event) override
     {
         if (!event.mods.isLeftButtonDown() || !plot.contains(event.getPosition()) || owner.selected >= 0) return;
-        const int start = std::clamp(viewStart + juce::roundToInt(event.position.x * viewSpan
-            / std::max(1, getWidth())), 0, owner.tickLimit - 1);
-        const int pitch = std::clamp(high - (event.y / std::max(1, plot.getHeight() / (high - low + 1))), low, high);
+        const int start = std::min(owner.tickLimit - 1, tickAt(event.position.x));
+        const int pitch = high - std::min(high - low,
+            (event.y - plot.getY()) * (high - low + 1) / std::max(1, plot.getHeight()));
         owner.addNote({start, std::min(owner.tickLimit, start + std::max(1, owner.quarter / 2)), pitch, 96});
     }
 
+    bool keyPressed(const juce::KeyPress& key) override
+    {
+        if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
+        {
+            if (owner.remove.isEnabled()) owner.remove.onClick();
+            return true;
+        }
+        if (key != juce::KeyPress::leftKey && key != juce::KeyPress::rightKey) return false;
+        if (!owner.notes().empty())
+        {
+            const int direction = key == juce::KeyPress::rightKey ? 1 : -1;
+            owner.select(std::clamp(owner.selected + direction, 0, static_cast<int>(owner.notes().size()) - 1));
+        }
+        return true;
+    }
+
 private:
+    void paintRuler(juce::Graphics& g) const
+    {
+        const double viewEnd = double(viewStart) + viewSpan;
+        for (std::size_t i = 0; i < meters.size(); ++i)
+        {
+            const auto& meter = meters[i];
+            const double segmentEnd = i + 1 < meters.size() ? meters[i + 1].tick : viewEnd + 1;
+            if (segmentEnd <= viewStart || meter.tick > viewEnd) continue;
+            const double beatWidth = meter.beatTicks * plot.getWidth() / viewSpan;
+            const int barsPerLabel = std::max(1, static_cast<int>(std::ceil(37.0 / std::max(0.0001, beatWidth * meter.beats))));
+            const bool showBeats = beatWidth >= 18;
+            const auto step = showBeats ? 1 : static_cast<std::int64_t>(meter.beats) * barsPerLabel;
+            const auto first = static_cast<std::int64_t>(std::ceil(std::max(0.0, (viewStart - meter.tick) / meter.beatTicks) / step)) * step;
+            for (auto beat = first; ; beat += step)
+            {
+                const double tick = meter.tick + beat * meter.beatTicks;
+                if (tick > viewEnd || tick >= segmentEnd) break;
+                const bool bar = beat % meter.beats == 0;
+                const auto px = juce::roundToInt(x(tick));
+                g.setColour(ivory.withAlpha(bar ? 0.27f : 0.12f));
+                g.drawVerticalLine(px, static_cast<float>(ruler.getY() + (bar ? 0 : 16)), static_cast<float>(velocity.getBottom()));
+                if (px + 15 >= ruler.getRight()) continue;
+                g.setColour(ivory.withAlpha(bar ? 1.0f : 0.7f));
+                g.setFont(juce::FontOptions(bar ? 12.0f : 10.0f));
+                const auto label = bar ? juce::String(static_cast<juce::int64>(meter.bar + beat / meter.beats))
+                                       : juce::String(1 + static_cast<int>(beat % meter.beats));
+                g.drawText(label, px + 3, ruler.getY() + (bar ? 0 : 13),
+                           std::min(48, ruler.getRight() - px - 3), 13, juce::Justification::centredLeft);
+            }
+        }
+    }
+
+    int tickAt(float px) const
+    {
+        const double proportion = std::clamp<double>((px - plot.getX()) / std::max(1, plot.getWidth()), 0, 1);
+        return viewStart + juce::roundToInt(viewSpan * proportion);
+    }
+
     enum class Action { move, resize, velocity };
 
     float x(double tick) const
     {
-        return static_cast<float>((tick - viewStart) * getWidth() / viewSpan);
+        return static_cast<float>(plot.getX() + (tick - viewStart) * plot.getWidth() / viewSpan);
     }
 
     int pitchY(int pitch) const
     {
-        return (high - pitch) * plot.getHeight() / (high - low + 1);
+        return plot.getY() + (high - pitch) * plot.getHeight() / (high - low + 1);
     }
 
     juce::Rectangle<float> noteBounds(const Note& note) const
     {
         const float left = x(note.start);
         return {left, static_cast<float>(pitchY(note.pitch)), std::max(3.0f, x(note.end) - left),
-                static_cast<float>(std::max(2, noteHeight(low, high, plot.getHeight()) - 1))};
+                static_cast<float>(std::max(2, pitchY(note.pitch - 1) - pitchY(note.pitch) - 1))};
     }
 
     juce::Rectangle<float> velocityBounds(const Note& note) const
@@ -222,7 +325,10 @@ private:
 
     MidiNoteEditor& owner;
     preview::Position position;
-    juce::Rectangle<int> plot, velocity;
+    std::vector<preview::Plan::Meter> meters {{0, 480, 1, 4}};
+    juce::Rectangle<int> keys, ruler, plot, velocity;
+    bool seeking = false;
+    int seekTick = 0;
     int low = 60, high = 71, viewStart = 0, viewSpan = 1, dragging = -1;
     Note initial {}, draft {};
     Action action = Action::move;
@@ -235,12 +341,9 @@ void MidiNoteEditor::History::record(const Edit& edit)
     redo.clear();
 }
 
-MidiNoteEditor::MidiNoteEditor() : roll(std::make_unique<Roll>(*this)), list("MIDI note list", this)
+MidiNoteEditor::MidiNoteEditor() : roll(std::make_unique<Roll>(*this))
 {
     name(*this, "MIDI note editor");
-    name(list, "MIDI note list");
-    list.setRowHeight(23);
-    list.setColour(juce::ListBox::backgroundColourId, screen);
     heading.setFont(juce::FontOptions(16, juce::Font::bold));
     heading.setColour(juce::Label::textColourId, ivory);
     layer.addItem("Melody", 1);
@@ -306,14 +409,8 @@ MidiNoteEditor::MidiNoteEditor() : roll(std::make_unique<Roll>(*this)), list("MI
     name(scroll, "Piano roll timeline scroll");
     scroll.onValueChange = [this] { setView(); };
 
-    constexpr std::array columnNames {"Pitch", "Start (ticks)", "Length (ticks)", "Velocity"};
     for (std::size_t i = 0; i < fields.size(); ++i)
     {
-        auto& column = columns[i];
-        column.setText(columnNames[i], juce::dontSendNotification);
-        column.setColour(juce::Label::textColourId, ivory);
-        column.setJustificationType(juce::Justification::centred);
-        addAndMakeVisible(column);
         auto& field = fields[i];
         name(field, accessibleNames[i]);
         field.setInputRestrictions(9, "0123456789");
@@ -327,11 +424,11 @@ MidiNoteEditor::MidiNoteEditor() : roll(std::make_unique<Roll>(*this)), list("MI
         addAndMakeVisible(field);
         addAndMakeVisible(label);
     }
-    for (auto* item : std::array<juce::Component*, 6>{&heading, &list, &layer, &zoom, &scroll, roll.get()})
+    for (auto* item : std::array<juce::Component*, 5>{&heading, &layer, &zoom, &scroll, roll.get()})
         addAndMakeVisible(*item);
 }
 
-MidiNoteEditor::~MidiNoteEditor() { list.setModel(nullptr); }
+MidiNoteEditor::~MidiNoteEditor() = default;
 
 const std::vector<MidiNoteEditor::Note>& MidiNoteEditor::notes() const { return edit ? *edit : original; }
 
@@ -394,6 +491,8 @@ void MidiNoteEditor::setView()
 
 void MidiNoteEditor::setPosition(preview::Position position) { roll->setPosition(position); }
 
+void MidiNoteEditor::setMeters(std::vector<preview::Plan::Meter> meters) { roll->setMeters(std::move(meters)); }
+
 void MidiNoteEditor::apply(Edit next, int row)
 {
     if (!history || edit == next) return;
@@ -406,7 +505,7 @@ void MidiNoteEditor::apply(Edit next, int row)
 
 void MidiNoteEditor::changeNote(int row, Note note)
 {
-    if (!history || row < 0 || row >= getNumRows()) return;
+    if (!history || row < 0 || row >= static_cast<int>(notes().size())) return;
     const auto& old = notes()[static_cast<std::size_t>(row)];
     if (old.start == note.start && old.end == note.end && old.pitch == note.pitch && old.velocity == note.velocity)
         return;
@@ -425,7 +524,7 @@ void MidiNoteEditor::addNote(Note note)
 
 void MidiNoteEditor::commitField(std::size_t field)
 {
-    if (!history || selected < 0 || selected >= getNumRows()) return;
+    if (!history || selected < 0 || selected >= static_cast<int>(notes().size())) return;
     const auto text = fields[field].getText();
     if (text.isEmpty()) { syncSelection(); return; }
     const int value = text.getIntValue();
@@ -449,17 +548,6 @@ void MidiNoteEditor::commitField(std::size_t field)
 
 void MidiNoteEditor::select(int row)
 {
-    const juce::ScopedValueSetter<bool> guard(changingSelection, true);
-    selected = row;
-    if (selected >= 0) list.selectRow(selected);
-    else list.deselectAllRows();
-    syncSelection();
-    roll->repaint();
-}
-
-void MidiNoteEditor::selectedRowsChanged(int row)
-{
-    if (changingSelection) return;
     selected = row;
     syncSelection();
     roll->repaint();
@@ -467,7 +555,7 @@ void MidiNoteEditor::selectedRowsChanged(int row)
 
 void MidiNoteEditor::syncSelection()
 {
-    const bool enabled = selected >= 0 && selected < getNumRows();
+    const bool enabled = selected >= 0 && selected < static_cast<int>(notes().size());
     remove.setEnabled(enabled);
     std::array<int, 4> values {};
     if (enabled)
@@ -485,47 +573,13 @@ void MidiNoteEditor::syncSelection()
 
 void MidiNoteEditor::refresh()
 {
-    const auto row = selected < getNumRows() ? selected : getNumRows() - 1;
-    {
-        const juce::ScopedValueSetter<bool> guard(changingSelection, true);
-        list.updateContent();
-    }
+    const auto row = selected < static_cast<int>(notes().size()) ? selected : static_cast<int>(notes().size()) - 1;
     select(row);
-    list.repaint();
     roll->fitPitch();
     reset.setEnabled(edit != nullptr);
     undo.setEnabled(history && !history->undo.empty());
     redo.setEnabled(history && !history->redo.empty());
     add.setEnabled(notes().size() < khord::maxEditedNotes);
-}
-
-int MidiNoteEditor::getNumRows() { return static_cast<int>(notes().size()); }
-
-juce::String MidiNoteEditor::getNameForRow(int row)
-{
-    if (row < 0 || row >= getNumRows()) return {};
-    const auto& note = notes()[static_cast<std::size_t>(row)];
-    return "Pitch " + juce::String(note.pitch) + ", start " + juce::String(note.start)
-        + ", length " + juce::String(note.end - note.start) + ", velocity " + juce::String(note.velocity);
-}
-
-void MidiNoteEditor::paintListBoxItem(int row, juce::Graphics& g, int width, int height, bool isSelected)
-{
-    if (row >= getNumRows()) return;
-    if (isSelected)
-    {
-        g.fillAll(amber.withAlpha(0.18f));
-        g.setColour(amber);
-        g.drawRect(0, 0, width, height);
-    }
-    else if (row % 2) g.fillAll(charcoal);
-    const auto& note = notes()[static_cast<std::size_t>(row)];
-    g.setColour(ivory);
-    g.setFont(juce::FontOptions(13));
-    const std::array values {note.pitch, note.start, note.end - note.start, note.velocity};
-    auto area = juce::Rectangle<int>(2, 0, width - 4, height);
-    for (const auto value : values)
-        g.drawText(juce::String(value), area.removeFromLeft(width / 4), juce::Justification::centred);
 }
 
 void MidiNoteEditor::paint(juce::Graphics& g)
@@ -546,19 +600,14 @@ void MidiNoteEditor::resized()
     add.setBounds(toolbar.removeFromRight(74).withTrimmedRight(4));
     if (layer.isVisible()) layer.setBounds(toolbar.removeFromRight(105).withTrimmedRight(6));
     heading.setBounds(toolbar);
-    auto right = area.removeFromRight(std::max(290, area.getWidth() * 45 / 100));
-    auto columnBounds = right.removeFromTop(21).withTrimmedRight(12);
-    for (std::size_t i = 0; i < columns.size(); ++i)
-        columns[i].setBounds(columnBounds.removeFromLeft(columnBounds.getWidth() / static_cast<int>(columns.size() - i)));
-    auto values = right.removeFromBottom(43);
+    auto values = area.removeFromTop(29).withTrimmedBottom(4);
+    constexpr std::array widths {43, 68, 75, 58};
     for (std::size_t i = 0; i < fields.size(); ++i)
     {
-        auto cell = values.removeFromLeft(values.getWidth() / static_cast<int>(fields.size() - i)).reduced(3, 0);
-        fieldLabels[i].setBounds(cell.removeFromTop(18));
-        fields[i].setBounds(cell);
+        auto cell = values.removeFromLeft(std::min(152, values.getWidth() / static_cast<int>(fields.size() - i)));
+        fieldLabels[i].setBounds(cell.removeFromLeft(widths[i]));
+        fields[i].setBounds(cell.withTrimmedRight(8));
     }
-    list.setBounds(right.withTrimmedBottom(2));
-    area.removeFromRight(8);
     auto time = area.removeFromBottom(24);
     zoom.setBounds(time.removeFromLeft(106).withTrimmedRight(6));
     scroll.setBounds(time);

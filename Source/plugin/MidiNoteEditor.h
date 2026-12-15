@@ -4,7 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 
-class MidiNoteEditor final : public juce::Component, private juce::ListBoxModel
+class MidiNoteEditor final : public juce::Component
 {
 public:
     using Note = khord::orchestration::Note;
@@ -24,6 +24,8 @@ public:
     void close();
     void setTimelineEnd(int endTick);
     void setPosition(khord::preview::Position);
+    void setMeters(std::vector<khord::preview::Plan::Meter>);
+    std::function<void(int tick, bool finished)> seek;
     void setHasLayers(bool, int layer);
     std::function<void(int)> layerChanged;
     std::function<void()> closed;
@@ -42,22 +44,14 @@ private:
     void commitField(std::size_t);
     void setView();
 
-    int getNumRows() override;
-    void paintListBoxItem(int, juce::Graphics&, int width, int height, bool selected) override;
-    juce::String getNameForRow(int) override;
-    void selectedRowsChanged(int row) override;
-
     std::vector<Note> original;
     Edit edit;
     History* history = nullptr;
     std::function<void(Edit)> save;
     std::unique_ptr<Roll> roll;
     int selected = -1, quarter = 480, timelineEnd = 1, tickLimit = khord::orchestration::maxTick;
-    bool changingSelection = false;
 
     juce::Label heading;
-    std::array<juce::Label, 4> columns;
-    juce::ListBox list;
     std::array<juce::Label, 4> fieldLabels;
     std::array<juce::TextEditor, 4> fields;
     juce::ComboBox layer, zoom;

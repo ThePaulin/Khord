@@ -52,7 +52,7 @@ class CardActionButton : public juce::TextButton
         auto& look = getLookAndFeel();
         look.drawButtonBackground(g, *this, findColour(buttonColourId), hovered, down);
         g.setColour(findColour(textColourOffId).withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f));
-        g.setFont(look.getTextButtonFont(*this, getHeight()));
+        g.setFont(look.getTextButtonFont(*this, getHeight()).withHeight(14.0f));
         g.drawFittedText(getButtonText(), getLocalBounds().reduced(4, 2), juce::Justification::centred, 1, 0.8f);
     }
 };
@@ -84,7 +84,7 @@ private:
 class PalettePanel::Card final : public juce::Component
 {
 public:
-    Card(PalettePanel& owner, std::size_t index) : select([&owner, index] { owner.selectCard(static_cast<int>(index)); }), accent(index >= 4 ? violet : teal)
+    Card(PalettePanel& owner, std::size_t index) : select([&owner, index] { owner.selectCard(static_cast<int>(index)); }), accent(index >= 4 ? violet : teal), harmonized(index >= 4)
     {
         const juce::String name(palette::names[index]);
         button(title, "Edit " + name + " notes", name, "Open this variation in the MIDI note editor.", select);
@@ -104,7 +104,29 @@ public:
         drag.setWantsKeyboardFocus(false); // Save provides the equivalent keyboard-accessible export.
         drag.setColour(juce::TextButton::buttonColourId, accent.withMultipliedBrightness(0.36f));
         button(play, "Play " + name, "Play", "Preview " + name + " through the DAW's MIDI routing.",
-            [&owner, index] { owner.play(index); });
+            [&owner, index] { owner.togglePlayback(index); });
+        label(melodyLabel, harmonized ? "Mel" : "MIDI ch", 12);
+        label(harmonyLabel, "Harm", 12);
+        const auto addChannel = [&](juce::ComboBox& menu, juce::Label& caption, int layer)
+        {
+            const auto channelName = name + (layer == 0 && !harmonized ? "" : layer == 0 ? " melody" : " harmony")
+                + " MIDI channel";
+            PreviewControls::fillChannels(menu, channelName);
+            menu.setTooltip(channelName);
+            menu.getProperties().set("compactMidiChannel", true);
+            menu.onChange = [&owner, index, layer, &menu]
+            {
+                owner.changeRouting([&](auto& state)
+                {
+                    state.routing.perVoice = true;
+                    state.clipChannels[palette::layerSlot(index, layer)] = menu.getSelectedId();
+                });
+            };
+            addAndMakeVisible(caption);
+            addAndMakeVisible(menu);
+        };
+        addChannel(melodyChannel, melodyLabel, 0);
+        if (harmonized) addChannel(harmonyChannel, harmonyLabel, 1);
         for (auto* item : std::array<juce::Component*, 6>{&title, &description, &length, &drag, &save, &play})
             addAndMakeVisible(*item);
     }
@@ -115,6 +137,8 @@ public:
         exportFile = juce::File{};
         timelineEnd = std::max(1.0, viewBeats * clip.ticksPerQuarter);
         title.setEnabled(editable);
+        melodyChannel.setEnabled(editable);
+        harmonyChannel.setEnabled(editable);
         const bool available = !clip.melody.empty() || !clip.harmony.empty();
         play.setEnabled(available);
         drag.setEnabled(editable);
@@ -156,10 +180,23 @@ public:
         repaint();
     }
 
+    void setRouting(int melody, int harmony)
+    {
+        melodyChannel.setSelectedId(melody, juce::dontSendNotification);
+        if (harmonized) harmonyChannel.setSelectedId(harmony, juce::dontSendNotification);
+    }
+
     void setPosition(preview::Position next)
     {
         if (position.source == next.source && position.mode == next.mode && position.tick == next.tick
             && position.bar == next.bar && position.beat == next.beat) return;
+        if (position.mode != next.mode)
+        {
+            const auto* action = next.mode == preview::Mode::playing ? "Pause"
+                : next.mode == preview::Mode::paused ? "Resume" : "Play";
+            play.setButtonText(action);
+            play.setTitle(juce::String(action) + " " + title.getButtonText());
+        }
         position = next;
         repaint();
     }
@@ -204,10 +241,19 @@ public:
         title.setBounds(top);
         description.setBounds(area.removeFromTop(18));
         auto actions = area.removeFromBottom(28);
-        play.setBounds(actions.removeFromLeft(41).withTrimmedRight(4));
+        play.setBounds(actions.removeFromLeft(61).withTrimmedRight(4));
         save.setBounds(actions.removeFromRight(44).withTrimmedLeft(4));
         drag.setBounds(actions);
-        graph = area.reduced(0, 6);
+        auto channels = area.removeFromBottom(24).reduced(0, 2);
+        auto melody = channels.removeFromLeft(harmonized ? std::min(83, channels.getWidth() / 2) : 100);
+        melodyLabel.setBounds(melody.removeFromLeft(harmonized ? 24 : 45));
+        melodyChannel.setBounds(melody.removeFromLeft(55).withTrimmedRight(2));
+        if (harmonized)
+        {
+            harmonyLabel.setBounds(channels.removeFromLeft(29));
+            harmonyChannel.setBounds(channels.removeFromLeft(53));
+        }
+        graph = area.reduced(0, 3);
     }
 
     void mouseUp(const juce::MouseEvent& event) override
@@ -227,7 +273,8 @@ public:
 
 private:
     std::function<void()> select;
-    juce::Label description, length;
+    juce::Label description, length, melodyLabel, harmonyLabel;
+    juce::ComboBox melodyChannel, harmonyChannel;
     juce::TextButton title;
     CardActionButton save, play;
     bool selected = false;
@@ -235,6 +282,7 @@ private:
     double timelineEnd = 1;
     DragButton drag;
     const juce::Colour accent;
+    const bool harmonized;
     juce::Rectangle<int> graph;
     juce::Image melodyImage;
 };
@@ -285,23 +333,9 @@ PalettePanel::PalettePanel(PerformanceProcessor& p) : processor(p), playback(p.m
     }
     playback.routingChanged = [this](bool perVoice, int channel)
     {
-        changeRouting([&](auto& routing) { routing.perVoice = perVoice; routing.shared = channel; });
+        changeRouting([&](auto& state) { state.routing.perVoice = perVoice; state.routing.shared = channel; });
     };
-    PreviewControls::fillChannels(melodyChannel, "Palette melody MIDI channel");
-    PreviewControls::fillChannels(harmonyChannel, "Palette harmony MIDI channel");
-    label(melodyChannelLabel, "Melody ch");
-    label(harmonyChannelLabel, "Harmony ch");
-    melodyChannel.onChange = [this]
-    {
-        changeRouting([&](auto& routing) { routing.channels[0] = melodyChannel.getSelectedId(); });
-    };
-    harmonyChannel.onChange = [this]
-    {
-        changeRouting([&](auto& routing) { routing.channels[1] = harmonyChannel.getSelectedId(); });
-    };
-    for (auto* control : std::array<juce::Component*, 5>{&playback, &melodyChannelLabel, &melodyChannel,
-                                                       &harmonyChannelLabel, &harmonyChannel})
-        addAndMakeVisible(*control);
+    addAndMakeVisible(playback);
     addChildComponent(noteEditor);
     noteEditor.layerChanged = [this](int layer)
     {
@@ -309,6 +343,20 @@ PalettePanel::PalettePanel(PerformanceProcessor& p) : processor(p), playback(p.m
         openNoteEditor();
     };
     noteEditor.closed = [this] { selectCard(-1); };
+    noteEditor.seek = [this](int tick, bool finished)
+    {
+        if (selected < 0) return;
+        auto& player = processor.midiPreview();
+        const auto current = player.intent();
+        if (!finished)
+        {
+            resumeAfterSeek = current.source == selected && current.mode == preview::Mode::playing;
+            if (resumeAfterSeek) player.pause();
+            return;
+        }
+        play(static_cast<std::size_t>(selected), tick, resumeAfterSeek && current.source == selected
+             ? preview::Mode::playing : preview::Mode::paused);
+    };
 
     // Initialise the controls even when the default workspace is empty.
     refresh(processor.readPalette());
@@ -323,7 +371,7 @@ void PalettePanel::refresh(const palette::State& state, bool updateEditor)
         || state.options.chordBeats != shown.options.chordBeats
         || state.options.centreInversion != shown.options.centreInversion || tonic.getSelectedId() == 0;
     const bool editsChanged = state.edits != shown.edits;
-    const bool routingChanged = !(state.routing == shown.routing);
+    const bool routingChanged = !(state.routing == shown.routing) || state.clipChannels != shown.clipChannels;
     if (!regenerate && !editsChanged && !routingChanged) return;
 
     processor.midiPreview().stopPage(true);
@@ -392,6 +440,7 @@ void PalettePanel::selectCard(int index)
     for (std::size_t i = 0; i < cards.size(); ++i) cards[i]->setSelected(static_cast<int>(i) == selected);
     if (selected < 0) noteEditor.close();
     else openNoteEditor();
+    noteEditor.setPosition(position.source == selected ? position : preview::Position{});
     resized();
     if (layoutChanged) layoutChanged();
 }
@@ -402,16 +451,18 @@ void PalettePanel::openNoteEditor()
     const auto slot = palette::layerSlot(index, selectedLayer);
     const auto& base = generated[index];
     const int limit = (index == 2 ? 2 : 1) * khord::orchestration::maxTick;
-    const auto endTick = static_cast<int>(std::min<double>(limit, std::ceil(viewBeats * base.ticksPerQuarter)));
+    const auto& clip = cards[index]->clip;
+    const int endTick = std::max({1, noteEnd(clip.melody), noteEnd(clip.harmony)});
+    noteEditor.setMeters(preview::prepare(shown.source->sketch, base.ticksPerQuarter, 0, -1, {}).meters);
     noteEditor.setHasLayers(index >= 4, selectedLayer);
     noteEditor.open(palette::names[index], selectedLayer == 0 ? base.melody : base.harmony, shown.edits[slot],
                     editHistory[slot], base.ticksPerQuarter, endTick, limit,
-        [this, slot, index, limit](khord::NoteEdit edit)
+        [this, slot, index](khord::NoteEdit edit)
         {
             const auto result = processor.changePalette([&](auto& state) { state.edits[slot] = std::move(edit); });
             refresh(processor.readPalette(), false);
-            noteEditor.setTimelineEnd(static_cast<int>(std::min<double>(limit,
-                std::ceil(viewBeats * generated[index].ticksPerQuarter))));
+            const auto& edited = cards[index]->clip;
+            noteEditor.setTimelineEnd(std::max({1, noteEnd(edited.melody), noteEnd(edited.harmony)}));
             if (result.failed()) report(result.getErrorMessage(), true);
         });
 }
@@ -450,13 +501,9 @@ void PalettePanel::resized()
     distribute(fields.removeFromLeft(fieldWidth), pivotLabel, pivot);
 
     auto transport = area.removeFromTop(32);
-    playback.setBounds(transport.removeFromLeft(420));
-    melodyChannelLabel.setBounds(transport.removeFromLeft(65));
-    melodyChannel.setBounds(transport.removeFromLeft(65).reduced(2, 3));
-    harmonyChannelLabel.setBounds(transport.removeFromLeft(72));
-    harmonyChannel.setBounds(transport.removeFromLeft(65).reduced(2, 3));
+    playback.setBounds(transport);
     status.setBounds(area.removeFromBottom(24));
-    if (selected >= 0) noteEditor.setBounds(area.removeFromBottom(230).withTrimmedTop(8));
+    if (selected >= 0) noteEditor.setBounds(area.removeFromBottom(270).withTrimmedTop(8));
     const int rowHeight = (area.getHeight() - 2 * 26 - gap) / 2;
     for (std::size_t row = 0; row < 2; ++row)
     {
@@ -547,29 +594,36 @@ bool PalettePanel::write(std::size_t index, juce::MemoryOutputStream& bytes)
 
 void PalettePanel::refreshRouting()
 {
-    const auto& routing = shown.routing;
-    playback.setRouting(routing);
-    melodyChannel.setSelectedId(routing.channels[0], juce::dontSendNotification);
-    harmonyChannel.setSelectedId(routing.channels[1], juce::dontSendNotification);
-    for (auto* control : std::array<juce::Component*, 4>{&melodyChannelLabel, &melodyChannel,
-                                                       &harmonyChannelLabel, &harmonyChannel})
-        control->setVisible(routing.perVoice);
+    playback.setRouting(shown.routing);
+    for (std::size_t i = 0; i < cards.size(); ++i)
+        cards[i]->setRouting(shown.channel(i, 0), i >= 4 ? shown.channel(i, 1) : 0);
 }
 
-void PalettePanel::changeRouting(const std::function<void(preview::Routing&)>& change)
+void PalettePanel::changeRouting(const std::function<void(palette::State&)>& change)
 {
-    const auto result = processor.changePalette([&](auto& state) { change(state.routing); });
+    const auto result = processor.changePalette(change);
     refresh(processor.readPalette());
     if (result.failed()) report(result.getErrorMessage(), true);
 }
 
-void PalettePanel::play(std::size_t index)
+void PalettePanel::togglePlayback(std::size_t index)
+{
+    auto& player = processor.midiPreview();
+    const auto current = player.intent();
+    if (current.source != static_cast<int>(index) || current.mode == preview::Mode::stopped)
+        play(index);
+    else if (current.mode == preview::Mode::playing) player.pause();
+    else player.resume();
+    updatePlayback(player.intent());
+}
+
+void PalettePanel::play(std::size_t index, int tick, preview::Mode mode)
 {
     const auto& clip = cards[index]->clip;
     if (!shown.source || (clip.melody.empty() && clip.harmony.empty())) return;
-    const auto& routing = shown.routing;
     processor.midiPreview().play(preview::prepare(shown.source->sketch, clip.ticksPerQuarter, 0,
-        static_cast<int>(index), {{clip.melody, routing.channel(0)}, {clip.harmony, routing.channel(1)}}));
+        static_cast<int>(index), {{clip.melody, shown.channel(index, 0)}, {clip.harmony, shown.channel(index, 1)}}),
+        false, tick, mode);
 }
 
 void PalettePanel::updatePlayback(preview::Position next)

@@ -59,12 +59,15 @@ between the message and processing threads. The processing thread schedules
 MIDI within blocks, publishes a lightweight position snapshot, and tracks
 each preview address independently of the live engine. The adapter shares
 the existing VST3 event budget and protects live note output. Owned preview
-notes are released on cancellation, and a paused or soloed score can chase
-the notes active at its position.
+notes are released on cancellation, and resuming or seeking a preview chases notes active at the new position.
+The ruler shares the scheduler's meter map. The message thread publishes the
+target MIDI tick with a preview plan. The processing thread maps it to seconds,
+seeks the ordered events and chases notes using fixed-capacity voice state.
 
 The note editor works with sounding-pitch overrides for each generated lane.
 Palette persists its layer overrides and preview routing in workspace schema
-version 2. A missing override uses generated notes and an empty override
+version 2. Per-clip channel overrides are optional and older workspaces use
+their saved melody and harmony channels as defaults. A missing override uses generated notes and an empty override
 represents a deliberately silent layer. Orchestration keeps overrides
 and routing in the instance session, keyed by voice role and doubling order.
 Save and external file drag use the same serializers. Imported source

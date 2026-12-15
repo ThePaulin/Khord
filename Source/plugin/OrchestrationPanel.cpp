@@ -106,10 +106,9 @@ public:
 
     juce::Rectangle<int> channelBounds() const { return channel.getBounds().translated(getX(), getY()); }
 
-    void setRouting(int midiChannel, bool editable)
+    void setRouting(int midiChannel)
     {
         channel.setSelectedId(midiChannel, juce::dontSendNotification);
-        channel.setEnabled(editable);
     }
 
     void setPosition(preview::Position next, bool soloed)
@@ -291,13 +290,27 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
     for (auto* item : std::array<juce::Component*, 14>{&sourceHeading, &sourceName, &browse, &useCaptured, &moodHeading,
              &mood, &moodDescription, &doubling, &counter, &partsHeading, &emptyScore, &exportScore, &dragScore, &status})
         addAndMakeVisible(*item);
-    button(playScore, "Play Score", "Preview the full score through the DAW's MIDI routing.", [this] { play(-1); });
+    button(playScore, "Play Score", "Preview the full score through the DAW's MIDI routing.", [this] { togglePlayback(); });
     addAndMakeVisible(playScore);
     addAndMakeVisible(playback);
     addAndMakeVisible(channelHeading);
     addChildComponent(noteEditor);
     noteEditor.setHasLayers(false, 0);
     noteEditor.closed = [this] { selectPart(-1); };
+    noteEditor.seek = [this](int tick, bool finished)
+    {
+        auto& player = processor.midiPreview();
+        const auto current = player.intent();
+        if (!finished)
+        {
+            resumeAfterSeek = current.source >= preview::score && current.mode == preview::Mode::playing;
+            if (resumeAfterSeek) player.pause();
+            return;
+        }
+        const int part = current.source >= preview::firstSolo ? current.source - preview::firstSolo : -1;
+        play(part, false, tick, resumeAfterSeek && current.source >= preview::score
+             ? preview::Mode::playing : preview::Mode::paused);
+    };
     playback.routingChanged = [this](bool perVoice, int channel)
     {
         auto& routing = session.routing;
@@ -360,7 +373,7 @@ void OrchestrationPanel::resized()
     exportScore.setBounds(header.removeFromRight(137));
     partsHeading.setBounds(header.withTrimmedRight(6));
     auto transport = right.removeFromTop(37).reduced(0, 2);
-    playScore.setBounds(transport.removeFromLeft(96).withTrimmedRight(8));
+    playScore.setBounds(transport.removeFromLeft(116).withTrimmedRight(8));
     playback.setBounds(transport);
     emptyScore.setBounds(right.removeFromTop(rows.empty() ? 64 : 0));
     const auto headings = right.removeFromTop(rows.empty() ? 0 : 17);
@@ -476,11 +489,17 @@ void OrchestrationPanel::refreshScore()
         auto row = std::make_unique<PartRow>(session.parts[index], session.sketch.ticksPerQuarter,
             [this, part] { exportMidi(part); },
             [this, part](juce::Component& source) { dragMidi(part, source); },
-            [this, part] { play(position.source == preview::firstSolo + part ? -1 : part, true); },
+            [this, part]
+            {
+                const auto current = processor.midiPreview().intent();
+                play(current.source == preview::firstSolo + part ? -1 : part, true);
+            },
             [this, slot](int channel)
             {
+                session.routing.perVoice = true;
                 session.routing.channels[slot] = channel;
                 processor.midiPreview().stopPage(false);
+                refreshRouting();
             },
             [this]
             {
@@ -507,10 +526,20 @@ void OrchestrationPanel::refreshRouting()
     const auto& routing = session.routing;
     playback.setRouting(routing);
     for (std::size_t i = 0; i < rows.size(); ++i)
-        rows[i]->setRouting(routing.channel(orch::partSlot(session.parts, i)), routing.perVoice);
+        rows[i]->setRouting(routing.channel(orch::partSlot(session.parts, i)));
 }
 
-void OrchestrationPanel::play(int part, bool continueScore)
+void OrchestrationPanel::togglePlayback()
+{
+    auto& player = processor.midiPreview();
+    const auto current = player.intent();
+    if (current.source < preview::score || current.mode == preview::Mode::stopped) play(-1);
+    else if (current.mode == preview::Mode::playing) player.pause();
+    else player.resume();
+    updatePlayback(player.intent());
+}
+
+void OrchestrationPanel::play(int part, bool continueScore, int tick, preview::Mode mode)
 {
     if (session.parts.empty()) return;
     const auto& routing = session.routing;
@@ -525,13 +554,20 @@ void OrchestrationPanel::play(int part, bool continueScore)
             lanes.push_back({notes.back(), routing.channel(slot)});
         }
     processor.midiPreview().play(preview::prepare(session.sketch, session.sketch.ticksPerQuarter, endTick,
-        part < 0 ? preview::score : preview::firstSolo + part, lanes), continueScore);
+        part < 0 ? preview::score : preview::firstSolo + part, lanes), continueScore, tick, mode);
 }
 
 void OrchestrationPanel::updatePlayback(preview::Position next)
 {
     position = next.source >= preview::score ? next : preview::Position{};
     playback.setPosition(position);
+    const auto* caption = position.mode == preview::Mode::playing ? "Pause Score"
+        : position.mode == preview::Mode::paused ? "Resume Score" : "Play Score";
+    if (playScore.getButtonText() != caption)
+    {
+        playScore.setButtonText(caption);
+        playScore.setTitle(caption);
+    }
     noteEditor.setPosition(position);
     for (std::size_t i = 0; i < rows.size(); ++i)
         rows[i]->setPosition(position, position.source == preview::firstSolo + static_cast<int>(i));
@@ -539,7 +575,7 @@ void OrchestrationPanel::updatePlayback(preview::Position next)
 
 int OrchestrationPanel::contentHeight() const
 {
-    return std::max(450, 155 + rowHeight * static_cast<int>(rows.size()) + (session.selected >= 0 ? 223 : 0));
+    return std::max(450, 155 + rowHeight * static_cast<int>(rows.size()) + (session.selected >= 0 ? 277 : 0));
 }
 
 void OrchestrationPanel::updateTimeline()
@@ -571,6 +607,7 @@ void OrchestrationPanel::openNoteEditor()
     const auto index = static_cast<std::size_t>(session.selected);
     const auto& part = session.parts[index];
     const auto slot = orch::partSlot(session.parts, index);
+    noteEditor.setMeters(preview::prepare(session.sketch, session.sketch.ticksPerQuarter, 0, -1, {}).meters);
     noteEditor.open(juce::String(orch::instruments[part.instrument].name) + " · " + orch::roleName(part),
                     orch::soundingNotes(part), session.edits[slot], editHistory[slot], session.sketch.ticksPerQuarter,
                     endTick, orch::maxTick,

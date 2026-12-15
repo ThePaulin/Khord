@@ -18,6 +18,12 @@ const Entry& entryAt(const std::vector<Entry>& entries, double value, Key key) n
 constexpr unsigned modeMask = 3;
 }
 
+double Plan::secondsAt(double tick) const noexcept
+{
+    const auto& tempo = entryAt(tempos, tick, [](const Tempo& t) { return t.tick; });
+    return tempo.seconds + (tick - tempo.tick) * tempo.secondsPerTick;
+}
+
 Position Plan::position(double seconds, Mode mode) const noexcept
 {
     if (mode == Mode::stopped) return {};
@@ -60,12 +66,6 @@ Plan prepare(const orchestration::Sketch& sketch, int quarter, int endTick, int 
         }
     }
 
-    const auto secondsAt = [&](int tick)
-    {
-        const auto& tempo = entryAt(plan.tempos, tick, [](const Plan::Tempo& t) { return t.tick; });
-        return tempo.seconds + (tick - tempo.tick) * tempo.secondsPerTick;
-    };
-
     struct Interval { int address; orchestration::Note note; };
     std::vector<Interval> intervals;
     for (const auto& lane : lanes)
@@ -83,8 +83,8 @@ Plan prepare(const orchestration::Sketch& sketch, int quarter, int endTick, int 
         while (i < intervals.size() && intervals[i].address == address && intervals[i].note.start < note.end)
             note.end = std::max(note.end, intervals[i++].note.end);
         endTick = std::max(endTick, note.end);
-        const auto start = secondsAt(note.start);
-        const auto end = secondsAt(note.end);
+        const auto start = plan.secondsAt(note.start);
+        const auto end = plan.secondsAt(note.end);
         const auto velocity = static_cast<std::uint8_t>(note.velocity);
         plan.cues.push_back({start, address, velocity});
         plan.cues.push_back({end, address, 0});
@@ -99,7 +99,7 @@ Plan prepare(const orchestration::Sketch& sketch, int quarter, int endTick, int 
         return std::make_tuple(a.seconds, a.velocity != 0, a.address)
              < std::make_tuple(b.seconds, b.velocity != 0, b.address);
     });
-    plan.duration = secondsAt(endTick);
+    plan.duration = plan.secondsAt(endTick);
     return plan;
 }
 
@@ -108,17 +108,22 @@ juce::String positionText(const Position& position)
     return "Bar " + juce::String(static_cast<juce::int64>(position.bar)) + "  Beat " + juce::String(position.beat);
 }
 
-void Player::play(Plan next, bool continueScore)
+void Player::play(Plan next, bool continueScore, int startTick, Mode startMode)
 {
     // Publish the plan before the command. The command identifies the slot's
     // intended generation even if the UI replaces it again mid-callback.
+    if (continueScore)
+    {
+        const auto current = intent();
+        if (current.source >= score && current.mode == Mode::paused) startMode = Mode::paused;
+    }
     nextId = (nextId + modeMask + 1) & ~modeMask;
     if (nextId == 0) nextId = modeMask + 1;
     requestedSource = next.source;
     next.generation = nextId;
     next.continueScore = continueScore;
+    next.startTick = startTick;
     incoming.publishSwap(next);
-    const auto startMode = continueScore && lastRead.mode == Mode::paused ? Mode::paused : Mode::playing;
     command.store(nextId | static_cast<unsigned>(startMode), std::memory_order_release);
 }
 
@@ -139,7 +144,20 @@ void Player::stopPage(bool palette) noexcept
 Position Player::read() noexcept
 {
     positions.take(lastRead);
-    return lastRead;
+    return lastRead.position;
+}
+
+Position Player::intent() noexcept
+{
+    auto position = read();
+    const auto request = command.load(std::memory_order_acquire);
+    if (lastRead.command == request) return position;
+    // The command can arrive before the processor publishes its next block.
+    if (position.source != requestedSource) position = {};
+    position.source = requestedSource;
+    position.mode = static_cast<Mode>(request & modeMask);
+    if (position.mode == Mode::stopped) return {};
+    return position;
 }
 
 Event Player::noteEvent(int sample, int address, std::uint8_t velocity) noexcept
@@ -176,12 +194,12 @@ std::size_t Player::render(int samples, double rate, bool cancel, Event* events,
             currentId = id;
             newPlan = true;
             continuing = scoreActive && plan.continueScore && !cancel;
-            if (!continuing) elapsed = 0;
+            if (!continuing) elapsed = std::clamp(plan.secondsAt(plan.startTick), 0.0, plan.duration);
             held.fill(0);
             const auto seek = elapsed - 0.5 / rate;
             cursor = static_cast<std::size_t>(std::lower_bound(plan.cues.begin(), plan.cues.end(), seek,
                 [](const Plan::Cue& cue, double at) { return cue.seconds < at; }) - plan.cues.begin());
-            if (continuing)
+            if (continuing || plan.startTick > 0)
                 for (const auto& voice : plan.voices)
                 {
                     const auto first = plan.spans.begin() + static_cast<std::ptrdiff_t>(voice.begin);
@@ -204,7 +222,7 @@ std::size_t Player::render(int samples, double rate, bool cancel, Event* events,
         mode = Mode::stopped;
     else if (newPlan || mode != Mode::stopped)
     {
-        if (target == Mode::playing && (continuing || (!newPlan && mode == Mode::paused)))
+        if (target == Mode::playing && (continuing || (newPlan ? plan.startTick > 0 : mode == Mode::paused)))
         {
             chasing = true;
             if (!releasing) scan = 0;
@@ -253,7 +271,7 @@ std::size_t Player::render(int samples, double rate, bool cancel, Event* events,
             if (cursor == plan.cues.size() && end >= plan.duration) mode = Mode::stopped;
         }
     }
-    positions.publish(plan.position(elapsed, mode));
+    positions.publish({plan.position(elapsed, mode), request});
     return count;
 }
 }

@@ -27,6 +27,12 @@ struct State
     Options options;
     LayerEdits edits;
     preview::Routing routing;
+    std::array<int, layerSlots> clipChannels {};
+    int channel(std::size_t card, int layer) const
+    {
+        const auto override = clipChannels[layerSlot(card, layer)];
+        return routing.perVoice && override > 0 ? override : routing.channel(static_cast<std::size_t>(layer));
+    }
     bool pageOpen = false;
 };
 

@@ -36,8 +36,10 @@ struct Plan
     unsigned generation = 0;
     double duration = 0;
     int source = -1;
+    int startTick = 0;
     bool continueScore = false;
 
+    double secondsAt(double tick) const noexcept;
     Position position(double seconds, Mode mode) const noexcept;
 };
 
@@ -55,7 +57,8 @@ class Player
 {
 public:
     static constexpr std::size_t addresses = 16 * 128;
-    void play(Plan, bool continueScore = false);
+    void play(Plan, bool continueScore = false, int startTick = 0, Mode startMode = Mode::playing);
+    Position intent() noexcept;
     void pause() noexcept;
     void resume() noexcept;
     void stop() noexcept;
@@ -70,12 +73,13 @@ private:
     static Event noteEvent(int sample, int address, std::uint8_t velocity) noexcept;
 
     RealtimeMailbox<Plan> incoming;
-    RealtimeMailbox<Position> positions;
+    struct Snapshot { Position position; unsigned command = 0; };
+    RealtimeMailbox<Snapshot> positions;
     std::atomic<unsigned> command {0}; // Upper bits identify the plan, lower bits carry Mode.
     int requestedSource = -1;
     unsigned nextId = 0, currentId = 0, cancelledId = 0;
     Plan plan;
-    Position lastRead;
+    Snapshot lastRead;
     Mode mode = Mode::stopped;
     double elapsed = 0;
     std::size_t cursor = 0, scan = addresses;

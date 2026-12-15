@@ -42,7 +42,9 @@ private:
     void useHistory();
     void regenerate();
     void refreshScore();
-    void play(int part, bool continueScore = false);
+    void togglePlayback();
+    void play(int part, bool continueScore = false, int tick = 0,
+              khord::preview::Mode = khord::preview::Mode::playing);
     void refreshRouting();
     void selectPart(int);
     void openNoteEditor();
@@ -63,6 +65,7 @@ private:
     juce::TextButton playScore;
     khord::preview::Position position;
     int endTick = 1;
+    bool resumeAfterSeek = false;
     std::vector<std::unique_ptr<PartRow>> rows;
     juce::Label sourceHeading, sourceName, moodHeading, moodDescription, partsHeading, emptyScore, status, channelHeading;
     juce::TextButton browse, useCaptured, exportScore;
