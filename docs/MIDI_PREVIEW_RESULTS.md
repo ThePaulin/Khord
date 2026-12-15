@@ -20,7 +20,7 @@ keep the address held until both have released it. A preview that exceeds the
 available VST3 event capacity stops and releases its remaining voices as slots
 become available.
 
-### Manual DAW verification · Pending
+### Manual DAW verification
 
 1. Load Khord and a destination instrument with monitoring enabled. Route
    Khord's VST3 MIDI output to the destination. Import a MIDI file with a
@@ -41,7 +41,20 @@ become available.
    previews, bypass, and host stop and seek. Check the recording or MIDI
    monitor for paired notes.
 
-DAW validation, including Windows Cubase preview and routing, remains pending.
+Ardour 8.4 on Ubuntu 24.04 ARM64 loaded the packaged VST3 and routed its
+output through JACK at 48 kHz to an ACE Reasonable Synth track. In Shared
+Preview, the monitor received Palette and full-score notes on channel 1.
+In Per-Voice Routing, the Heroic melody and harmony arrived on channels 1
+and 2. The synth produced audio in both modes. Full-score notes arrived
+on all eight displayed channels. Selecting a different editor row kept
+the preview running. Switching to melody solo kept the timeline running
+and restricted new notes to the melody channel. The score playheads and
+the open editor advanced together through the fixture's tempo and meter
+change. The final Palette capture showed onset spacing drop from about
+76,800 to 57,600 samples at the tempo change. Every captured note had a
+release after the host transport started.
+
+Windows Cubase preview and routing still need host testing.
 
 ## Milestone 2 · Note editing and MIDI export
 
@@ -67,8 +80,21 @@ empty Orchestration page, consistent with its existing session recall.
 Tests cover both recall paths and generation changes on each page.
 
 The note editor, full-score lanes and Palette cards were checked using
-captures from the macOS JUCE interface. Native DAW drag reception, a real
-instrument routing test, and Windows display scaling remain manual checks.
+captures from the macOS JUCE interface and Ardour. In Ardour, a piano-roll
+edit changed the first Heroic melody note from 72 to 77. The preview and
+the MIDI dropped into the Ardour session both contained note 77. The
+dragged file matched the file from Save byte for byte. Ardour also imported
+the full orchestration score from the native Drag MIDI control.
+
+Host testing found clipped Palette action and shared-channel captions and
+a list row that could display a stale pitch after a roll gesture. On the
+rebuilt package, those captions were legible and a roll edit changed the
+displayed pitch from 77 to 81 immediately. The earlier edit and imported
+region were present when the Ardour session reopened. One earlier run
+encountered an X11 `BadWindow` error while closing the floating editor
+after a score drop. The session was recovered. The later Palette drop
+was saved and reopened successfully. Windows display scaling remains
+unverified.
 
 ## 0.3.0 release build
 
@@ -91,7 +117,7 @@ executable installer and license files. The x86-64 run used the x86-64
 environment in Docker Desktop on Apple Silicon.
 
 The Windows workflow could not be started from this checkout. The existing
-0.2.0 Windows x64 Setup
-remains in the release folder with the earlier feature set.
+0.2.0 Windows x64 Setup remains in the release folder with the earlier
+feature set.
 Windows 0.3.0 build, payload inspection, installation and DAW checks remain
 pending. The SHA-256 manifest covers every installer in the release folder.

@@ -12,6 +12,7 @@ PreviewControls::PreviewControls(preview::Player& p) : player(p)
     sharedLabel.setText("Ch", juce::dontSendNotification);
     sharedLabel.setColour(juce::Label::textColourId, juce::Colour(0xffe6d9bd));
     sharedLabel.setJustificationType(juce::Justification::centred);
+    sharedLabel.setBorderSize({0, 0, 0, 0});
     const auto changed = [this]
     {
         if (routingChanged) routingChanged(routing.getSelectedId() == 2, shared.getSelectedId());
@@ -66,7 +67,7 @@ void PreviewControls::resized()
     auto area = getLocalBounds().reduced(0, 2);
     routing.setBounds(area.removeFromLeft(145).withTrimmedRight(5));
     sharedLabel.setBounds(area.removeFromLeft(22));
-    shared.setBounds(area.removeFromLeft(50).withTrimmedRight(4));
+    shared.setBounds(area.removeFromLeft(68).withTrimmedRight(4));
     pause.setBounds(area.removeFromLeft(72).withTrimmedRight(5));
     stop.setBounds(area.removeFromLeft(56).withTrimmedRight(6));
     position.setBounds(area);

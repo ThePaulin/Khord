@@ -45,7 +45,19 @@ int noteEnd(const std::vector<palette::Note>& notes)
     return std::accumulate(notes.begin(), notes.end(), 0, [](int end, const auto& note) { return std::max(end, note.end); });
 }
 
-class DragButton final : public juce::TextButton
+class CardActionButton : public juce::TextButton
+{
+    void paintButton(juce::Graphics& g, bool hovered, bool down) override
+    {
+        auto& look = getLookAndFeel();
+        look.drawButtonBackground(g, *this, findColour(buttonColourId), hovered, down);
+        g.setColour(findColour(textColourOffId).withMultipliedAlpha(isEnabled() ? 1.0f : 0.5f));
+        g.setFont(look.getTextButtonFont(*this, getHeight()));
+        g.drawFittedText(getButtonText(), getLocalBounds().reduced(4, 2), juce::Justification::centred, 1, 0.8f);
+    }
+};
+
+class DragButton final : public CardActionButton
 {
 public:
     std::function<void()> start;
@@ -216,7 +228,8 @@ public:
 private:
     std::function<void()> select;
     juce::Label description, length;
-    juce::TextButton title, save, play;
+    juce::TextButton title;
+    CardActionButton save, play;
     bool selected = false;
     preview::Position position;
     double timelineEnd = 1;

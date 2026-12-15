@@ -21,8 +21,9 @@ edits for the lifetime of the plug-in instance.
 | Windows x64 | [0.2.0 Windows Setup](Khord-0.2.0-Windows-x64.exe) | Previous release. The 0.3.0 installer workflow could not be started for Windows. |
 
 The macOS installer is unsigned and its VST3 is ad-hoc signed. The older
-Windows installer is unsigned. The project owner previously verified live
-MIDI routing in Windows Cubase. The new preview, solo, playhead and editor
-workflows still need testing in a DAW, including Cubase.
+Windows installer is unsigned. Ardour 8.4 on Linux ARM64 passed the shared
+and per-voice preview, solo, playhead, and native MIDI drag checks. The
+project owner previously verified live MIDI routing in Windows Cubase.
+The 0.3.0 workflows still need testing in Cubase.
 
 [Installation instructions](../docs/INSTALLING.md) · [SHA-256 checksums](SHA256SUMS) · [License](../LICENSE) · [Corresponding source](../packaging/Corresponding-Source.txt)

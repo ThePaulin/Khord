@@ -491,6 +491,7 @@ void MidiNoteEditor::refresh()
         list.updateContent();
     }
     select(row);
+    list.repaint();
     roll->fitPitch();
     reset.setEnabled(edit != nullptr);
     undo.setEnabled(history && !history->undo.empty());
