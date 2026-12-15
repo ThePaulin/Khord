@@ -1,29 +1,26 @@
-# Khord 0.3.0 installers
+# Khord 0.3.1 installers
 
 Khord is a MIDI-only VST3. Route its event output to an instrument in a host
-that exposes VST3 MIDI output. In **Palette** or **Orchestration**, choose
-**Shared Preview** for one channel or **Per-Voice Routing** for separate
-parts and layers. **Pause** releases preview notes and holds the position.
-The amber playhead follows the imported tempo and meter.
+that exposes VST3 MIDI output.
 
-Select a Palette card or an Orchestration part to open the shared note editor.
-Play, Save or Export, and Drag MIDI use the edited notes. Palette saves its
-edits with the project and last local workspace. Orchestration keeps its
-edits for the lifetime of the plug-in instance.
+Palette and Orchestration share a piano roll with mouse editing, a velocity
+lane, and a draggable preview playhead. Click Play again to pause or resume.
+Choose a MIDI channel beside each Palette clip or Orchestration part, or
+use **Shared Preview** to route them to the same instrument. Harmonized
+Palette clips offer separate melody and harmony channels. Save and Drag
+MIDI use the edited notes and keep their export channels.
 
-[Playback and editor controls](../UI_SPEC.md#midi-previews-and-note-editing) · [Verification and manual DAW procedure](../docs/MIDI_PREVIEW_RESULTS.md)
+[Editor and playback controls](../UI_SPEC.md#midi-previews-and-note-editing) · [Verification results](../docs/MIDI_PREVIEW_RESULTS.md) · [Windows and Linux build jobs](https://github.com/ThePaulin/Khord/actions/runs/49641133027)
 
 | Platform | Installer | Verification |
 | --- | --- | --- |
-| macOS 12+, Apple Silicon and Intel | [0.3.0 universal package](Khord-0.3.0-macOS-universal.pkg) | Release CTest, both CPU slices, payload comparison, signature verification, and VST3 host smoke tests on both slices passed. Package Installer execution on an isolated volume required administrator credentials. |
-| Linux x86-64 | [0.3.0 x86-64 archive](Khord-0.3.0-Linux-x86_64.tar.gz) | Release CTest and two installer runs passed on Ubuntu 22.04 x86-64. The installed module matches the archive. |
-| Linux ARM64 | [0.3.0 ARM64 archive](Khord-0.3.0-Linux-aarch64.tar.gz) | Release CTest and two installer runs passed on Ubuntu 22.04 ARM64. The installed module matches the archive. |
-| Windows x64 | [0.3.0 Windows Setup](Khord-0.3.0-Windows-x64.exe) | All seven Release CTest suites passed. Setup installed into an isolated location and its payload matched the build. [Windows CI job](https://github.com/ThePaulin/Khord/actions/runs/49627228544/job/152838251833) |
+| macOS 12+, Apple Silicon and Intel | [Universal package](Khord-0.3.1-macOS-universal.pkg) | Release tests, package expansion, strict plug-in signature, and VST3 host smoke tests on both slices passed. |
+| Linux x86-64 | [x86-64 archive](Khord-0.3.1-Linux-x86_64.tar.gz) | Release tests and isolated installation passed. The installed module matched the archive. |
+| Linux ARM64 | [ARM64 archive](Khord-0.3.1-Linux-aarch64.tar.gz) | Release tests and isolated installation passed. The installed module matched the archive. |
+| Windows x64 | [Windows Setup](Khord-0.3.1-Windows-x64.exe) | Release tests and isolated Setup installation passed. The installed VST3 and license files matched the build. |
 
 The macOS installer is unsigned and its VST3 is ad-hoc signed. The Windows
-installer is unsigned. Ardour 8.4 on Linux ARM64 passed the shared
-and per-voice preview, solo, playhead, and native MIDI drag checks. The
-project owner handles Cubase host testing manually after the updated
+installer is unsigned. The project owner runs Cubase host tests after the
 Windows installer is available on GitHub.
 
 [Installation instructions](../docs/INSTALLING.md) · [SHA-256 checksums](SHA256SUMS) · [License](../LICENSE) · [Corresponding source](../packaging/Corresponding-Source.txt)

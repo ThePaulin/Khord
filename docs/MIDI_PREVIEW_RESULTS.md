@@ -143,3 +143,22 @@ channels and remain byte-identical.
 Native editor captures on macOS were inspected for the ruler, velocity
 lane, one- and two-digit clip channel numbers, and action labels. The
 Palette card controls were checked at 840 × 680.
+
+The 0.3.1 installers use source commit `5808e1d`. The Windows x64 and
+two Ubuntu 22.04 Release jobs passed all seven suites. Windows Setup
+installed to an isolated location and matched the built module, manifest
+and license notices. Each Linux install matched the package. Downloaded
+artifact ZIPs matched the GitHub Actions SHA-256 digests. The Linux archives
+also passed architecture, metadata and license inspection.
+[Windows and Linux build jobs](https://github.com/ThePaulin/Khord/actions/runs/49641133027)
+
+The macOS 12+ package was built locally from the same commit. The universal
+Release build passed all seven CTest suites, and the processor suite also
+passed under Rosetta. The expanded installer module matched the locally
+built binary, reported version 0.3.1 and passed strict ad-hoc signature
+verification. The packaged VST3 passed the host harness under arm64 and
+x86_64 in local execution, including preview routing, position, note-offs,
+project recall and silent audio. The first Intel harness invocation in the
+installer download session missed the expected note-ons. The same payload
+passed in subsequent local runs. Cubase results will be supplied by the
+project owner.
