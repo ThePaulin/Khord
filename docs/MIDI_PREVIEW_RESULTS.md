@@ -116,8 +116,14 @@ then inspected for the expected ELF architecture, 0.3.0 VST3 metadata,
 executable installer and license files. The x86-64 run used the x86-64
 environment in Docker Desktop on Apple Silicon.
 
-The Windows workflow could not be started from this checkout. The existing
-0.2.0 Windows x64 Setup remains in the release folder with the earlier
-feature set.
-Windows 0.3.0 build, payload inspection, installation and DAW checks remain
-pending. The SHA-256 manifest covers every installer in the release folder.
+The Windows x64 Setup was built from `13e968f`, which includes the shared
+MIDI note editor and the Ardour UI fixes. All seven Release CTest suites
+passed on Windows Server 2022, including the processor suite for both editor
+pages. Setup installed to an isolated location. The installed x64 VST3,
+0.3.0 module manifest, and license notices matched the build inputs. The
+downloaded artifact matched the archive digest recorded by GitHub Actions.
+[Windows CI job](https://github.com/ThePaulin/Khord/actions/runs/49627228544/job/152838251833)
+
+The project owner runs Cubase host tests manually after the Windows installer
+is available on GitHub. The SHA-256 manifest covers every installer in the
+release folder.
