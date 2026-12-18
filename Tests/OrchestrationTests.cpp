@@ -183,6 +183,28 @@ static void checkSections()
         if (program == 56) CHECK(part.notes.size() == 4 && part.notes.front().end == 400);
         else CHECK(part.notes.front().start == 480);
     }
+    // The same low pedal and rise into a high chord should call in the
+    // full winds after transposition, even with staggered hands and tails.
+    for (int shift : {-2, 0, 2})
+    {
+        std::vector<Note> played {{0,480,65+shift,90},{480,960,77+shift,90}};
+        for (int p : {30,42,57,63,69}) played.push_back({960,1920,p+shift,90});
+        int delta = 0;
+        for (int p : {43,55,65,68,72,77})
+        {
+            played.push_back({1920+delta,2400-delta,p+shift,90});
+            delta += 5;
+        }
+        const auto lifted = arrange(played,480,{Mood::symphonic,true,false});
+        const auto winds = std::find_if(lifted.begin(),lifted.end(),[](const auto& part)
+        {
+            return instruments[part.instrument].program == 73;
+        });
+        CHECK(winds != lifted.end() && winds->notes.front().start == 1920);
+    }
+    const auto repeated = arrange({{0,60,67,80},{12,120,67,85}},480,{Mood::lyric,true,false});
+    CHECK(repeated.size() == 1 && repeated.front().notes.size() == 2);
+    CHECK(repeated.front().notes[0].end == 12 && repeated.front().notes[1].start == 12);
     const auto reduced = arrange(call,480,{Mood::symphonic,false,false});
     CHECK(reduced.size() == 3);
 }

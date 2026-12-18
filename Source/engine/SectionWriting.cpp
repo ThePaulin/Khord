@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <map>
 #include <tuple>
 
@@ -90,7 +91,8 @@ void lyric(Score& score, const Chord& chord, int quarter)
     // A sustained upper octave floats independently above moving reeds.
     const auto& next = chord[size-2];
     if (size >= 4 && top.pitch >= 76 && top.pitch - next.pitch == 12
-        && top.end == next.end && top.end - top.start >= quarter && top.velocity <= low.velocity)
+        && std::abs(top.end - next.end) <= quarter / 8
+        && top.end - top.start >= quarter - quarter / 8 && top.velocity <= low.velocity + 10)
     {
         score.play(first, top, -8);
         score.play(second, next, -10);
@@ -99,7 +101,7 @@ void lyric(Score& score, const Chord& chord, int quarter)
         return;
     }
     // A long pedal frees both bassoons to support an oboe and flute choir.
-    if (size >= 3 && low.end - low.start >= 2 * quarter)
+    if (size >= 3 && low.end - low.start >= 2 * quarter - quarter / 8)
     {
         score.play(low.pitch < 41 ? contra : horn, low, -7);
         score.play(oboe, top, -4);
@@ -126,6 +128,11 @@ struct Symphony
 {
     Texture texture = Texture::call;
     int lastEnd = 0;
+    // Relate colour changes to the solo register of this phrase. A small
+    // transposition should not make an entire section disappear. Physical
+    // instrument ranges stay absolute.
+    int highestSolo = -1, lowestSolo = 128, registerShift = 0;
+    bool opening = true;
     bool exposedOctaves = false;
     bool brassReturn = false;
     bool finale = false;
@@ -140,25 +147,39 @@ struct Symphony
         {
             texture = Texture::call;
             exposedOctaves = brassReturn = finale = false;
+            opening = true;
+            highestSolo = -1;
+            lowestSolo = 128;
+            registerShift = 0;
         }
         for (const auto& n : c) lastEnd = std::max(lastEnd, n.end);
         if (size == 1)
         {
+            if (opening)
+            {
+                highestSolo = std::max(highestSolo, top.pitch);
+                lowestSolo = std::min(lowestSolo, top.pitch);
+                if (highestSolo - lowestSolo >= 7)
+                    registerShift = std::clamp((highestSolo + lowestSolo) / 2 - 71, -3, 3);
+            }
             score.play(trumpet, top);
             return;
         }
 
+        opening = false;
+        const int floor = low.pitch - registerShift;
+        const int peak = top.pitch - registerShift;
         // A deep sustained octave changes the foreground. Increasing density,
         // a higher bass or a strong accent can bring the full ensemble back.
-        if (octave && low.pitch < 36 && low.end - low.start > quarter && texture != Texture::strings)
+        if (octave && floor < 36 && low.end - low.start > quarter && texture != Texture::strings)
             texture = Texture::strings;
         else if (size >= 5 && top.velocity >= 108)
             texture = Texture::tutti;
-        else if (texture != Texture::call && size >= 6 && low.pitch >= 43
-                 && c[size-4].pitch >= 65 && low.end == top.end)
+        else if (texture != Texture::call && size >= 6 && floor >= 43
+                 && c[size-4].pitch - registerShift >= 65 && std::abs(low.end - top.end) <= quarter / 8)
             texture = Texture::tutti;
         else if (texture == Texture::strings
-                 && (size >= 6 || (octave && low.pitch >= 34 && low.end - low.start > quarter)))
+                 && (size >= 6 || (octave && floor >= 34 && low.end - low.start > quarter)))
             texture = Texture::reeds;
         else if (texture == Texture::call && size >= 6)
             texture = Texture::tutti;
@@ -170,8 +191,8 @@ struct Symphony
         // register free for winds and strings when the low brass descends.
         if (!full) exposedOctaves = brassReturn = finale = false;
         if (full && octaveCall) exposedOctaves = true;
-        if (exposedOctaves && size >= 5 && top.pitch <= 72) brassReturn = true;
-        if (brassReturn && low.pitch < 36 && c[split].pitch < 60) finale = true;
+        if (exposedOctaves && size >= 5 && peak <= 72) brassReturn = true;
+        if (brassReturn && floor < 36 && c[split].pitch - registerShift < 60) finale = true;
         const bool chorale = brassReturn && !finale;
         if (texture == Texture::call || chorale || (full && octaveCall))
         {
@@ -203,9 +224,9 @@ struct Symphony
         // A thinner answer following a full chord goes to winds over
         // double bass. A strong accent keeps the strings in the foreground.
         const bool windAnswer = full && !finale && octave && size == 5
-            && low.pitch >= 36 && top.velocity < 100 && score.doubleParts;
-        const bool high = top.pitch >= 76;
-        const bool expanded = finale || (full && low.pitch >= 36 && size >= 6);
+            && floor >= 36 && top.velocity < 100 && score.doubleParts;
+        const bool high = peak >= 76;
+        const bool expanded = finale || (full && floor >= 36 && size >= 6);
         score.play(bass, low, -5);
         // Crown the final return with an octave of winds above divided
         // strings. The brass keep the written octave to retain definition.
@@ -269,13 +290,13 @@ struct Symphony
             if (full || size == 4 || (size == 5 && top.pitch - c[split].pitch == 12)) score.play(clarinet, top, -10, 0, true);
             else if (size > split + 1) score.play(clarinet, c[split+1], -11, 0, true);
         }
-        if (low.pitch < 36 || full) score.play(contra, low, -12, 0, true);
+        if (floor < 36 || full) score.play(contra, low, -12, 0, true);
         if (split == 2) score.play(bassoon, c[1], -10, 0, true);
-        if (low.pitch >= 36) score.play(bassoon, low, -9, 0, true);
+        if (floor >= 36) score.play(bassoon, low, -9, 0, true);
         else score.play(bassoon, c[split], -11, 0, true);
         if (!full) return;
 
-        if (expanded || high || (windAnswer && top.pitch >= 74))
+        if (expanded || high || (windAnswer && peak >= 74))
             for (std::size_t i = size; i-- > split && size-i <= 2;)
                 score.play(flute, c[i], -12, expanded && high && !finale ? 12 : 0, true);
         if (expanded && high && size >= 5)
@@ -335,7 +356,9 @@ std::vector<Part> arrangeSections(const std::vector<Note>& notes, int quarter, O
     for (std::size_t i = 0; i < sorted.size();)
     {
         score.tick = sorted[i].start;
-        int limit = score.tick + quarter / 32;
+        // Treat a small roll as one attack. A release or a repeated
+        // key ends the group, even inside the tolerance.
+        int limit = score.tick + quarter / 16;
         for (auto it = active.begin(); it != active.end();)
             if (it->second.end <= score.tick) it = active.erase(it);
             else
@@ -349,6 +372,11 @@ std::vector<Part> arrangeSections(const std::vector<Note>& notes, int quarter, O
             n.start = score.tick;
             limit = std::min(limit, n.end - 1);
             active[n.pitch] = n;
+            if (i < sorted.size() && sorted[i].start > score.tick)
+            {
+                const auto prior = active.find(sorted[i].pitch);
+                if (prior != active.end() && prior->second.start == score.tick) break;
+            }
         } while (i < sorted.size() && sorted[i].start <= limit);
         chord.clear();
         for (const auto& entry : active) chord.push_back(entry.second);
