@@ -101,14 +101,19 @@ off. Switching back restores the previous preference for chord moods.
 An instrument change within a score creates a separate editable part.
 See [piano reduction settings and examples](docs/ORCHESTRATION.md#piano-reductions).
 
-**Symphonic** and **Lyric winds** use section tracks and start with doubling
+**Symphonic**, **Lyric winds** and **Adaptive** use section tracks and start with doubling
 enabled. A track may contain several simultaneous notes. Use polyphonic
 instruments when previewing or importing these scores. Each section mood
 keeps its own note edits and undo history while the editor is open. Switching
 back to a single-line mood restores that score’s edit bank. Loading a new
-source clears all three banks. Channel assignments follow routing slots.
+source clears all four banks. Channel assignments follow routing slots.
 General MIDI approximates bass clarinet with clarinet and contrabassoon with
 bassoon. Use the named instruments in a DAW for the intended registers.
+
+**Adaptive** follows the piano texture. A repeating pedal can bring in a
+solo reed, moving low octaves can use bass clarinet and low strings, and
+sustained writing can bring in brass. Alto sax is also available from the
+instrument menu. [Listening examples](docs/benchmark/README.md)
 
 ## Melody Palette
 

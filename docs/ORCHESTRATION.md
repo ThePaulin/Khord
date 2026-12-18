@@ -213,3 +213,10 @@ pitch ranges, velocity, positive duration, unique slots and same-key overlaps.
 passed all seven suites on each of Windows x64, universal macOS, Linux
 x86-64 and Linux ARM64 at revision 926a176. Windows Setup passed the
 isolated installation and file comparison. These results exclude Cubase.
+
+## Adaptive orchestration in 0.3.5
+
+[Seven additional movements](benchmark/README.md) test the transfer of
+the original section-writing modes and the new Adaptive option. Three
+movements were scored after freezing the arranger. Their lower scores
+show how far the close fit on the Promenades transfers to new material.

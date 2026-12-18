@@ -123,3 +123,12 @@ the manual DAW procedure.
 - Compare the [four Promenade scores](docs/ORCHESTRATION.md#comparison-with-ravels-instrumentation)
   against the documented reference files. Check missed and extra instrument
   attacks separately. The independent reference data is optional and local.
+
+## Adaptive orchestration
+
+The engine suite checks moving and repeated basses, transposition, register,
+long chords and low runs. The processor suite covers Adaptive edit selection,
+routing slots and MIDI export. The [seven-movement comparison](docs/benchmark/README.md)
+runs separately using local, user-supplied reference files. Keep its three
+held-out movements separate from development results. If future changes
+use those pieces for tuning, select new evaluation pieces.

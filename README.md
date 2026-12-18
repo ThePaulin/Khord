@@ -40,7 +40,9 @@ combinations and registers. Try **Chamber (close)** for compact strings,
 follow thirds and sevenths through chord changes.
 [Compare the same progression in all three](docs/ORCHESTRATION.md).
 
-For piano MIDI, choose **Symphonic** or **Lyric winds** to arrange whole
+For piano MIDI, choose **Adaptive** to follow bass patterns, register
+and note lengths. [Hear seven arrangements and compare them with Ravel](docs/benchmark/README.md).
+Choose **Symphonic** or **Lyric winds** to arrange whole
 sections. A single section track can carry multiple simultaneous players.
 Choose **Processional brass** or **Pastoral winds** for individual lines.
 [Hear both Promenades from Pictures at an Exhibition](docs/examples/README.md).
