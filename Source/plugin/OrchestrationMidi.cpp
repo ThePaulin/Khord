@@ -114,6 +114,9 @@ Sketch fromHistory(const HistorySnapshot& history)
 std::size_t partSlot(const std::vector<Part>& parts, std::size_t index)
 {
     const auto& part = parts[index];
+    if (part.voice == Voice::feature) return part.alternate ? 13 : 14;
+    // Piano palettes reserve the second doubling slot for each change of colour.
+    if (part.alternate) return static_cast<std::size_t>(part.voice) * 3 + 2;
     const auto role = static_cast<std::size_t>(part.voice) * 3;
     if (!part.doubling) return role;
     const auto earlier = std::count_if(parts.begin(), parts.begin() + static_cast<std::ptrdiff_t>(index),

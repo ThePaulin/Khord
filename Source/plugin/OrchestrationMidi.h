@@ -30,6 +30,7 @@ struct Session
     std::shared_ptr<DragExports> dragExports;
     bool statusIsError = false;
     bool pageOpen = false;
+    bool otherCounter = false;
 };
 
 juce::Result readSketch(juce::InputStream&, Sketch&);

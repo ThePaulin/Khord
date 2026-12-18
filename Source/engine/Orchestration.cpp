@@ -15,7 +15,7 @@ namespace
 enum InstrumentId : std::size_t
 {
     violin, secondViolin, viola, cello, doubleBass, harp, trumpet, horn,
-    oboe, englishHorn, bassoon, clarinet, flute, piccolo
+    oboe, englishHorn, bassoon, clarinet, flute, piccolo, trombone, tuba
 };
 using V = Voice;
 
@@ -70,6 +70,18 @@ constexpr Assignment jazz[] {
     {V::bass, doubleBass}, {V::upper, viola, 0, -18, true}, {V::counter, flute, 0, -18}
 };
 
+constexpr Assignment processional[] {
+    {V::melody, trumpet}, {V::upper, trumpet, 0, -8}, {V::lower, trumpet, 0, -10},
+    {V::bass, tuba, 0, -6}, {V::feature, trombone, 0, -6},
+    {V::melody, horn, 0, -10, true}, {V::upper, horn, 0, -12, true},
+    {V::lower, horn, 0, -12, true}, {V::counter, trombone, 0, -18}
+};
+constexpr Assignment pastoral[] {
+    {V::melody, oboe, 0, -5}, {V::upper, clarinet, 0, -7}, {V::lower, clarinet, 0, -7},
+    {V::bass, bassoon}, {V::feature, horn}, {V::melody, flute, 0, -15, true},
+    {V::counter, englishHorn, 0, -18}
+};
+
 struct Palette
 {
     template <std::size_t size>
@@ -80,11 +92,12 @@ struct Palette
 };
 constexpr std::array palettes {Palette{full, 1}, Palette{thin, 2}, Palette{dark, 2},
                                Palette{bright, 1}, Palette{warm, 2}, Palette{airy, 2},
-                               Palette{chamber, 2}, Palette{expansive, 2}, Palette{jazz, 1}};
+                               Palette{chamber, 2}, Palette{expansive, 2}, Palette{jazz, 1},
+                               Palette{processional, 2}, Palette{pastoral, 2}};
 static_assert(palettes.size() == moodNames.size());
 
 using Active = std::map<int, std::set<std::size_t>>;
-using Lines = std::array<std::vector<Note>, 5>;
+using Lines = std::array<std::vector<Note>, 6>;
 
 using Sources = std::array<std::size_t, 4>;
 using Pitches = std::array<int, 4>;
@@ -155,6 +168,9 @@ Pitches voiceChord(Sources& ids, const Sources& previous, const Lines& lines,
              p <= instrument.high && p < above; p += 12)
         {
             int cost = 2 * std::abs(p - centres[role]);
+            // In a piano reduction the written register and held voices carry
+            // information about the original parts. Preserve them when playable.
+            if (pianoStyle(mood)) cost += 48 * std::abs(p - source);
             if (role == 0) cost += 2 * std::abs(p - std::clamp(source, 65, 80));
             if (previous[role] != notes.size())
             {
@@ -189,6 +205,14 @@ Pitches voiceChord(Sources& ids, const Sources& previous, const Lines& lines,
     if (ids[2] != notes.size())
     {
         std::swap(ids[1], ids[2]);
+        search(search, 0, 128, 0);
+    }
+    // Three trumpets cannot always stack the requested classes in order.
+    // Omit a middle voice rather than inventing a pitch on search failure.
+    if (best == std::numeric_limits<int>::max())
+    {
+        ids = selected;
+        ids[2] = notes.size();
         search(search, 0, 128, 0);
     }
     ids = selected;
@@ -291,6 +315,8 @@ const char* roleName(const Part& part) noexcept
         if (part.voice == V::melody) return "Melody doubling";
         return "Inner voice doubling";
     }
+    if (part.voice == V::feature) return "Featured line";
+    if (part.alternate && part.voice == V::bass && part.instrument == clarinet) return "Low harmony";
     constexpr std::array names {"Melody", "Upper harmony", "Lower harmony", "Bass", "Countermelody"};
     return names[static_cast<std::size_t>(part.voice)];
 }
@@ -320,13 +346,35 @@ std::vector<Part> arrange(const std::vector<Note>& notes, int quarter, Options o
         return std::tie(a.tick, a.enters, a.note) < std::tie(b.tick, b.enters, b.note);
     });
 
+    // Group near-simultaneous piano attacks without crossing a release.
+    // This avoids a few ticks of false solo before a hand-played chord.
+    if (pianoStyle(options.mood))
+    {
+        int anchor = -quarter;
+        for (auto& boundary : boundaries)
+        {
+            if (!boundary.enters) anchor = -quarter;
+            else if (boundary.tick - anchor > quarter / 32) anchor = boundary.tick;
+            else boundary.tick = anchor;
+        }
+    }
     Lines lines;
     const auto noNote = notes.size();
     std::array<std::size_t, 4> previousIds {noNote, noNote, noNote, noNote};
-    CounterLine counter {lines.back(), {V::counter, counterAssignment->instrument, counterAssignment->octave,
+    CounterLine counter {lines[static_cast<std::size_t>(V::counter)], {V::counter, counterAssignment->instrument, counterAssignment->octave,
                                         counterAssignment->velocity, false, {}},
                          {V::melody, palette.begin->instrument, palette.begin->octave, 0, false, {}},
                          boundaries.front().tick, quarter, palette.stride};
+    const bool piano = pianoStyle(options.mood);
+    auto& feature = lines[static_cast<std::size_t>(V::feature)];
+    auto previousFeature = noNote;
+    // Store changes by attack, so an instrumental handoff never cuts a held note.
+    enum class Section { principal, alternate, combined };
+    std::map<int, Section> colour;
+    bool combined = false;
+    bool alternate = false;
+    std::vector<Note> windHarmony;
+    auto previousWind = noNote;
     Active active;
     for (std::size_t i = 0; i < boundaries.size();)
     {
@@ -350,6 +398,8 @@ std::vector<Part> arrange(const std::vector<Note>& notes, int quarter, Options o
         if (active.empty())
         {
             previousIds.fill(noNote);
+            previousFeature = previousWind = noNote;
+            combined = alternate = false;
             continue;
         }
 
@@ -379,10 +429,77 @@ std::vector<Part> arrange(const std::vector<Note>& notes, int quarter, Options o
             if (active.size() >= 3) ids[1] = *std::next(active.rbegin())->second.begin();
             if (active.size() >= 4) ids[2] = *std::next(active.begin())->second.begin();
         }
-        Pitches pitches {};
-        if (adaptive && !keptVoices && active.size() > 1)
+        if (piano && notesEnter)
         {
-            if (active.size() >= 3) chooseInner(ids, active, notes, options.mood);
+            const int bottom = active.begin()->first;
+            const int top = active.rbegin()->first;
+            if (options.mood == Mood::pastoral)
+            {
+                // A high four-note right hand enclosing an octave invites
+                // three flutes above a clarinet, with the bassoon still free.
+                alternate = active.size() >= 5 && top >= 72
+                    && std::next(active.rbegin(), 3)->first == top - 12;
+            }
+            else if (active.size() >= 4 && bottom < 36 && active.count(bottom + 12)
+                     && notes[*active.begin()->second.begin()].end - start > quarter)
+                alternate = true; // Sustained low octave under moving figures.
+            else if (active.size() == 1)
+                combined = alternate = false;
+            else if (alternate && active.size() >= 6 && bottom >= 36)
+            {
+                alternate = false;
+                combined = options.doubling;
+            }
+            colour.emplace(start, alternate ? Section::alternate
+                : combined ? Section::combined : Section::principal);
+        }
+        if (options.mood == Mood::pastoral)
+        {
+            auto id = noNote;
+            if (notesEnter && alternate) id = *std::next(active.rbegin(), 3)->second.begin();
+            else if (!notesEnter && previousWind != noNote && notes[previousWind].end > start)
+                id = previousWind;
+            if (id != noNote)
+            {
+                if (id == previousWind) windHarmony.back().end = end;
+                else windHarmony.push_back({start, end, notes[id].pitch, notes[id].velocity});
+            }
+            previousWind = id;
+        }
+
+        auto featureId = noNote;
+        if (options.mood == Mood::pastoral && active.size() == 1
+            && (notesEnter || previousFeature == lead))
+        {
+            // Only new solo attacks change colour. A chord releasing one
+            // voice at a time must not turn its last held note into a solo.
+            featureId = lead;
+            ids.fill(noNote);
+        }
+        if (options.mood == Mood::processional)
+        {
+            if (notesEnter && active.size() >= 5)
+                featureId = *std::next(active.begin())->second.begin();
+            else if (!notesEnter && previousFeature != noNote && notes[previousFeature].end > start)
+                featureId = previousFeature;
+        }
+        if (!notesEnter)
+            for (auto& id : ids)
+                if (id == featureId || id == previousWind) id = noNote;
+        if (featureId != noNote)
+        {
+            const auto& n = notes[featureId];
+            if (previousFeature == featureId) feature.back().end = end;
+            else feature.push_back({start, end, n.pitch, n.velocity});
+        }
+        previousFeature = featureId;
+        Pitches pitches {};
+        if (adaptive && !keptVoices && active.size() > 1 && ids[0] != noNote && ids[3] != noNote)
+        {
+            if (piano && active.size() >= 4)
+                ids[2] = *std::next(active.rbegin(), 2)->second.begin();
+            else if (!piano && active.size() >= 3)
+                chooseInner(ids, active, notes, options.mood);
             pitches = voiceChord(ids, previousIds, lines, notes, palette, options.mood);
         }
         else
@@ -409,10 +526,45 @@ std::vector<Part> arrange(const std::vector<Note>& notes, int quarter, Options o
         const auto& line = lines[static_cast<std::size_t>(a->voice)];
         if (line.empty() || (a->doubling && !options.doubling)) continue;
         Part part {a->voice, a->instrument, a->octave, a->velocity, a->doubling, line};
+        const bool brass = options.mood == Mood::processional;
+        if (piano && part.voice != V::counter && (brass || part.voice < V::bass))
+        {
+            constexpr std::array<std::size_t, 6> strings {violin, secondViolin, viola, doubleBass, cello, cello};
+            const auto destination = brass ? strings[static_cast<std::size_t>(part.voice)] : std::size_t{flute};
+            Part change {part.voice, destination, 0, part.velocityOffset, false, {}, true};
+            part.notes.clear();
+            for (const auto& n : line)
+            {
+                const auto at = colour.find(n.start);
+                if (at == colour.end() || at->second != Section::alternate) part.notes.push_back(n);
+                if (at != colour.end() && at->second != Section::principal && !part.doubling)
+                    change.notes.push_back(n);
+            }
+            if (!change.notes.empty()) parts.push_back(std::move(change));
+            if (part.notes.empty()) continue;
+        }
+        if (piano && part.doubling)
+        {
+            // Reinforce the ensemble, leaving exposed statements unaccompanied.
+            const auto& bass = lines[static_cast<std::size_t>(V::bass)];
+            auto sounding = bass.begin();
+            std::vector<Note> reinforcement;
+            for (const auto& n : part.notes)
+            {
+                while (sounding != bass.end() && sounding->end <= n.start) ++sounding;
+                if (sounding == bass.end() || sounding->start > n.start) continue;
+                if (a->instrument == horn && n.pitch > 74) continue;
+                reinforcement.push_back(n);
+            }
+            if (reinforcement.empty()) continue;
+            part.notes = std::move(reinforcement);
+        }
         // Counter pitches were chosen directly in the destination register.
         if (part.voice == V::counter) part.octave = 0;
         parts.push_back(std::move(part));
     }
+    if (!windHarmony.empty())
+        parts.push_back({V::bass, clarinet, 0, -10, false, std::move(windHarmony), true});
     return parts;
 }
 }

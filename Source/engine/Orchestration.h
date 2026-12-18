@@ -14,9 +14,11 @@ struct Note
     int start, end, pitch, velocity;
 };
 
-enum class Mood { full, thin, dark, bright, warm, airy, chamber, expansive, jazz };
+enum class Mood { full, thin, dark, bright, warm, airy, chamber, expansive, jazz, processional, pastoral };
+constexpr bool pianoStyle(Mood mood) { return mood == Mood::processional || mood == Mood::pastoral; }
 inline constexpr std::array moodNames {"Full", "Thin", "Dark", "Bright", "Warm", "Airy",
-                                       "Chamber (close)", "Expansive (open)", "Jazz"};
+                                       "Chamber (close)", "Expansive (open)", "Jazz",
+                                       "Processional brass", "Pastoral winds"};
 inline constexpr std::array moodDescriptions {
     "Layered strings, winds and brass with octave and unison doubling.",
     "A small ensemble with one inner voice and no default doubling.",
@@ -26,7 +28,9 @@ inline constexpr std::array moodDescriptions {
     "Flute and light strings with an upper octave and space between phrases.",
     "Close upper strings with a quiet clarinet shadow.",
     "Open strings over a broad bass with flute and horn.",
-    "Trumpet and reeds favor thirds and sevenths over bass."
+    "Trumpet and reeds favor thirds and sevenths over bass.",
+    "Piano score: solo trumpet opens into brass choir.",
+    "Piano score: solo horn passes to bassoon and reeds."
 };
 
 struct Instrument
@@ -49,10 +53,12 @@ inline constexpr std::array instruments {
     Instrument{"Bassoon", 70, 34, 72},
     Instrument{"Clarinet", 71, 50, 91},
     Instrument{"Flute", 73, 60, 96},
-    Instrument{"Piccolo", 72, 74, 103}
+    Instrument{"Piccolo", 72, 74, 103},
+    Instrument{"Trombone", 57, 40, 72},
+    Instrument{"Tuba", 58, 28, 60}
 };
 
-enum class Voice { melody, upper, lower, bass, counter };
+enum class Voice { melody, upper, lower, bass, counter, feature };
 
 struct Part
 {
@@ -61,6 +67,7 @@ struct Part
     int octave, velocityOffset;
     bool doubling;
     std::vector<Note> notes;
+    bool alternate = false; // Independent edit/routing lane for an instrumental handoff.
 };
 
 struct Options

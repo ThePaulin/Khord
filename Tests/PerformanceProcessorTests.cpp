@@ -953,6 +953,32 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
         }
     }
 
+    // Each change of instrument needs its own edit and routing slot, including
+    // the fourth upper wind and low string line. Export skips percussion.
+    for (auto mood : {orch::Mood::processional, orch::Mood::pastoral})
+    {
+        std::vector<orch::Note> reduction {{0,480,60,90}};
+        for (int p : {43,55,58,62,67}) reduction.push_back({480,960,p,90});
+        for (int p : {30,42,56,63,68}) reduction.push_back({960,1920,p,90});
+        for (int p : {51,67,70,75,79}) reduction.push_back({1920,2400,p,90});
+        const auto scoreParts = orch::arrange(reduction, 480, {mood,true,true});
+        std::array<bool, 15> used {};
+        for (std::size_t i = 0; i < scoreParts.size(); ++i)
+        {
+            const auto slot = orch::partSlot(scoreParts, i);
+            CHECK(slot < used.size() && !used[slot]);
+            used[slot] = true;
+        }
+        juce::MemoryOutputStream output;
+        CHECK(orch::writeScore(output, sketch, scoreParts));
+        juce::MemoryInputStream data(output.getData(), output.getDataSize(), false);
+        juce::MidiFile exported;
+        CHECK(exported.readFrom(data));
+        CHECK(exported.getNumTracks() == static_cast<int>(scoreParts.size()) + 1);
+        for (int i = 1; i < exported.getNumTracks(); ++i)
+            CHECK(exported.getTrack(i)->getEventPointer(1)->message.getChannel() != 10);
+    }
+
     const auto processor = std::make_unique<PerformanceProcessor>(juce::File{});
     processor->prepareToPlay(48000, 128);
     juce::MidiBuffer midi;

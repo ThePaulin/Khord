@@ -76,8 +76,58 @@ static void checkConcertVoicings()
     }
 }
 
+static void checkPianoColours()
+{
+    // An exposed theme, staggered right hand over moving bass, then an
+    // octave-framed upper chord. No work title, meter or bar number required.
+    const std::vector<Note> sketch {
+        {0,480,53,90}, {480,960,51,90},
+        {960,1200,53,90}, {965,1440,61,69}, {970,1440,65,69}, {975,1440,68,69},
+        {1200,1440,58,90}, {1440,1920,51,90}, {1440,1920,67,70},
+        {1440,1920,70,70}, {1440,1920,75,70}, {1440,1920,79,70}
+    };
+    const auto winds = arrange(sketch, 480, {Mood::pastoral, false, false});
+    CHECK(winds.size() == 9);
+    const auto& solo = findVoice(winds, Voice::feature);
+    CHECK(instruments[solo.instrument].program == 60 && solo.notes.size() == 2);
+    const auto& bass = findVoice(winds, Voice::bass);
+    CHECK(instruments[bass.instrument].program == 70 && bass.notes.size() == 3);
+    int flutes = 0, reeds = 0;
+    for (const auto& part : winds)
+    {
+        if (part.voice == Voice::feature || part.instrument == bass.instrument) continue;
+        CHECK(part.notes.size() == 1);
+        const auto& n = part.notes.front();
+        CHECK(n.start == (part.alternate ? 1440 : 960) && n.end == n.start + 480);
+        if (instruments[part.instrument].program == 73) ++flutes;
+        if (instruments[part.instrument].program == 71) ++reeds;
+    }
+    CHECK(flutes == 3 && reeds == 3);
+
+    std::vector<Note> piano {{0,480,67,90}};
+    for (int p : {43,55,58,62,67}) piano.push_back({480,960,p,90});
+    for (int p : {30,42,56,63,68}) piano.push_back({960,1920,p,90});
+    for (int p : {36,48,60,64,67,72}) piano.push_back({1920,2400,p,90});
+    const auto brass = arrange(piano, 480, {Mood::processional,true,false});
+    CHECK(brass.size() == 13);
+    for (const auto& part : brass)
+    {
+        const auto& n = part.notes.front();
+        if (part.alternate) CHECK(n.start == 960 && part.notes.size() == 2);
+        else if (part.voice == Voice::melody && !part.doubling)
+            CHECK(n.start == 0 && instruments[part.instrument].program == 56);
+        else CHECK(n.start == 480);
+        CHECK(part.notes.back().start == 1920);
+    }
+    const auto octaves = arrange({{0,480,36,90},{0,480,48,90},{0,480,60,90},{0,480,72,90}},
+                                 480, {Mood::processional,false,false});
+    for (const auto& part : octaves)
+        CHECK(part.notes.front().pitch > 0 && part.notes.front().pitch % 12 == 0);
+}
+
 int main()
 {
+    checkPianoColours();
     checkConcertVoicings();
     const std::vector<Note> sketch {
         {0, 440, 72, 92}, {0, 480, 64, 82}, {0, 480, 60, 78}, {0, 480, 48, 88},
@@ -121,13 +171,14 @@ int main()
     for (std::size_t mood = 0; mood < moodNames.size(); ++mood)
     {
         const auto parts = arrange(edge, 1, {static_cast<Mood>(mood), true, true});
-        const auto& lead = findVoice(parts, Voice::melody);
+        const auto solo = static_cast<Mood>(mood) == Mood::pastoral ? Voice::feature : Voice::melody;
+        const auto& lead = findVoice(parts, solo);
         CHECK(lead.notes.size() == 3);
         CHECK(lead.notes[0].end == lead.notes[1].start && lead.notes[1].velocity == 75);
         CHECK(lead.notes[1].end == 20 && lead.notes[2].start == 40 && lead.notes[2].end == 51);
         for (const auto& part : parts)
         {
-            CHECK(part.voice == Voice::melody);
+            CHECK(part.voice == solo);
             const auto& instrument = instruments[part.instrument];
             for (const auto& note : part.notes)
             {

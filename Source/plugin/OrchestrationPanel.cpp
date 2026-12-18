@@ -263,8 +263,15 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
         const int selected = mood.getSelectedId();
         if (selected <= 0) return;
         const auto index = static_cast<std::size_t>(selected - 1);
+        const auto previousMood = session.options.mood;
         session.options.mood = static_cast<orch::Mood>(index);
-        session.options.doubling = session.options.mood != orch::Mood::thin;
+        if (orch::pianoStyle(previousMood) != orch::pianoStyle(session.options.mood))
+        {
+            std::swap(session.options.counter, session.otherCounter);
+            counter.setToggleState(session.options.counter, juce::dontSendNotification);
+        }
+        session.options.doubling = session.options.mood != orch::Mood::thin
+            && session.options.mood != orch::Mood::pastoral;
         moodDescription.setText(orch::moodDescriptions[index], juce::dontSendNotification);
         doubling.setToggleState(session.options.doubling, juce::dontSendNotification);
         regenerate();
