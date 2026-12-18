@@ -14,11 +14,13 @@ struct Note
     int start, end, pitch, velocity;
 };
 
-enum class Mood { full, thin, dark, bright, warm, airy, chamber, expansive, jazz, processional, pastoral };
-constexpr bool pianoStyle(Mood mood) { return mood == Mood::processional || mood == Mood::pastoral; }
+enum class Mood { full, thin, dark, bright, warm, airy, chamber, expansive, jazz, processional, pastoral,
+                  symphonic, lyric };
+constexpr bool sectionStyle(Mood mood) { return mood == Mood::symphonic || mood == Mood::lyric; }
+constexpr bool pianoStyle(Mood mood) { return sectionStyle(mood) || mood == Mood::processional || mood == Mood::pastoral; }
 inline constexpr std::array moodNames {"Full", "Thin", "Dark", "Bright", "Warm", "Airy",
                                        "Chamber (close)", "Expansive (open)", "Jazz",
-                                       "Processional brass", "Pastoral winds"};
+                                       "Processional brass", "Pastoral winds", "Symphonic", "Lyric winds"};
 inline constexpr std::array moodDescriptions {
     "Layered strings, winds and brass with octave and unison doubling.",
     "A small ensemble with one inner voice and no default doubling.",
@@ -30,7 +32,9 @@ inline constexpr std::array moodDescriptions {
     "Open strings over a broad bass with flute and horn.",
     "Trumpet and reeds favor thirds and sevenths over bass.",
     "Piano score: solo trumpet opens into brass choir.",
-    "Piano score: solo horn passes to bassoon and reeds."
+    "Piano score: solo horn passes to bassoon and reeds.",
+    "Brass calls, string pedals and full wind choirs.",
+    "Horn and reeds with flutes and sustained strings."
 };
 
 struct Instrument
@@ -55,7 +59,9 @@ inline constexpr std::array instruments {
     Instrument{"Flute", 73, 60, 96},
     Instrument{"Piccolo", 72, 74, 103},
     Instrument{"Trombone", 57, 40, 72},
-    Instrument{"Tuba", 58, 28, 60}
+    Instrument{"Tuba", 58, 28, 60},
+    Instrument{"Contrabassoon", 70, 22, 58},
+    Instrument{"Bass clarinet", 71, 34, 77}
 };
 
 enum class Voice { melody, upper, lower, bass, counter, feature };
@@ -68,6 +74,7 @@ struct Part
     bool doubling;
     std::vector<Note> notes;
     bool alternate = false; // Independent edit/routing lane for an instrumental handoff.
+    int sectionSlot = -1;
 };
 
 struct Options

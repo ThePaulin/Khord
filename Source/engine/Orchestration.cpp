@@ -1,4 +1,5 @@
 #include "Orchestration.h"
+#include "SectionWriting.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -94,7 +95,8 @@ constexpr std::array palettes {Palette{full, 1}, Palette{thin, 2}, Palette{dark,
                                Palette{bright, 1}, Palette{warm, 2}, Palette{airy, 2},
                                Palette{chamber, 2}, Palette{expansive, 2}, Palette{jazz, 1},
                                Palette{processional, 2}, Palette{pastoral, 2}};
-static_assert(palettes.size() == moodNames.size());
+static_assert(palettes.size() == static_cast<std::size_t>(Mood::symphonic));
+static_assert(moodDescriptions.size() == moodNames.size());
 
 using Active = std::map<int, std::set<std::size_t>>;
 using Lines = std::array<std::vector<Note>, 6>;
@@ -308,6 +310,7 @@ int voicedPitch(const Part& part, int pitch) noexcept
 
 const char* roleName(const Part& part) noexcept
 {
+    if (part.sectionSlot >= 0 && part.voice != V::counter) return "Section";
     if (part.doubling)
     {
         if (part.octave > 0) return "Octave above melody";
@@ -324,6 +327,7 @@ const char* roleName(const Part& part) noexcept
 std::vector<Part> arrange(const std::vector<Note>& notes, int quarter, Options options)
 {
     if (notes.size() > maxNotes || quarter <= 0 || quarter > 32767) return {};
+    if (sectionStyle(options.mood)) return arrangeSections(notes, quarter, options);
     if (static_cast<std::size_t>(options.mood) >= palettes.size()) return {};
     const bool adaptive = options.mood >= Mood::chamber;
     const auto& palette = palettes[static_cast<std::size_t>(options.mood)];

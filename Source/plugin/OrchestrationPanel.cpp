@@ -265,6 +265,21 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
         const auto index = static_cast<std::size_t>(selected - 1);
         const auto previousMood = session.options.mood;
         session.options.mood = static_cast<orch::Mood>(index);
+        if (orch::sectionStyle(previousMood) || orch::sectionStyle(session.options.mood))
+        {
+            selectPart(-1);
+            // Park each section score separately. A shared slot can represent
+            // different instruments in the two ensembles.
+            auto swapScore = [this](orch::Mood style)
+            {
+                if (!orch::sectionStyle(style)) return;
+                const auto bank = style == orch::Mood::lyric ? 1u : 0u;
+                session.edits.swap(session.sectionEdits[bank]);
+                editHistory.swap(sectionHistory[bank]);
+            };
+            swapScore(previousMood);
+            swapScore(session.options.mood);
+        }
         if (orch::pianoStyle(previousMood) != orch::pianoStyle(session.options.mood))
         {
             std::swap(session.options.counter, session.otherCounter);
@@ -459,6 +474,8 @@ void OrchestrationPanel::replaceSource()
 {
     selectPart(-1);
     session.edits = {};
+    session.sectionEdits = {};
+    sectionHistory = {};
     editHistory = {};
 }
 

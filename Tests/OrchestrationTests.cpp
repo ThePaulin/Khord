@@ -125,8 +125,71 @@ static void checkPianoColours()
         CHECK(part.notes.front().pitch > 0 && part.notes.front().pitch % 12 == 0);
 }
 
+static void checkSections()
+{
+    // A held pedal keeps sounding under new upper attacks. The same
+    // shape transposes without requiring a particular key, tempo or bar.
+    for (int step : {-2, 0, 3})
+    {
+        const std::vector<Note> phrase {{17,137,53+step,82}, {137,497,50+step,84},
+            {137,257,60+step,82}, {137,257,64+step,79}, {137,257,68+step,80},
+            {257,497,61+step,84}, {257,497,65+step,82}, {257,497,70+step,81},
+            {497,737,82+step,60}, {497,737,70+step,60}, {497,617,56+step,78},
+            {497,617,61+step,76}, {497,617,65+step,77}};
+        const auto parts = arrange(phrase,120,{Mood::lyric,true,false});
+        auto has = [&](int program, int pitch, int start, int end)
+        {
+            for (const auto& part : parts)
+                if (instruments[part.instrument].program == program)
+                    for (const auto& n : part.notes)
+                        if (n.pitch == pitch+step && n.start == start && n.end == end) return true;
+            return false;
+        };
+        CHECK(has(60,53,17,137) && has(60,50,137,497));
+        CHECK(has(68,68,137,257) && has(73,68,137,257));
+        CHECK(has(70,61,257,497) && has(70,65,257,497));
+        CHECK(has(40,82,497,737) && has(40,70,497,737));
+        CHECK(has(71,56,497,617));
+    }
+
+    std::vector<Note> progression;
+    for (int i = 0; i < 3; ++i)
+        for (int p : {36,40,43,47}) progression.push_back({480*i,480*(i+1),p+i,65+20*i});
+    const auto score = arrange(progression,480,{Mood::symphonic,true,false});
+    bool strings = false, reeds = false, brass = false;
+    for (const auto& part : score)
+    {
+        const auto& instrument = instruments[part.instrument];
+        if (instrument.program == 40) strings |= part.notes.front().start == 0;
+        if (instrument.program == 68) reeds |= part.notes.front().start == 480;
+        if (instrument.program == 56) brass |= part.notes.front().start == 960;
+        for (const auto& n : part.notes)
+        {
+            CHECK(n.pitch >= instrument.low && n.pitch <= instrument.high);
+            const int degree = (n.pitch - n.start/480) % 12;
+            CHECK(degree == 0 || degree == 4 || degree == 7 || degree == 11);
+        }
+    }
+    CHECK(strings && reeds && brass);
+
+    const std::vector<Note> call {{0,480,66,90},{480,960,42,90},{480,960,54,90},
+        {480,960,57,90},{480,960,61,90},{480,960,66,90}};
+    const auto response = arrange(call,480,{Mood::symphonic,true,false});
+    CHECK(response.size() == 4);
+    for (const auto& part : response)
+    {
+        const auto program = instruments[part.instrument].program;
+        if (program == 60) CHECK(part.notes.size() == 4);
+        if (program == 56) CHECK(part.notes.size() == 4 && part.notes.front().end == 400);
+        else CHECK(part.notes.front().start == 480);
+    }
+    const auto reduced = arrange(call,480,{Mood::symphonic,false,false});
+    CHECK(reduced.size() == 3);
+}
+
 int main()
 {
+    checkSections();
     checkPianoColours();
     checkConcertVoicings();
     const std::vector<Note> sketch {

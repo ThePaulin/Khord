@@ -955,7 +955,7 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
 
     // Each change of instrument needs its own edit and routing slot, including
     // the fourth upper wind and low string line. Export skips percussion.
-    for (auto mood : {orch::Mood::processional, orch::Mood::pastoral})
+    for (auto mood : {orch::Mood::processional, orch::Mood::pastoral, orch::Mood::symphonic, orch::Mood::lyric})
     {
         std::vector<orch::Note> reduction {{0,480,60,90}};
         for (int p : {43,55,58,62,67}) reduction.push_back({480,960,p,90});
@@ -1116,6 +1116,14 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
     CHECK(editedScore.readFrom(fullEditInput, true));
     CHECK(hasNote(*editedScore.getTrack(1), editedLead, 1));
     CHECK(hasNote(*editedScore.getTrack(2), editedInner, 2));
+    mood->setSelectedId(1 + static_cast<int>(orch::Mood::symphonic), juce::sendNotificationSync);
+    CHECK(!orchestration.edits[melodyIndex] && !orchestration.edits[upperIndex]);
+    CHECK(find(*panel, "Export Trumpet") && find(*panel, "Export Tuba"));
+    mood->setSelectedId(1 + static_cast<int>(orch::Mood::lyric), juce::sendNotificationSync);
+    CHECK(find(*panel, "Export Oboe") && find(*panel, "Export Bassoon"));
+    mood->setSelectedId(1, juce::sendNotificationSync);
+    CHECK(orchestration.edits[melodyIndex] && orchestration.edits[upperIndex]);
+    button(*panel, "Edit Violin II Upper harmony").onClick();
     if (screenshotDirectory != juce::File{})
         screenshot(*editor, screenshotDirectory.getChildFile("orchestration.png"));
     mood->setSelectedId(2, juce::sendNotificationSync);
