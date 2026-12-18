@@ -161,7 +161,121 @@ struct Adaptive
     std::array<Attack, 16> recent {};
     int cursor = 0, filled = 0;
 
-    void write(Score& score, const Chord& chord, int quarter)
+    // Follow new attacks independently of held accompaniment. A leap or
+    // repeated pulse can change the colour without splitting a scalar line.
+    int lastTick = -1, peak = 0, floorPitch = 0, width = 0, pulse = 0;
+    bool windCall = false, windLead = false;
+
+    bool gesture(Score& score, const Chord& chord, int quarter, int nextGap, bool nextChord)
+    {
+        const int gap = lastTick < 0 ? quarter : score.tick - lastTick;
+        const int previous = peak, previousWidth = width;
+        lastTick = score.tick;
+        width = 0;
+        int bottom = 128;
+        bool newSustain = false;
+        for (const auto& n : chord)
+        {
+            if (n.start != score.tick) continue;
+            if ((n.end - n.start) * 2 > quarter) newSustain = true;
+            else
+            {
+                bottom = std::min(bottom, n.pitch);
+                peak = n.pitch;
+                ++width;
+            }
+        }
+        const int leap = peak - previous;
+        const bool sameBass = bottom == floorPitch;
+        floorPitch = bottom;
+        const bool linked = gap * 2 <= quarter;
+        const bool rapid = std::min(gap, nextGap) * 3 <= quarter;
+        if (!linked || !previousWidth)
+        {
+            windCall = windLead = false;
+            pulse = 0;
+        }
+        if (!width || bottom < 50 || (chord.front().pitch < 50 && width == 1) || width > 4
+            || peak - bottom >= 12)
+        {
+            width = 0;
+            return false;
+        }
+        // Let the normal writer place a newly sustained voice, but remember
+        // the contour of the short notes that started with it.
+        if (newSustain)
+        {
+            pulse = 0;
+            windCall = false;
+            return false;
+        }
+        const bool repeated = linked && previousWidth == width && leap == 0;
+        pulse = repeated && sameBass ? pulse + 1 : 0;
+        const bool echo = linked && windCall && leap <= -7;
+        windCall = width >= 2 && peak >= 77 && bottom >= 65
+            && ((!rapid && linked && previousWidth >= 2 && leap >= 7) ||
+                (previousWidth == 1 && gap * 5 <= quarter && std::abs(leap) <= 4));
+        if (windCall || (echo && bottom >= 58))
+        {
+            for (const auto& n : chord)
+            {
+                if (n.start != score.tick) continue;
+                score.play(n.pitch == bottom ? clarinet : oboe, n, echo ? -7 : -2);
+                if (windCall && !sustained) score.play(harp, n, -11, 0, true);
+            }
+            return true;
+        }
+        if (!rapid || (width == 1 && !nextChord &&
+                       previousWidth <= 1 && std::min(gap, nextGap) * 5 > quarter))
+        {
+            pulse = 0;
+            return false;
+        }
+
+        // Light pickup into a chord. Let the flute release before the reeds enter.
+        if (width == 1 && nextChord && peak >= 76 && nextGap * 5 <= quarter && gap * 3 > quarter)
+        {
+            score.play(flute, *std::find_if(chord.begin(), chord.end(),
+                [&](const Note& n) { return n.start == score.tick; }));
+            return true;
+        }
+        if (pulse == 2 || (linked && previousWidth && leap >= 7))
+            windLead = !windLead;
+        const bool punch = width > 1 && peak <= 75 && repeated;
+        for (const auto& n : chord)
+        {
+            if (n.start != score.tick) continue;
+            if (width == 1 && linked && previousWidth > 1 && leap <= -7 && peak <= 76)
+            {
+                score.play(cello, n, -3);
+                score.play(horn, n, -9, 0, true);
+            }
+            else if (punch)
+            {
+                score.play(horn, n, -5);
+                score.play(n.pitch == bottom ? cello : second, n, -9, 0, true);
+            }
+            else if (n.pitch == peak)
+            {
+                const Desk wind = peak >= 72 ? flute : clarinet;
+                const Desk string = peak >= 55 ? first : viola;
+                score.play(windLead ? wind : string, n, -1);
+                if (width > 1 || n.velocity >= 100)
+                    score.play(windLead ? string : wind, n, -8, 0, true);
+            }
+            else
+            {
+                const Desk strings = n.pitch < 55 ? cello : n.pitch < 62 && n.pitch == bottom ? viola : second;
+                const Desk winds = n.pitch < 60 ? horn : n.pitch == bottom ? clarinet : oboe;
+                score.play(windLead ? winds : strings, n, -6);
+                if (!windLead || n.velocity >= 90)
+                    score.play(windLead ? strings : winds, n, -11, 0, true);
+            }
+        }
+        return true;
+    }
+
+    void write(Score& score, const Chord& chord, int quarter, int nextGap, bool nextChord)
     {
         const auto& low = chord.front();
         const auto& top = chord.back();
@@ -181,6 +295,8 @@ struct Adaptive
                 if (recent[j].pitch == low.pitch) ++repeats;
             }
         const bool pedal = repeats >= 3 && repeats * 4 >= attacks * 3;
+        if (pedal && reedSolo) width = 0;
+        else if (gesture(score, chord, quarter, nextGap, nextChord)) return;
         const bool quick = (top.end - top.start) * 2 <= quarter;
         const bool octave = size == 2 && top.pitch - low.pitch == 12;
         const bool strong = top.velocity >= 100;
@@ -561,7 +677,11 @@ std::vector<Part> arrangeSections(const std::vector<Note>& notes, int quarter, O
         return std::tie(a.start, a.pitch, a.end, a.velocity) < std::tie(b.start, b.pitch, b.end, b.velocity);
     };
     std::sort(sorted.begin(), sorted.end(), byAttack);
-    const bool blocks = blockProgression(sorted);
+    const bool blocks = blockProgression(sorted) && (options.mood != Mood::adaptive ||
+        std::any_of(sorted.begin(), sorted.end(), [quarter](const Note& n)
+        {
+            return (n.end - n.start) * 2 > quarter;
+        }));
     if (blocks)
     {
         const auto spacing = options.mood == Mood::lyric ? Mood::chamber : Mood::expansive;
@@ -604,7 +724,9 @@ std::vector<Part> arrangeSections(const std::vector<Note>& notes, int quarter, O
         } while (i < sorted.size() && sorted[i].start <= limit);
         chord.clear();
         for (const auto& entry : active) chord.push_back(entry.second);
-        if (options.mood == Mood::adaptive) adaptive.write(score, chord, quarter);
+        if (options.mood == Mood::adaptive) adaptive.write(score, chord, quarter,
+            i < sorted.size() ? sorted[i].start - score.tick : quarter,
+            i + 1 < sorted.size() && sorted[i].start == sorted[i+1].start);
         else if (options.mood == Mood::lyric) lyric(score, chord, quarter);
         else
         {

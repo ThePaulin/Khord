@@ -209,6 +209,58 @@ static void checkSections()
     CHECK(reduced.size() == 3);
 }
 
+static void checkDialogue()
+{
+    for (int q : {96, 480, 960})
+    for (int shift : {-2, 3})
+    {
+        const auto has = [](const auto& parts, std::size_t instrument, int tick, int pitch)
+        {
+            for (const auto& p : parts)
+                if (p.instrument == instrument)
+                    for (const auto& n : p.notes)
+                        if (n.start == tick && n.pitch == pitch) return true;
+            return false;
+        };
+        const int beat = q/8;
+        std::vector<Note> phrase {{0,beat,83+shift,88}};
+        for (int pitch : {73,78,82})
+        {
+            phrase.push_back({beat,4*beat,pitch+shift,86});
+            phrase.push_back({5*beat,8*beat,pitch+shift-10,82});
+        }
+        auto parts = arrange(phrase,q,{Mood::adaptive,true,false});
+        CHECK(has(parts,12,0,83+shift));
+        CHECK(has(parts,5,beat,82+shift));
+        CHECK(has(parts,8,5*beat,72+shift));
+        CHECK(!has(parts,5,5*beat,72+shift));
+        parts = arrange(phrase,q,{Mood::adaptive,false,false});
+        std::size_t total = 0;
+        for (const auto& p : parts) total += p.notes.size();
+        CHECK(total == phrase.size());
+
+        // A leap hands the lead to winds. Keep it there through steps,
+        // then return to strings after a rest, leaving the held note alone.
+        phrase = {{0,8*beat,55,70}};
+        for (int i : {0,2,4,16,18})
+        {
+            const int pitch = (i == 0 ? 69 : i == 2 ? 79 : 81) + shift;
+            phrase.push_back({i*beat,(i+1)*beat,pitch,90});
+            phrase.push_back({i*beat,(i+1)*beat,pitch-4,80});
+        }
+        parts = arrange(phrase,q,{Mood::adaptive,false,false});
+        CHECK(has(parts,12,2*beat,79+shift));
+        CHECK(has(parts,12,4*beat,81+shift));
+        CHECK(has(parts,0,16*beat,81+shift));
+        CHECK(has(parts,0,18*beat,81+shift));
+        int held = 0;
+        for (const auto& p : parts)
+            for (const auto& n : p.notes)
+                if (n.pitch == 55) { ++held; CHECK(n.start == 0 && n.end == 8*beat); }
+        CHECK(held == 1);
+    }
+}
+
 static void checkAdaptive()
 {
     constexpr Options adaptive {Mood::adaptive, true, false};
@@ -258,6 +310,7 @@ static void checkAdaptive()
 int main()
 {
     checkAdaptive();
+    checkDialogue();
     checkSections();
     checkPianoColours();
     checkConcertVoicings();
