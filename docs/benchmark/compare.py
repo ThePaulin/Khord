@@ -21,6 +21,9 @@ CASES = [
     ("catacombae", 7, 160, 249),
 ]
 HASHES = {
+    6: "d95d835d2266931321d08b3d4431fd34fab3a4a6cfd5600e18563912e5a35cf7",
+    8: "66b9f9dc2a5b139f8fb3c1b04f6c1392eb4faadc1075eb2664d2e872797c97be",
+    9: "bab78d2a91a454320d67c2cc60d8d92b7d2d7ebcadb7fe6f26f929f44787f64a",
     1: "ec22a8983d62f19b4e2a6b1086dd0fff5b7d70d74d1e926f8d4b070b46dc3075",
     2: "965fde0c54f5c6437195ff82e114c59e3ce05c615a91c60489db609c1c4bb9fc",
     3: "4ed6cccccea6aa048daaea16652480085460a2a697a87c3733044b8956e6726d",
@@ -78,6 +81,10 @@ def reference(path, number, start, end):
         inst = NAMES.get(name.split()[0])
         if name.startswith("Violini"):
             inst = name.replace("Violini", "Violin")
+            if number == 9:
+                inst = " ".join(inst.split()[:2])  # merge divisi and pizzicato tracks
+        if number == 9 and name == "Campana":
+            inst = "Bell"
         if name.startswith("Corno inglese"):
             inst = "English horn"
         if inst is None:

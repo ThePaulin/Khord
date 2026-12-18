@@ -113,7 +113,9 @@ bassoon. Use the named instruments in a DAW for the intended registers.
 **Adaptive** follows the piano texture. A repeating pedal can bring in a
 solo reed, moving low octaves can use bass clarinet and low strings, and
 sustained writing can bring in brass. Alto sax is also available from the
-instrument menu. [Listening examples](docs/benchmark/README.md)
+instrument menu. In fast figures, leaps and repeated attacks can move the
+lead between sections. Turning doubling off removes optional reinforcement
+such as harp on high wind chords. [Listening examples](docs/benchmark/DIALOGUE.md)
 
 ## Melody Palette
 

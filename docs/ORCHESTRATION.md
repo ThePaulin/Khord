@@ -214,6 +214,11 @@ passed all seven suites on each of Windows x64, universal macOS, Linux
 x86-64 and Linux ARM64 at revision 926a176. Windows Setup passed the
 isolated installation and file comparison. These results exclude Cubase.
 
+## Adaptive orchestration in 0.3.6
+
+[Fast passages and section dialogue](benchmark/DIALOGUE.md) includes
+six playable examples, the four new evaluation movements and regressions.
+
 ## Adaptive orchestration in 0.3.5
 
 [Seven additional movements](benchmark/README.md) test the transfer of

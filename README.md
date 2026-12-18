@@ -41,7 +41,8 @@ follow thirds and sevenths through chord changes.
 [Compare the same progression in all three](docs/ORCHESTRATION.md).
 
 For piano MIDI, choose **Adaptive** to follow bass patterns, register
-and note lengths. [Hear seven arrangements and compare them with Ravel](docs/benchmark/README.md).
+and note lengths. Short calls can pass between strings, winds and brass.
+[Hear the new arrangements and compare them with Ravel](docs/benchmark/DIALOGUE.md).
 Choose **Symphonic** or **Lyric winds** to arrange whole
 sections. A single section track can carry multiple simultaneous players.
 Choose **Processional brass** or **Pastoral winds** for individual lines.

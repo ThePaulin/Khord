@@ -132,3 +132,8 @@ routing slots and MIDI export. The [seven-movement comparison](docs/benchmark/RE
 runs separately using local, user-supplied reference files. Keep its three
 held-out movements separate from development results. If future changes
 use those pieces for tuning, select new evaluation pieces.
+
+In 0.3.6 Ballet and Limoges became development examples. See the
+[four fresh evaluations](docs/benchmark/DIALOGUE.md). The orchestration
+suite checks pickup and echo colours, optional layers, sustained voices
+and lead changes across rests at three timebases and two transpositions.

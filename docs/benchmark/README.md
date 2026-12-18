@@ -1,5 +1,7 @@
 # Beyond the Promenades
 
+For 0.3.6 see [fast passages and four new comparisons](DIALOGUE.md).
+
 Khord 0.3.5 adds **Adaptive** in Orchestration. Use **Instrument doubling**
 on and **Countermelody** off to hear the settings used here. The MIDI links
 below contain Khord’s output from the original piano parts. Each track
