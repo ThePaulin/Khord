@@ -15,8 +15,70 @@ static const Part& findVoice(const std::vector<Part>& parts, Voice voice, bool d
     return *part;
 }
 
+static void checkConcertVoicings()
+{
+    // Dm9, G9, Cmaj9. The ninth stays on top and the fifth can be omitted.
+    std::vector<Note> progression;
+    int tick = 0;
+    for (const auto& chord : {std::array{50,53,57,60,64}, {43,47,50,53,57}, {48,52,55,59,62}})
+    {
+        for (int p : chord) progression.push_back({tick, tick + 480, p, 90});
+        tick += 480;
+    }
+    const auto jazz = arrange(progression, 480, {Mood::jazz, false, false});
+    const auto& reed = findVoice(jazz, Voice::upper).notes;
+    const auto& horn = findVoice(jazz, Voice::lower).notes;
+    CHECK(reed.size() == 3 && horn.size() == 3);
+    CHECK(reed[0].pitch == 60 && reed[1].pitch == 59 && reed[2].pitch == 59);
+    CHECK(horn[0].pitch == 53 && horn[1].pitch == 53 && horn[2].pitch == 52);
+
+    for (auto mood : {Mood::chamber, Mood::expansive, Mood::jazz})
+    {
+        const auto parts = arrange(progression, 480, {mood, true, true});
+        for (int i = 0; i < 3; ++i)
+        {
+            const int top = findVoice(parts, Voice::melody).notes[i].pitch;
+            const int low = findVoice(parts, Voice::lower).notes[i].pitch;
+            CHECK(top % 12 == progression[5*i+4].pitch % 12);
+            if (mood == Mood::chamber) CHECK(top - low < 12);
+            if (mood == Mood::expansive) CHECK(top - low > 12);
+        }
+        for (const auto& part : parts)
+            for (const auto& note : part.notes)
+            {
+                const auto& instrument = instruments[part.instrument];
+                const int p = voicedPitch(part, note.pitch);
+                CHECK(p >= instrument.low && p <= instrument.high);
+                if (part.voice == Voice::counter)
+                    for (const auto& main : parts)
+                        if (!main.doubling && main.voice != Voice::counter)
+                            CHECK(p != main.notes[note.start / 480].pitch);
+            }
+
+        // Exercise range folding and every transposition of a low cluster.
+        for (int root = 0; root <= 116; ++root)
+        {
+            const auto score = arrange({{0,960,root,81}, {0,480,root+1,72},
+                {0,480,root+4,88}, {0,480,root+11,90}}, 480, {mood,false,false});
+            CHECK(score.size() == 4);
+            int above = 128;
+            for (const auto& part : score)
+            {
+                CHECK(part.notes.size() == 1);
+                const auto& n = part.notes.front();
+                CHECK(n.pitch == voicedPitch(part, n.pitch) && n.pitch < above);
+                CHECK(n.end == (part.voice == Voice::bass ? 960 : 480));
+                CHECK((n.pitch - root + 132) % 12 == (n.velocity == 81 ? 0 : n.velocity == 72 ? 1 : n.velocity == 88 ? 4 : 11));
+                above = n.pitch;
+            }
+            CHECK(score[2].notes[0].pitch - above >= 7);
+        }
+    }
+}
+
 int main()
 {
+    checkConcertVoicings();
     const std::vector<Note> sketch {
         {0, 440, 72, 92}, {0, 480, 64, 82}, {0, 480, 60, 78}, {0, 480, 48, 88},
         {480, 960, 76, 96}, {480, 960, 65, 79}, {480, 960, 62, 81}, {480, 960, 50, 84}

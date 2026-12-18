@@ -68,6 +68,12 @@ starts with doubling off. **Dark** uses lower registers and darker winds.
 **Bright** pairs upper winds with trumpet. **Warm** uses oboe, strings
 and a softer horn layer. **Airy** gives flute and lighter strings more space.
 
+**Chamber (close)**, **Expansive (open)** and **Jazz** jointly voice the
+principal parts. These modes can move notes by octaves and exchange the
+inner lines. The low and high pitch classes stay on the outside at chord
+attacks. Jazz treats the bass as the root when ranking guide tones.
+[Voicing examples and limitations](docs/ORCHESTRATION.md)
+
 The timeline aligns all parts to the source. Each row shows its role and has
 an instrument picker, an **Export** button and a **Drag MIDI** control.
 Doubling aims for unison or an

@@ -14,15 +14,19 @@ struct Note
     int start, end, pitch, velocity;
 };
 
-enum class Mood { full, thin, dark, bright, warm, airy };
-inline constexpr std::array moodNames {"Full", "Thin", "Dark", "Bright", "Warm", "Airy"};
+enum class Mood { full, thin, dark, bright, warm, airy, chamber, expansive, jazz };
+inline constexpr std::array moodNames {"Full", "Thin", "Dark", "Bright", "Warm", "Airy",
+                                       "Chamber (close)", "Expansive (open)", "Jazz"};
 inline constexpr std::array moodDescriptions {
     "Layered strings, winds and brass with octave and unison doubling.",
     "A small ensemble with one inner voice and no default doubling.",
     "Low strings, horn and bassoon with a restrained English horn answer.",
     "High winds, strings and trumpet with a nimble oboe answer.",
     "Oboe and strings with a softer horn doubling.",
-    "Flute and light strings with an upper octave and space between phrases."
+    "Flute and light strings with an upper octave and space between phrases.",
+    "Close upper strings with a quiet clarinet shadow.",
+    "Open strings over a broad bass with flute and horn.",
+    "Trumpet and reeds favor thirds and sevenths over bass."
 };
 
 struct Instrument

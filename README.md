@@ -35,7 +35,10 @@ assign a MIDI note or CC, or **Unset** to remove the assignment.
 Open **Orchestration** and drop a `.mid` or `.midi` file onto the page,
 browse for one, or use Khord’s chord history. Choose **Full**, **Thin**,
 **Dark**, **Bright**, **Warm**, or **Airy** for different instrument
-combinations and registers. Adjust the instrument on any part, toggle
+combinations and registers. Try **Chamber (close)** for compact strings,
+**Expansive (open)** for a broad string and horn texture, or **Jazz** to
+follow thirds and sevenths through chord changes.
+[Compare the same progression in all three](docs/ORCHESTRATION.md). Adjust the instrument on any part, toggle
 doubling and countermelody, and select a part to edit its notes. Use **Play Score** or solo a part,
 then save or drag a single part or the full edited score into your DAW. Reopening the same plug-in window keeps
 the arrangement for the project session. In Performance, use **Replay all**,

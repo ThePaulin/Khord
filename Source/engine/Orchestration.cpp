@@ -56,6 +56,20 @@ constexpr Assignment airy[] {
     {V::bass, cello, 0, -11}, {V::melody, piccolo, 1, -24, true}, {V::counter, oboe, 0, -25}
 };
 
+constexpr Assignment chamber[] {
+    {V::melody, violin}, {V::upper, secondViolin, 0, -6}, {V::lower, viola, 0, -8},
+    {V::bass, cello, 0, -6}, {V::melody, clarinet, 0, -20, true}, {V::counter, oboe, 0, -20}
+};
+constexpr Assignment expansive[] {
+    {V::melody, violin}, {V::upper, secondViolin, 0, -8}, {V::lower, horn, 0, -12},
+    {V::bass, cello}, {V::melody, flute, 1, -14, true}, {V::bass, doubleBass, -1, -6, true},
+    {V::counter, clarinet, 0, -15}
+};
+constexpr Assignment jazz[] {
+    {V::melody, trumpet, 0, -8}, {V::upper, clarinet, 0, -6}, {V::lower, horn, 0, -12},
+    {V::bass, doubleBass}, {V::upper, viola, 0, -18, true}, {V::counter, flute, 0, -18}
+};
+
 struct Palette
 {
     template <std::size_t size>
@@ -65,10 +79,121 @@ struct Palette
     int stride;
 };
 constexpr std::array palettes {Palette{full, 1}, Palette{thin, 2}, Palette{dark, 2},
-                               Palette{bright, 1}, Palette{warm, 2}, Palette{airy, 2}};
+                               Palette{bright, 1}, Palette{warm, 2}, Palette{airy, 2},
+                               Palette{chamber, 2}, Palette{expansive, 2}, Palette{jazz, 1}};
+static_assert(palettes.size() == moodNames.size());
 
 using Active = std::map<int, std::set<std::size_t>>;
 using Lines = std::array<std::vector<Note>, 5>;
+
+using Sources = std::array<std::size_t, 4>;
+using Pitches = std::array<int, 4>;
+
+// Keep the outer pitch classes. Reduce dense chords before searching octaves,
+// so even a full keyboard costs at most two inner permutations per attack.
+void chooseInner(Sources& ids, const Active& active, const std::vector<Note>& notes, Mood mood)
+{
+    const int bass = active.begin()->first;
+    const int lead = active.rbegin()->first;
+    std::array<bool, 12> present {};
+    for (const auto& entry : active) present[(entry.first - bass) % 12] = true;
+    auto priority = [&](int pitch)
+    {
+        const int degree = (pitch - bass) % 12;
+        if (degree == 0 || pitch % 12 == lead % 12) return 0;
+        if (degree == 4 || (degree == 3 && !present[4])) return 6;
+        if (degree >= 10) return 5;
+        if (degree == 5 && !present[3] && !present[4]) return 4;
+        if (degree == 7) return mood == Mood::jazz ? 1 : 3;
+        return 2;
+    };
+    for (int role : {1, 2})
+    {
+        ids[role] = notes.size();
+        int best = -1;
+        for (auto it = std::next(active.begin()); it != std::prev(active.end()); ++it)
+        {
+            const auto id = *it->second.begin();
+            if (role == 2 && id == ids[1]) continue;
+            const int score = role == 2 && notes[id].pitch % 12 == notes[ids[1]].pitch % 12
+                ? 0 : priority(it->first);
+            if (score > best)
+            {
+                best = score;
+                ids[role] = id;
+            }
+        }
+    }
+}
+
+// Search the four principal desks together in sounding pitch. The first four
+// assignments in each concert palette run from melody down to bass.
+Pitches voiceChord(Sources& ids, const Sources& previous, const Lines& lines,
+                   const std::vector<Note>& notes, const Palette& palette, Mood mood)
+{
+    const bool wide = mood == Mood::expansive;
+    const Pitches centres = wide ? Pitches{76, 67, 58, 42}
+        : mood == Mood::jazz ? Pitches{70, 63, 56, 40} : Pitches{72, 67, 62, 48};
+    int best = std::numeric_limits<int>::max();
+    Pitches result {}, candidate {};
+    auto selected = ids;
+    auto search = [&](auto& self, int role, int above, int score) -> void
+    {
+        if (score >= best) return;
+        if (role == 4)
+        {
+            best = score;
+            result = candidate;
+            selected = ids;
+            return;
+        }
+        const auto id = ids[role];
+        if (id == notes.size()) return self(self, role + 1, above, score);
+        const auto& instrument = instruments[palette.begin[role].instrument];
+        const int source = notes[id].pitch;
+        for (int p = instrument.low + (source - instrument.low + 132) % 12;
+             p <= instrument.high && p < above; p += 12)
+        {
+            int cost = 2 * std::abs(p - centres[role]);
+            if (role == 0) cost += 2 * std::abs(p - std::clamp(source, 65, 80));
+            if (previous[role] != notes.size())
+            {
+                const int motion = std::abs(lines[role].back().pitch - p);
+                const int weight = mood == Mood::jazz && (role == 1 || role == 2) ? 12 : 3;
+                cost += weight * motion + 4 * std::max(0, motion - 7);
+                if (id == previous[role] && motion != 0) cost += 300;
+            }
+            if (role != 0)
+            {
+                const int gap = above - p;
+                // Wider low partials, closer high partials. Keep seconds out
+                // of the low register even in the chamber setting.
+                const int minimum = p < 43 ? 12 : p < 50 ? 7 : p < 55 ? 4 : 1;
+                cost += 24 * std::max(0, minimum - gap);
+                if (role == 3)
+                    cost += std::abs(gap - (wide ? 16 : 12));
+                else
+                {
+                    cost += 4 * std::abs(gap - (wide ? 9 : 4));
+                    if (wide && ids[2] == notes.size()) cost += 12 * std::max(0, 8 - gap);
+                    const int span = candidate[0] - p;
+                    if (role == 2 && mood != Mood::jazz)
+                        cost += 16 * (wide ? std::max(0, 13 - span) : std::max(0, span - 11));
+                }
+            }
+            candidate[role] = p;
+            self(self, role + 1, p, score + cost);
+        }
+    };
+    search(search, 0, 128, 0);
+    if (ids[2] != notes.size())
+    {
+        std::swap(ids[1], ids[2]);
+        search(search, 0, 128, 0);
+    }
+    ids = selected;
+    return result;
+}
 
 struct Boundary
 {
@@ -86,14 +211,14 @@ int fitPitch(int pitch, const Instrument& instrument)
 
 struct CounterLine
 {
-    void add(const Active& active, const std::vector<Note>& notes, int start, int end);
+    void add(const Active& active, const std::vector<Note>& notes, int start, int end, const Pitches* voicing);
     std::vector<Note>& line;
     Part part, melody;
     int origin, quarter, stride;
     int lastLead = -1;
 };
 
-void CounterLine::add(const Active& active, const std::vector<Note>& notes, int start, int end)
+void CounterLine::add(const Active& active, const std::vector<Note>& notes, int start, int end, const Pitches* voicing)
 {
     // Answer on the offbeat, at most once per pulse. The pulse starts at the first note.
     const int period = quarter * stride;
@@ -107,7 +232,9 @@ void CounterLine::add(const Active& active, const std::vector<Note>& notes, int 
         {
             return sounding.first % 12 == held.pitch % 12;
         });
-        if (held.end == start && harmonyHolds)
+        const bool clear = !voicing || (held.pitch < (*voicing)[0] && held.pitch > (*voicing)[3]
+            && held.pitch != (*voicing)[1] && held.pitch != (*voicing)[2]);
+        if (held.end == start && harmonyHolds && clear)
             held.end = std::min(end, pulse + quarter - offset);
         pulse += period;
     }
@@ -116,7 +243,7 @@ void CounterLine::add(const Active& active, const std::vector<Note>& notes, int 
     const int release = std::min(end, pulse + quarter - offset);
     if (release - onset < std::max(1, quarter / 8)) return;
 
-    const int lead = active.rbegin()->first;
+    const int lead = voicing ? (*voicing)[0] : active.rbegin()->first;
     const auto& instrument = instruments[part.instrument];
     const int previous = line.empty() ? (instrument.low + instrument.high) / 2 : line.back().pitch;
     const int direction = (lead > lastLead) - (lead < lastLead);
@@ -131,6 +258,8 @@ void CounterLine::add(const Active& active, const std::vector<Note>& notes, int 
              pitch <= instrument.high; pitch += 12)
         {
             // Keep the answer below the melody when possible and favor contrary stepwise movement.
+            if (voicing && (pitch >= lead || pitch == (*voicing)[1] || pitch == (*voicing)[2]
+                            || pitch <= (*voicing)[3])) continue;
             const int movement = pitch - previous;
             const int contrary = lastLead >= 0 && direction != 0 && movement * direction >= 0 ? 8 : 0;
             const int score = 3 * std::abs(movement) + std::abs(pitch - preferred)
@@ -169,6 +298,8 @@ const char* roleName(const Part& part) noexcept
 std::vector<Part> arrange(const std::vector<Note>& notes, int quarter, Options options)
 {
     if (notes.size() > maxNotes || quarter <= 0 || quarter > 32767) return {};
+    if (static_cast<std::size_t>(options.mood) >= palettes.size()) return {};
+    const bool adaptive = options.mood >= Mood::chamber;
     const auto& palette = palettes[static_cast<std::size_t>(options.mood)];
     const auto* counterAssignment = std::find_if(palette.begin, palette.end,
                                                   [](auto a) { return a.voice == V::counter; });
@@ -248,16 +379,28 @@ std::vector<Part> arrange(const std::vector<Note>& notes, int quarter, Options o
             if (active.size() >= 3) ids[1] = *std::next(active.rbegin())->second.begin();
             if (active.size() >= 4) ids[2] = *std::next(active.begin())->second.begin();
         }
+        Pitches pitches {};
+        if (adaptive && !keptVoices && active.size() > 1)
+        {
+            if (active.size() >= 3) chooseInner(ids, active, notes, options.mood);
+            pitches = voiceChord(ids, previousIds, lines, notes, palette, options.mood);
+        }
+        else
+        {
+            for (std::size_t j = 0; j < ids.size(); ++j)
+                if (ids[j] != noNote)
+                    pitches[j] = adaptive && keptVoices ? lines[j].back().pitch : notes[ids[j]].pitch;
+        }
         for (std::size_t j = 0; j < ids.size(); ++j)
         {
             const auto id = ids[j];
             if (id == noNote) continue;
             auto& line = lines[j];
-            if (id == previousIds[j]) line.back().end = end;
-            else line.push_back({start, end, notes[id].pitch, notes[id].velocity});
+            if (id == previousIds[j] && line.back().pitch == pitches[j]) line.back().end = end;
+            else line.push_back({start, end, pitches[j], notes[id].velocity});
         }
         previousIds = ids;
-        if (options.counter) counter.add(active, notes, start, end);
+        if (options.counter) counter.add(active, notes, start, end, adaptive ? &pitches : nullptr);
     }
 
     std::vector<Part> parts;
