@@ -38,7 +38,13 @@ browse for one, or use Khord’s chord history. Choose **Full**, **Thin**,
 combinations and registers. Try **Chamber (close)** for compact strings,
 **Expansive (open)** for a broad string and horn texture, or **Jazz** to
 follow thirds and sevenths through chord changes.
-[Compare the same progression in all three](docs/ORCHESTRATION.md). Adjust the instrument on any part, toggle
+[Compare the same progression in all three](docs/ORCHESTRATION.md).
+
+For piano MIDI, try **Processional brass** or **Pastoral winds** for solo
+lines that open into an ensemble as the texture changes.
+[Hear both Promenades from Pictures at an Exhibition](docs/examples/README.md).
+
+Adjust the instrument on any part, toggle
 doubling and countermelody, and select a part to edit its notes. Use **Play Score** or solo a part,
 then save or drag a single part or the full edited score into your DAW. Reopening the same plug-in window keeps
 the arrangement for the project session. In Performance, use **Replay all**,

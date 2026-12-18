@@ -93,6 +93,14 @@ Inputs accept type 0 and type 1 MIDI with ticks-per-quarter timing, up to
 The arrangement uses note timing and velocity. It omits the source’s
 controller, pitch bend and program change messages.
 
+### Piano reduction moods in Orchestration
+
+**Processional brass** starts with doubling on. **Pastoral winds** starts
+with it off. Piano modes share a separate Countermelody preference starting
+off. Switching back restores the previous preference for chord moods.
+An instrument change within a score creates a separate editable part.
+See [piano reduction settings and examples](docs/ORCHESTRATION.md#piano-reductions).
+
 ## Melody Palette
 
 Open **Palette** in the header. Drop one `.mid` or `.midi` file anywhere on

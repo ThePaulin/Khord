@@ -100,3 +100,16 @@ solo, then verifying MIDI cleanup and note chase. Card-level routing is
 checked against MIDI output and project and workspace recall. See
 [MIDI preview verification](docs/MIDI_PREVIEW_RESULTS.md) for results and
 the manual DAW procedure.
+
+## Piano reduction and voicing acceptance
+
+- Compare the [three chord arrangements](docs/ORCHESTRATION.md) on the
+  same material. Check that horns and reeds can hold a common tone across
+  a ii–V–I and that open strings spread farther than close strings.
+- Follow the [two Promenade comparisons](docs/ORCHESTRATION.md#piano-reductions).
+  Check solo entries, handoffs and the wind chord over moving bass.
+  Compare the piano note coverage separately from the orchestration cues.
+- Change the channel and edit a flute line in Pastoral winds. Check that
+  the matching reed line retains its channel and notes. Verify that toggling
+  the optional parts does not move edits between the principal and alternate
+  instruments and that export skips percussion channel 10.
