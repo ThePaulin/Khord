@@ -113,3 +113,13 @@ the manual DAW procedure.
   the matching reed line retains its channel and notes. Verify that toggling
   the optional parts does not move edits between the principal and alternate
   instruments and that export skips percussion channel 10.
+
+## Section scores
+
+- The engine suite covers held pedals, staggered hands, transposed register
+  changes, repeated keys, brass and reed entry, doubling, velocity contrast,
+  range and articulation. The processor suite checks distinct edit slots,
+  MIDI track counts, percussion exclusion and switching back to edited lines.
+- Compare the [four Promenade scores](docs/ORCHESTRATION.md#comparison-with-ravels-instrumentation)
+  against the documented reference files. Check missed and extra instrument
+  attacks separately. The independent reference data is optional and local.

@@ -122,3 +122,94 @@ Linux architectures. The Windows job ran Setup into an isolated location
 and compared the installed module, metadata and licenses with the build.
 The project owner handles Cubase checks. No Cubase result is recorded for
 this version.
+
+## Section writing in 0.3.4
+
+Select **Symphonic** for Promenade I and **Lyric winds** for Promenade II.
+Start with **Instrument doubling** on and **Countermelody** off. Each
+track represents a section. Use a polyphonic patch or split the chord
+between players in the DAW. The earlier two piano modes remain available
+when separate monophonic lines are preferable.
+
+[Play the examples](examples/README.md). The same eight D minor progression
+chords also demonstrate how dynamics affect a sketch without an independent
+melody. For sequences of simultaneous, non-overlapping three- or four-note
+chords with matched endings, Symphonic starts with the open search and
+Lyric winds starts with the close search. The upper velocity in Symphonic
+selects strings below 80, adds reeds from 80 and allows brass from 100.
+The doubling switch controls reinforcements.
+
+For more complex piano writing, the arranger reads sustained notes, register,
+density and octave spacing. Symphonic uses the opening solo register to
+adjust transition thresholds within three semitones. A deep octave can bring
+in strings, and a rising chord can expand the ensemble. Shorter wind answers
+make room between fuller statements. A returning brass chorale can grow
+into high winds over divisi strings. Exact quarter-note wind and brass attacks
+release one sixth of a beat early in this style. Lyric winds keeps the input
+releases and distinguishes a lower pedal beneath moving harmony from a pair
+of sustained upper notes. The latter can pass to violins while the clarinets
+move independently.
+
+### Comparison with Ravel's instrumentation
+
+The complete first and second Promenades were compared with Dario
+Galimberti’s MIDI transcription of [Mussorgsky, orchestrated by Maurice
+Ravel](https://www.kunstderfuge.com/mussorgsky.htm), orchestral files
+1 and 2. Only the Mutopia piano MIDI goes into the engine. These reference
+pieces informed the rules and are development examples.
+
+| Movement and mode | Reference attacks | Matched | Extra | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| I · Processional brass | 1,616 | 621 | 746 | 45.4% | 38.4% | 41.6% |
+| I · Symphonic | 1,616 | 1,303 | 354 | 78.6% | 80.6% | 79.6% |
+| II · Pastoral winds | 244 | 155 | 47 | 76.7% | 63.5% | 69.5% |
+| II · Lyric winds | 244 | 231 | 9 | 96.2% | 94.7% | 95.5% |
+
+Each match requires the same instrument section, exact sounding MIDI pitch
+and onset in quarter-note units. Unisons are counted with multiplicity.
+Tuba and trombones share a category because the transcription combines
+them. The reference has a ten-beat lead-in. The comparison covers 139 and
+66 quarter notes respectively, excluding the following movements. Precision
+is the matched fraction of generated attacks, recall is the matched fraction
+of reference attacks, and F1 is their harmonic mean.
+
+Of matched attacks, 78.5% of Symphonic releases and 86.1% of Lyric winds
+releases are within 1/16 of a quarter note of the corresponding reference.
+The earlier modes scored 31.9% and 91.6% on that measure. Lyric winds matches
+many more attacks, with a smaller fraction of their releases this close.
+
+The figures measure symbolic orchestration. Differences remain audible in
+principle even for matching pitches. Symphonic omits the dedicated piccolo
+and bass clarinet lines, some divisi and section exchanges differ, and the
+engine does not model bowings, mutes, expression curves or sample balance.
+This comparison cannot establish a perceptual match or predict accuracy on
+unrelated pieces. No reference MIDI is bundled with the plug-in.
+
+### Repeating the comparison
+
+The optional [comparison script](examples/compare_promenades.py) uses
+Python and Mido 1.3.3. Supply the two Galimberti files locally. The script
+checks their hashes before applying the staff mapping. It reads the four
+example MIDIs and makes no network requests.
+
+```sh
+python3 docs/examples/compare_promenades.py path/to/first.mid path/to/second.mid
+```
+
+In separate perturbation checks, transposing the source up and down one
+and two semitones and reversing the shift for scoring gave 78.3–79.5% F1
+on I and 94.7–95.9% on II. A timing test delayed attacks and shortened
+releases independently by up to 22 ticks at 384 PPQ and varied velocities
+by up to five. Comparing against the original rhythmic grid preserved the
+two baseline F1 scores. This checks assignment stability with small timing
+differences. Larger rolls, legato overlaps and pedal-heavy performances can
+produce different results.
+
+Six local suites passed. Both modes also passed the 20,000-note stress
+check with UndefinedBehaviorSanitizer at 1, 480 and 32,767 PPQ. It checked
+pitch ranges, velocity, positive duration, unique slots and same-key overlaps.
+
+[0.3.4 build and installer checks](https://github.com/ThePaulin/Khord/actions/runs/50360611462)
+passed all seven suites on each of Windows x64, universal macOS, Linux
+x86-64 and Linux ARM64 at revision 926a176. Windows Setup passed the
+isolated installation and file comparison. These results exclude Cubase.

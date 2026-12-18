@@ -40,8 +40,9 @@ combinations and registers. Try **Chamber (close)** for compact strings,
 follow thirds and sevenths through chord changes.
 [Compare the same progression in all three](docs/ORCHESTRATION.md).
 
-For piano MIDI, try **Processional brass** or **Pastoral winds** for solo
-lines that open into an ensemble as the texture changes.
+For piano MIDI, choose **Symphonic** or **Lyric winds** to arrange whole
+sections. A single section track can carry multiple simultaneous players.
+Choose **Processional brass** or **Pastoral winds** for individual lines.
 [Hear both Promenades from Pictures at an Exhibition](docs/examples/README.md).
 
 Adjust the instrument on any part, toggle

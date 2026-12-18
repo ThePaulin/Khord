@@ -87,3 +87,16 @@ Each of the first four roles reserves its third routing slot for the
 alternate section in these palettes. Slots 13 and 14 (zero-based) hold
 the two featured instruments. The maximum score stays within the existing
 15 pitched MIDI channels. No new state or processing runs on the audio thread.
+
+## Polyphonic section scores
+
+SectionWriting.cpp runs only for Symphonic and Lyric winds. A sorted piano
+attack list feeds a sounding-pitch map. The grouping tolerance is one
+sixteenth of a quarter note, bounded by releases and repeated keys.
+Straight block progressions first use the existing joint octave search.
+Section writing keeps one polyphonic track per desk with bounded simultaneous
+notes and no overlapping copies of the same pitch within a track. The optional
+answer uses the existing piano counter generator. The layout reserves slot
+14 for this part. Routing, edit and export use the assigned slot independently
+of which other tracks are silent. Each new mode has a separate session edit
+bank to prevent a section override from replacing a single-line part.
