@@ -263,8 +263,30 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
         const int selected = mood.getSelectedId();
         if (selected <= 0) return;
         const auto index = static_cast<std::size_t>(selected - 1);
+        const auto previousMood = session.options.mood;
         session.options.mood = static_cast<orch::Mood>(index);
-        session.options.doubling = session.options.mood != orch::Mood::thin;
+        if (orch::sectionStyle(previousMood) || orch::sectionStyle(session.options.mood))
+        {
+            selectPart(-1);
+            // Park each section score separately. A shared slot can represent
+            // different instruments in different ensembles.
+            auto swapScore = [this](orch::Mood style)
+            {
+                if (!orch::sectionStyle(style)) return;
+                const auto bank = static_cast<std::size_t>(style) - static_cast<std::size_t>(orch::Mood::symphonic);
+                session.edits.swap(session.sectionEdits[bank]);
+                editHistory.swap(sectionHistory[bank]);
+            };
+            swapScore(previousMood);
+            swapScore(session.options.mood);
+        }
+        if (orch::pianoStyle(previousMood) != orch::pianoStyle(session.options.mood))
+        {
+            std::swap(session.options.counter, session.otherCounter);
+            counter.setToggleState(session.options.counter, juce::dontSendNotification);
+        }
+        session.options.doubling = session.options.mood != orch::Mood::thin
+            && session.options.mood != orch::Mood::pastoral;
         moodDescription.setText(orch::moodDescriptions[index], juce::dontSendNotification);
         doubling.setToggleState(session.options.doubling, juce::dontSendNotification);
         regenerate();
@@ -452,6 +474,8 @@ void OrchestrationPanel::replaceSource()
 {
     selectPart(-1);
     session.edits = {};
+    session.sectionEdits = {};
+    sectionHistory = {};
     editHistory = {};
 }
 

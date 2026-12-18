@@ -100,3 +100,40 @@ solo, then verifying MIDI cleanup and note chase. Card-level routing is
 checked against MIDI output and project and workspace recall. See
 [MIDI preview verification](docs/MIDI_PREVIEW_RESULTS.md) for results and
 the manual DAW procedure.
+
+## Piano reduction and voicing acceptance
+
+- Compare the [three chord arrangements](docs/ORCHESTRATION.md) on the
+  same material. Check that horns and reeds can hold a common tone across
+  a ii–V–I and that open strings spread farther than close strings.
+- Follow the [two Promenade comparisons](docs/ORCHESTRATION.md#piano-reductions).
+  Check solo entries, handoffs and the wind chord over moving bass.
+  Compare the piano note coverage separately from the orchestration cues.
+- Change the channel and edit a flute line in Pastoral winds. Check that
+  the matching reed line retains its channel and notes. Verify that toggling
+  the optional parts does not move edits between the principal and alternate
+  instruments and that export skips percussion channel 10.
+
+## Section scores
+
+- The engine suite covers held pedals, staggered hands, transposed register
+  changes, repeated keys, brass and reed entry, doubling, velocity contrast,
+  range and articulation. The processor suite checks distinct edit slots,
+  MIDI track counts, percussion exclusion and switching back to edited lines.
+- Compare the [four Promenade scores](docs/ORCHESTRATION.md#comparison-with-ravels-instrumentation)
+  against the documented reference files. Check missed and extra instrument
+  attacks separately. The independent reference data is optional and local.
+
+## Adaptive orchestration
+
+The engine suite checks moving and repeated basses, transposition, register,
+long chords and low runs. The processor suite covers Adaptive edit selection,
+routing slots and MIDI export. The [seven-movement comparison](docs/benchmark/README.md)
+runs separately using local, user-supplied reference files. Keep its three
+held-out movements separate from development results. If future changes
+use those pieces for tuning, select new evaluation pieces.
+
+In 0.3.6 Ballet and Limoges became development examples. See the
+[four fresh evaluations](docs/benchmark/DIALOGUE.md). The orchestration
+suite checks pickup and echo colours, optional layers, sustained voices
+and lead changes across rests at three timebases and two transpositions.

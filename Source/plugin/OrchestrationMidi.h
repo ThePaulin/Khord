@@ -24,12 +24,14 @@ struct Session
     std::vector<Part> parts;
     Options options;
     PartEdits edits;
+    std::array<PartEdits, 3> sectionEdits;
     preview::Routing routing;
     int selected = -1;
     juce::String sourceName, sourceStem, status;
     std::shared_ptr<DragExports> dragExports;
     bool statusIsError = false;
     bool pageOpen = false;
+    bool otherCounter = false;
 };
 
 juce::Result readSketch(juce::InputStream&, Sketch&);

@@ -61,7 +61,9 @@ private:
     khord::orchestration::Session& session;
     PreviewControls playback;
     MidiNoteEditor noteEditor;
-    std::array<MidiNoteEditor::History, 15> editHistory;
+    using Histories = std::array<MidiNoteEditor::History, 15>;
+    Histories editHistory;
+    std::array<Histories, 3> sectionHistory;
     juce::TextButton playScore;
     khord::preview::Position position;
     int endTick = 1;

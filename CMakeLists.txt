@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Khord VERSION 0.3.1 LANGUAGES C CXX)
+project(Khord VERSION 0.3.6 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -19,6 +19,7 @@ add_library(khord_engine STATIC
     Source/engine/History.cpp
     Source/engine/Suggestions.cpp
     Source/engine/Orchestration.cpp
+    Source/engine/SectionWriting.cpp
     Source/engine/MelodyPalette.cpp)
 target_include_directories(khord_engine PUBLIC Source)
 set_target_properties(khord_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
