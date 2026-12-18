@@ -209,8 +209,55 @@ static void checkSections()
     CHECK(reduced.size() == 3);
 }
 
+static void checkAdaptive()
+{
+    constexpr Options adaptive {Mood::adaptive, true, false};
+    for (int shift : {-3, 0, 2})
+    {
+        std::vector<Note> sketch;
+        for (int i = 0; i < 10; ++i)
+        {
+            sketch.push_back({i*240,i*240+240,42+shift,77});
+            if (i % 2 == 0) sketch.push_back({i*240,i*240+480,63+i+shift,88});
+        }
+        auto sections = arrange(sketch,480,adaptive);
+        const auto reed = std::find_if(sections.begin(),sections.end(),[](const auto& p)
+        {
+            return instruments[p.instrument].program == 65;
+        });
+        CHECK(reed != sections.end() && reed->notes.size() == 4);
+        CHECK(reed->notes.front().pitch == 65+shift && reed->notes.front().end == 960);
+        for (auto& n : sketch)
+            if (n.pitch == 42+shift) n.pitch += (n.start / 240) % 5;
+        sections = arrange(sketch,480,adaptive);
+        for (const auto& p : sections) CHECK(instruments[p.instrument].program != 65);
+    }
+
+    // Same pitches, distinct rates. Long chords can support held brass.
+    std::vector<Note> chord {{0,120,36,85},{0,120,43,78},{0,120,55,81},{0,120,63,86}};
+    for (const auto& p : arrange(chord,480,adaptive))
+        CHECK(instruments[p.instrument].program != 57);
+    for (auto& n : chord) n.end = 1440;
+    const auto longChord = arrange(chord,480,adaptive);
+    CHECK(std::any_of(longChord.begin(),longChord.end(),[](const auto& p)
+    {
+        return instruments[p.instrument].program == 57 && p.notes.size() == 2;
+    }));
+
+    const std::vector<Note> run {{0,120,38,92},{0,120,50,92},{120,240,39,82},{120,240,51,82}};
+    const auto low = arrange(run,480,adaptive);
+    CHECK(low.size() >= 4);
+    for (const auto& p : low)
+    {
+        CHECK(instruments[p.instrument].program != 56);
+        for (const auto& n : p.notes)
+            CHECK(n.pitch == voicedPitch(p,n.pitch) && n.end-n.start == 120);
+    }
+}
+
 int main()
 {
+    checkAdaptive();
     checkSections();
     checkPianoColours();
     checkConcertVoicings();
@@ -257,6 +304,23 @@ int main()
     {
         const auto parts = arrange(edge, 1, {static_cast<Mood>(mood), true, true});
         const auto solo = static_cast<Mood>(mood) == Mood::pastoral ? Voice::feature : Voice::melody;
+        if (static_cast<Mood>(mood) == Mood::adaptive)
+        {
+            // Extreme high and low phrases can move to different sections.
+            bool first = false, second = false, low = false;
+            for (const auto& part : parts)
+                for (const auto& n : part.notes)
+                {
+                    CHECK(voicedPitch(part, n.pitch) == n.pitch);
+                    CHECK(n.pitch % 12 == (n.start == 40 ? 0 : 7));
+                    first |= n.start == 0 && n.end == 13;
+                    second |= n.start == 13 && n.end == 20 && n.velocity == 75;
+                    low |= n.start == 40 && n.end == 51;
+                    CHECK(n.start == 0 || n.start == 13 || n.start == 40);
+                }
+            CHECK(first && second && low);
+            continue;
+        }
         const auto& lead = findVoice(parts, solo);
         CHECK(lead.notes.size() == 3);
         CHECK(lead.notes[0].end == lead.notes[1].start && lead.notes[1].velocity == 75);

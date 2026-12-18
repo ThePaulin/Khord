@@ -24,7 +24,7 @@ struct Session
     std::vector<Part> parts;
     Options options;
     PartEdits edits;
-    std::array<PartEdits, 2> sectionEdits;
+    std::array<PartEdits, 3> sectionEdits;
     preview::Routing routing;
     int selected = -1;
     juce::String sourceName, sourceStem, status;

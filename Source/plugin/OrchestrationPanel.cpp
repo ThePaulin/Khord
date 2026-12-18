@@ -269,11 +269,11 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
         {
             selectPart(-1);
             // Park each section score separately. A shared slot can represent
-            // different instruments in the two ensembles.
+            // different instruments in different ensembles.
             auto swapScore = [this](orch::Mood style)
             {
                 if (!orch::sectionStyle(style)) return;
-                const auto bank = style == orch::Mood::lyric ? 1u : 0u;
+                const auto bank = static_cast<std::size_t>(style) - static_cast<std::size_t>(orch::Mood::symphonic);
                 session.edits.swap(session.sectionEdits[bank]);
                 editHistory.swap(sectionHistory[bank]);
             };

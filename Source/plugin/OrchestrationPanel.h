@@ -63,7 +63,7 @@ private:
     MidiNoteEditor noteEditor;
     using Histories = std::array<MidiNoteEditor::History, 15>;
     Histories editHistory;
-    std::array<Histories, 2> sectionHistory;
+    std::array<Histories, 3> sectionHistory;
     juce::TextButton playScore;
     khord::preview::Position position;
     int endTick = 1;

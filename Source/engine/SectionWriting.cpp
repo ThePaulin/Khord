@@ -45,6 +45,7 @@ struct Score
         if (options.mood == Mood::lyric) instrumentsByDesk[lowSolo] = 17; // Bass clarinet instead of low brass.
     }
     std::array<std::size_t, count> instrumentsByDesk = patches;
+    std::array<int, count> capacity = players;
     bool doubleParts;
     std::array<std::vector<Note>, count> lines;
     int tick = 0;
@@ -70,7 +71,7 @@ struct Score
             line[*same].end = tick;
             held.erase(same);
         }
-        if (held.size() >= static_cast<std::size_t>(players[desk])) return;
+        if (held.size() >= static_cast<std::size_t>(capacity[desk])) return;
         n.velocity = std::clamp(n.velocity + offset, 1, 127);
         held.push_back(line.size());
         line.push_back(n);
@@ -121,6 +122,227 @@ void lyric(Score& score, const Chord& chord, int quarter)
         for (std::size_t i = size-1; i-- > 1;) score.play(clarinet, chord[i], -7);
     }
 }
+
+// A moving window of bass attacks distinguishes a repeated pedal from a
+// moving bass line, even when the right hand supplies many more attacks.
+struct Adaptive
+{
+    static constexpr Desk bassReed = trumpet;
+    static constexpr Desk harp = trombone;
+    bool reedSolo = false, sustained = false;
+
+    void prepare(Score& score, const Chord& notes, int quarter)
+    {
+        // A fixed MIDI program per track means selecting the soloist once.
+        // Prefer a singing reed when a pedal dominates the lower register.
+        std::array<int, 50> counts {};
+        int lows = 0, longNotes = 0;
+        for (const auto& n : notes)
+        {
+            if (n.end - n.start >= 2 * quarter) ++longNotes;
+            if (n.pitch < 50)
+            {
+                ++counts[n.pitch];
+                ++lows;
+            }
+        }
+        sustained = longNotes * 2 > static_cast<int>(notes.size());
+        reedSolo = !sustained && lows >= 8 && *std::max_element(counts.begin(), counts.end()) * 2 > lows
+            && lows * 6 >= static_cast<int>(notes.size());
+        score.instrumentsByDesk[bassReed] = 17;
+        if (!sustained) score.instrumentsByDesk[harp] = 5;
+        if (reedSolo) score.instrumentsByDesk[lowSolo] = 18;
+        score.capacity[bassReed] = 1;
+        if (!sustained) score.capacity[harp] = 6;
+        score.capacity[bass] = 2;
+    }
+
+    struct Attack { int tick, pitch; };
+    std::array<Attack, 16> recent {};
+    int cursor = 0, filled = 0;
+
+    void write(Score& score, const Chord& chord, int quarter)
+    {
+        const auto& low = chord.front();
+        const auto& top = chord.back();
+        const auto size = chord.size();
+        const int tick = score.tick;
+        if (low.start == tick && low.pitch < 53)
+        {
+            recent[cursor] = {tick, low.pitch};
+            cursor = (cursor + 1) % static_cast<int>(recent.size());
+            filled = std::min(filled + 1, static_cast<int>(recent.size()));
+        }
+        int repeats = 0, attacks = 0;
+        for (int j = 0; j < filled; ++j)
+            if (tick - recent[j].tick <= 8 * quarter)
+            {
+                ++attacks;
+                if (recent[j].pitch == low.pitch) ++repeats;
+            }
+        const bool pedal = repeats >= 3 && repeats * 4 >= attacks * 3;
+        const bool quick = (top.end - top.start) * 2 <= quarter;
+        const bool octave = size == 2 && top.pitch - low.pitch == 12;
+        const bool strong = top.velocity >= 100;
+        // Slow block writing permits long wind and brass sonorities.
+        // Leave the lowest octave open, then fill the middle in horns.
+        if (sustained && size >= 3)
+        {
+            score.play(lowSolo, low, -6);
+            score.play(bass, low, -9, 0, true);
+            score.play(contra, low, -12, 0, true);
+            for (std::size_t i = 1; i < size; ++i)
+            {
+                const auto& n = chord[i];
+                score.play(i <= 2 ? trombone : n.pitch <= 76 ? horn : first, n, -6);
+                score.play(n.pitch < 58 ? bassoon : clarinet, n, -11, 0, true);
+                if (i <= 2 && n.pitch >= 50) score.play(horn, n, -10, 0, true);
+            }
+            return;
+        }
+        if (pedal && reedSolo)
+        {
+            // Keep the ostinato on one desk as the voices above it change.
+            score.play(cello, low, -5);
+            if (size >= 5) score.play(bass, low, -11, 0, true);
+            for (std::size_t i = 1; i < size; ++i)
+            {
+                const auto& n = chord[i];
+                if (n.pitch < 57)
+                {
+                    score.play(bassoon, n, -6);
+                    if (n.end - n.start > quarter) score.play(viola, n, -9, 0, true);
+                }
+                else if (size <= 3 && n.pitch <= 76)
+                    score.play(i+1 == size ? lowSolo : clarinet, n, -3);
+                else
+                {
+                    score.play(i+1 == size ? first : n.pitch < 60 ? viola : second, n, -4);
+                    if (i+1 == size) score.play(flute, n, -10, 0, true);
+                    else if (n.pitch >= 60) score.play(clarinet, n, -12, 0, true);
+                }
+            }
+            return;
+        }
+
+        // Octave runs belong to a single gesture. Reinforce the lower
+        // octave in reeds instead of forcing a trumpet into its low register.
+        if (octave || size == 1)
+        {
+            for (const auto& n : chord)
+            {
+                if (n.pitch < 50)
+                {
+                    score.play(bass, n, -4);
+                    score.play(bassReed, n, -7, 0, true);
+                    if (!quick || octave || strong)
+                    {
+                        score.play(cello, n, -5, 0, true);
+                        score.play(bassoon, n, -6, 0, true);
+                    }
+                }
+                else if (n.pitch < 64)
+                {
+                    score.play(n.pitch < 60 ? bassoon : clarinet, n, -3);
+                    if (octave || strong) score.play(viola, n, -8, 0, true);
+                    if (octave && n.pitch < 60)
+                    {
+                        score.play(clarinet, n, -9, 0, true);
+                        score.play(cello, n, -7, 0, true);
+                    }
+                }
+                else
+                {
+                    score.play(n.pitch >= 79 ? flute : clarinet, n);
+                    score.play(oboe, n, -8, 0, true);
+                    if (n.pitch >= 79) score.play(clarinet, n, -9, 0, true);
+                    if (strong || octave) score.play(first, n, -9, 0, true);
+                    if (strong) score.play(second, n, -10, 0, true);
+                }
+            }
+            return;
+        }
+
+        // Separate a pulsing low accompaniment from its longer melody.
+        std::size_t bottom = 0;
+        while (bottom < size && chord[bottom].pitch < 50) ++bottom;
+        if (bottom >= 2 && low.pitch < 43)
+        {
+            score.play(bass, low, -4);
+            score.play(contra, low, -8, 0, true);
+            for (std::size_t i = 1; i < bottom; ++i)
+            {
+                const auto& n = chord[i];
+                score.play(cello, n, -3);
+                score.play(bassoon, n, -8, 0, true);
+                if (i == 1 && bottom >= 3) score.play(bass, n, -10, 0, true);
+            }
+            if (!sustained && (size >= 5 || strong))
+                for (std::size_t i = 0; i < bottom; ++i) score.play(harp, chord[i], -14, 0, true);
+            if (size == bottom + 1 && top.pitch <= 67)
+            {
+                score.play(lowSolo, top, -3);
+                return;
+            }
+            for (std::size_t i = bottom; i < size; ++i)
+            {
+                const auto& n = chord[i];
+                const int shift = top.pitch >= 84 && n.pitch >= 72 ? -12 : 0;
+                score.play(i+1 == size ? first : second, n, -3, shift);
+                if (i == bottom)
+                {
+                    score.play(viola, n, -8, n.pitch >= 60 ? -12 : 0, true);
+                    score.play(horn, n, -10, n.pitch >= 67 ? -12 : 0, true);
+                }
+                score.play(n.pitch + shift >= 70 ? oboe : clarinet, n, -10, shift, true);
+                if (i+1 == size) score.play(flute, n, -12, 0, true);
+                if (!sustained && size >= bottom+3) score.play(harp, n, -12, shift, true);
+            }
+            return;
+        }
+
+        // Close, middle-register pads sit well on divided strings. Let
+        // a moving top line shine through an octave above when possible.
+        if (size >= 3 && size <= 4 && low.pitch >= 55 && top.pitch < 79 && !strong)
+        {
+            score.play(first, top, -3);
+            for (std::size_t i = 0; i+1 < size; ++i)
+                score.play(i == 0 && size == 4 ? viola : second, chord[i], -5);
+            score.play(flute, top, -12, 12, true);
+            return;
+        }
+
+        // Sustained chords favour blended strings and horns. For a mobile
+        // texture interlock pairs of reeds and reserve flute for the top.
+        const bool held = top.end - top.start >= quarter * 2;
+        for (std::size_t i = 0; i < size; ++i)
+        {
+            const auto& n = chord[i];
+            if (n.pitch < 49)
+            {
+                score.play(cello, n, -4);
+                score.play(bassoon, n, -7, 0, true);
+                if (strong || held) score.play(bass, n, -10, 0, true);
+            }
+            else if (held)
+            {
+                score.play(n.pitch <= 72 ? horn : first, n, -5);
+                score.play(n.pitch < 60 ? viola : clarinet, n, -9, 0, true);
+            }
+            else if (i+1 == size)
+            {
+                score.play(oboe, n);
+                score.play(n.pitch >= 75 ? flute : clarinet, n, -10, 0, true);
+                if (strong || (quick && size < 5)) score.play(first, n, -9, 0, true);
+            }
+            else
+            {
+                score.play(i % 2 == 0 && n.pitch <= 68 ? bassoon : clarinet, n, -6);
+                if (strong || (quick && size < 5)) score.play(n.pitch < 65 ? viola : second, n, -11, 0, true);
+            }
+        }
+    }
+};
 
 enum class Texture { call, strings, reeds, tutti };
 
@@ -351,6 +573,8 @@ std::vector<Part> arrangeSections(const std::vector<Note>& notes, int quarter, O
     }
     Score score(options);
     Symphony symphony;
+    Adaptive adaptive;
+    if (options.mood == Mood::adaptive) adaptive.prepare(score, sorted, quarter);
     std::map<int, Note> active;
     Chord chord;
     for (std::size_t i = 0; i < sorted.size();)
@@ -380,7 +604,8 @@ std::vector<Part> arrangeSections(const std::vector<Note>& notes, int quarter, O
         } while (i < sorted.size() && sorted[i].start <= limit);
         chord.clear();
         for (const auto& entry : active) chord.push_back(entry.second);
-        if (options.mood == Mood::lyric) lyric(score, chord, quarter);
+        if (options.mood == Mood::adaptive) adaptive.write(score, chord, quarter);
+        else if (options.mood == Mood::lyric) lyric(score, chord, quarter);
         else
         {
             if (blocks)

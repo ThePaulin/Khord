@@ -955,7 +955,7 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
 
     // Each change of instrument needs its own edit and routing slot, including
     // the fourth upper wind and low string line. Export skips percussion.
-    for (auto mood : {orch::Mood::processional, orch::Mood::pastoral, orch::Mood::symphonic, orch::Mood::lyric})
+    for (auto mood : {orch::Mood::processional, orch::Mood::pastoral, orch::Mood::symphonic, orch::Mood::lyric, orch::Mood::adaptive})
     {
         std::vector<orch::Note> reduction {{0,480,60,90}};
         for (int p : {43,55,58,62,67}) reduction.push_back({480,960,p,90});
@@ -1121,6 +1121,8 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
     CHECK(find(*panel, "Export Trumpet") && find(*panel, "Export Tuba"));
     mood->setSelectedId(1 + static_cast<int>(orch::Mood::lyric), juce::sendNotificationSync);
     CHECK(find(*panel, "Export Oboe") && find(*panel, "Export Bassoon"));
+    mood->setSelectedId(1 + static_cast<int>(orch::Mood::adaptive), juce::sendNotificationSync);
+    CHECK(!orchestration.edits[melodyIndex] && find(*panel, "Export Cello"));
     mood->setSelectedId(1, juce::sendNotificationSync);
     CHECK(orchestration.edits[melodyIndex] && orchestration.edits[upperIndex]);
     button(*panel, "Edit Violin II Upper harmony").onClick();
