@@ -1,0 +1,17 @@
+Which version has the more convincing conversation between sections?
+
+Use the same General MIDI player and patches for both sides. Hide track
+lists and avoid the key and metric files until you have recorded all votes.
+Match overall playback loudness by ear. Keep dynamics intact.
+Each row in ballot.csv covers a complete symphony and one input type.
+For example, 1-full-2-A.mid is Symphony 1, full piano, movement 2, side A.
+Play the numbered files in order. Symphony 5 file 3 includes movements 3 and 4.
+Compare both sides of each movement. Alternate which side goes first on
+successive rows. A and B stay consistent within a row only.
+
+Listen for a recognizable call, an audible answer from another section
+and continuity as the line changes hands. Do repeated exchanges make
+musical sense? Check whether doubling masks the lead. Note an example
+with file number and time. Vote A, B or tie for each row. Leave a row
+blank if you have not heard all of it. Use one anonymous listener ID on
+all four rows. Save a copy of the completed ballot.

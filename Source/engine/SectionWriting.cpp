@@ -1,4 +1,5 @@
 #include "SectionWriting.h"
+#include "MoodPlanner.h"
 
 #include <algorithm>
 #include <array>
@@ -764,4 +765,29 @@ std::vector<Part> arrangeSections(const std::vector<Note>& notes, int quarter, O
                              std::move(score.lines[d]), false, d});
     return parts;
 }
+std::vector<Part> realizePlan(const std::vector<Note>& input, int quarter, Options options, bool light,
+                              const std::vector<PlannedNote>& plan)
+{
+    Score score({Mood::symphonic, options.doubling, options.counter});
+    for (auto event : plan)
+    {
+        score.tick = event.note.start;
+        score.play(static_cast<Desk>(event.desk), event.note, 0, 0, event.layer);
+    }
+    if (options.counter)
+        for (const auto& part : arrange(input, quarter, {light ? Mood::pastoral : Mood::processional, false, true}))
+            if (part.voice == Voice::counter)
+                for (auto note : part.notes)
+                {
+                    score.tick = note.start;
+                    score.play(answer, note, part.velocityOffset);
+                }
+    std::vector<Part> parts;
+    for (int d = 0; d < count; ++d)
+        if (!score.lines[d].empty())
+            parts.push_back({d == answer ? Voice::counter : Voice::melody, patches[d], 0, 0, false,
+                             std::move(score.lines[d]), false, d});
+    return parts;
+}
+
 }

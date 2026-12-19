@@ -12,3 +12,4 @@
 11. Host-routed MIDI previews for Palette and Orchestration, with synchronized playback position and solo.
 12. Shared note editor, edit-aware preview and export, and refreshed installers. [Verification](docs/MIDI_PREVIEW_RESULTS.md)
 13. DAW-style piano roll, seekable MIDI previews, Play/Pause transport, and individual clip routing. [Acceptance](TESTING.md#midi-preview-and-editing)
+14. Add a selectable [model-based orchestration planner](docs/ORCHESTRATION.md#planned-model-based-orchestration-mode) alongside Adaptive. Extend the paired-MIDI pilot, validate on held-out piano reductions and chord-only inputs, and measure local CPU generation and playback performance before release.

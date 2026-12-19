@@ -48,6 +48,11 @@ sections. A single section track can carry multiple simultaneous players.
 Choose **Processional brass** or **Pastoral winds** for individual lines.
 [Hear both Promenades from Pictures at an Exhibition](docs/examples/README.md).
 
+For the learned planner, choose a mood under **Planner · Piano MIDI** or
+**Planner · Block chords** in the same menu. Use Block chords for chord
+history or chord-only MIDI. The planner runs locally while the editor
+remains available. [Planner evaluation](docs/benchmark/MOOD.md)
+
 Adjust the instrument on any part, toggle
 doubling and countermelody, and select a part to edit its notes. Use **Play Score** or solo a part,
 then save or drag a single part or the full edited score into your DAW. Reopening the same plug-in window keeps

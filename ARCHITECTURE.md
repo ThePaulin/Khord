@@ -100,3 +100,20 @@ answer uses the existing piano counter generator. The layout reserves slot
 14 for this part. Routing, edit and export use the assigned slot independently
 of which other tracks are silent. Each new mode has a separate session edit
 bank to prevent a section override from replacing a single-line part.
+
+## Model-based orchestration planner
+
+The [planned mode](docs/ORCHESTRATION.md#planned-model-based-orchestration-mode)
+adds a separate generation path on the Orchestration page. The planner
+takes the imported MIDI or chord-history snapshot and proposes section
+assignments and textures. A deterministic realization step applies
+instrument ranges, voice leading, section capacity, and the selected
+doubling and countermelody settings before handing the score to the
+existing editor, MIDI preview, and export workflow.
+
+Run local CPU inference on a background worker when the user generates
+a score. Publish a validated result on the editor thread only if the
+source and options still match the request. Keep the previous score
+available during generation and on failure. Model loading and inference
+stay outside the real-time callback. Measure generation latency,
+memory use, and playback timing under load before shipping.

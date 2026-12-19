@@ -219,6 +219,61 @@ isolated installation and file comparison. These results exclude Cubase.
 [Fast passages and section dialogue](benchmark/DIALOGUE.md) includes
 six playable examples, the four new evaluation movements and regressions.
 
+## Planned model-based orchestration mode
+
+The project owner tested a small learned orchestration planner, reported
+improvements over Adaptive, and approved continuing in this direction.
+The planner is a planned, selectable alternative to Adaptive on the
+Orchestration page.
+
+The pilot trained a compact statistical model from scratch on paired
+piano and orchestral MIDI from the Liszt reductions in the Projective
+Orchestral Database. It learned which sections carry an input note
+from its register, musical role, local texture, melodic contour, and
+recent section assignment. Training used seven Beethoven symphonies
+and held out Nos. 1 and 5 in full. [Projective Orchestral Database](https://qsdfo.github.io/LOP/database.html)
+
+| Input | Exact attack F1, Adaptive → planner | Section-change F1, Adaptive → planner |
+| --- | ---: | ---: |
+| Full piano reduction | 9.42% → 13.38% | 23.60% → 27.56% |
+| Inferred block chords | 2.14% → 2.54% | 2.89% → 4.94% |
+
+Section-change F1 measures agreement on when a section starts or
+stops attacking between adjacent beats. Both inputs improved on this
+measure in both works. The chord-only scores remain low, and the
+pilot used one composer, two test works, and no blind listening.
+These results depend on edition alignment and measure agreement with
+a reference score. Listener preference and transfer to other
+orchestrators still need testing.
+
+Build on the small planner first. Extend its context across phrases so
+it can choose lead and supporting sections, register, doublings,
+density, and handoffs. With a full piano reduction, carry the source
+rhythm and lines into the score. With chord history or block chords,
+use the supplied harmony and a selected mood to guide playable
+textures. The same progression can support several valid arrangements.
+Khord's existing voicing and section-writing rules should realize
+and validate the plan as editable MIDI.
+
+Before expanding the corpus, rotate complete held-out works and
+compare the planner with a deliberately shuffled-pair training run as
+well as Adaptive. For broader evaluation, reserve whole works,
+including all editions and derived chord-only versions, and add
+composers and orchestrators absent from training. Use both MIDI
+metrics and blind listening with the same instrument patches.
+Check source and redistribution rights before using more score
+editions for a distributed model. Screen orchestral MusicXML from
+PDMX as a possible source for generating additional reduction and
+chord-only inputs. [PDMX](https://github.com/pnlong/PDMX)
+
+The [primary planner evaluation](benchmark/MOOD.md) compares the requested
+mood with unrelated scores tagged for similar instrumentation, register
+and voicing. The original-score comparisons are secondary diagnostics.
+
+The [trained offline planner](benchmark/PLANNER.md) includes the rotation, expanded corpus, held-out results and local MIDI generation commands.
+
+See the [planned runtime integration](../ARCHITECTURE.md#model-based-orchestration-planner).
+
 ## Adaptive orchestration in 0.3.5
 
 [Seven additional movements](benchmark/README.md) test the transfer of
