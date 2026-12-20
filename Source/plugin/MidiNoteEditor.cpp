@@ -401,7 +401,8 @@ MidiNoteEditor::MidiNoteEditor() : roll(std::make_unique<Roll>(*this))
 
     name(zoom, "Piano roll time zoom");
     for (std::size_t i = 0; i < zoomFactors.size(); ++i)
-        zoom.addItem("Zoom " + juce::String(zoomFactors[i]) + "×", static_cast<int>(i) + 1);
+        zoom.addItem("Zoom " + juce::String(zoomFactors[i]) + juce::String::fromUTF8(u8"\u00D7"),
+                     static_cast<int>(i) + 1);
     zoom.setSelectedId(1, juce::dontSendNotification);
     zoom.onChange = [this] { setView(); };
     scroll.setSliderStyle(juce::Slider::LinearHorizontal);
