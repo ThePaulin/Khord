@@ -68,6 +68,12 @@ starts with doubling off. **Dark** uses lower registers and darker winds.
 **Bright** pairs upper winds with trumpet. **Warm** uses oboe, strings
 and a softer horn layer. **Airy** gives flute and lighter strings more space.
 
+**Chamber (close)**, **Expansive (open)** and **Jazz** jointly voice the
+principal parts. These modes can move notes by octaves and exchange the
+inner lines. The low and high pitch classes stay on the outside at chord
+attacks. Jazz treats the bass as the root when ranking guide tones.
+[Voicing examples and limitations](docs/ORCHESTRATION.md)
+
 The timeline aligns all parts to the source. Each row shows its role and has
 an instrument picker, an **Export** button and a **Drag MIDI** control.
 Doubling aims for unison or an
@@ -86,6 +92,30 @@ Inputs accept type 0 and type 1 MIDI with ticks-per-quarter timing, up to
 1 MiB and 20,000 pitched notes. MIDI channel 10 is treated as percussion.
 The arrangement uses note timing and velocity. It omits the source’s
 controller, pitch bend and program change messages.
+
+### Piano reduction moods in Orchestration
+
+**Processional brass** starts with doubling on. **Pastoral winds** starts
+with it off. Piano modes share a separate Countermelody preference starting
+off. Switching back restores the previous preference for chord moods.
+An instrument change within a score creates a separate editable part.
+See [piano reduction settings and examples](docs/ORCHESTRATION.md#piano-reductions).
+
+**Symphonic**, **Lyric winds** and **Adaptive** use section tracks and start with doubling
+enabled. A track may contain several simultaneous notes. Use polyphonic
+instruments when previewing or importing these scores. Each section mood
+keeps its own note edits and undo history while the editor is open. Switching
+back to a single-line mood restores that score’s edit bank. Loading a new
+source clears all four banks. Channel assignments follow routing slots.
+General MIDI approximates bass clarinet with clarinet and contrabassoon with
+bassoon. Use the named instruments in a DAW for the intended registers.
+
+**Adaptive** follows the piano texture. A repeating pedal can bring in a
+solo reed, moving low octaves can use bass clarinet and low strings, and
+sustained writing can bring in brass. Alto sax is also available from the
+instrument menu. In fast figures, leaps and repeated attacks can move the
+lead between sections. Turning doubling off removes optional reinforcement
+such as harp on high wind chords. [Listening examples](docs/benchmark/DIALOGUE.md)
 
 ## Melody Palette
 

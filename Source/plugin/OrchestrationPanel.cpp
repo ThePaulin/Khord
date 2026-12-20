@@ -1,5 +1,6 @@
 #include "OrchestrationPanel.h"
 #include "PerformanceProcessor.h"
+#include "engine/MoodPlanner.h"
 
 #include <algorithm>
 
@@ -255,16 +256,40 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
     identify(mood, "Orchestral mood", "Choose an ensemble, register and texture.");
     int id = 1;
     for (const auto* name : orch::moodNames) mood.addItem(name, id++);
+    const int moodCount = static_cast<int>(orch::moodNames.size());
+    for (int mode : {1,2})
+    {
+        mood.addSectionHeading(mode == 1 ? "Planner · Piano MIDI" : "Planner · Block chords");
+        for (int i = 0; i < moodCount; ++i)
+            if (orch::supportsPlannerMood(static_cast<orch::Mood>(i)))
+                mood.addItem(juce::String(mode == 1 ? "Piano · " : "Chords · ") + orch::moodNames[i],
+                             mode*moodCount+i+1);
+    }
     const auto initialMood = static_cast<std::size_t>(session.options.mood);
-    mood.setSelectedId(static_cast<int>(initialMood) + 1, juce::dontSendNotification);
+    mood.setSelectedId(session.generationMode*moodCount + static_cast<int>(initialMood) + 1, juce::dontSendNotification);
     moodDescription.setText(orch::moodDescriptions[initialMood], juce::dontSendNotification);
-    mood.onChange = [this]
+    mood.onChange = [this,moodCount]
     {
         const int selected = mood.getSelectedId();
         if (selected <= 0) return;
-        const auto index = static_cast<std::size_t>(selected - 1);
+        const auto index = static_cast<std::size_t>((selected-1)%moodCount);
+        const auto previousMood = session.options.mood;
+        const int previousMode = session.generationMode;
+        session.generationMode = (selected-1)/moodCount;
         session.options.mood = static_cast<orch::Mood>(index);
-        session.options.doubling = session.options.mood != orch::Mood::thin;
+        if ((previousMode == 0) != (session.generationMode == 0))
+        {
+            std::swap(session.options.counter, session.plannerCounter);
+            const auto classicMood = previousMode == 0 ? previousMood : session.options.mood;
+            if (orch::pianoStyle(classicMood))
+                std::swap(session.plannerCounter, session.otherCounter);
+        }
+        else if (previousMode == 0 && session.generationMode == 0
+                 && orch::pianoStyle(previousMood) != orch::pianoStyle(session.options.mood))
+            std::swap(session.options.counter, session.otherCounter);
+        counter.setToggleState(session.options.counter, juce::dontSendNotification);
+        session.options.doubling = session.generationMode != 0 || (session.options.mood != orch::Mood::thin
+            && session.options.mood != orch::Mood::pastoral);
         moodDescription.setText(orch::moodDescriptions[index], juce::dontSendNotification);
         doubling.setToggleState(session.options.doubling, juce::dontSendNotification);
         regenerate();
@@ -321,9 +346,10 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
     };
     refreshScore();
     updateStatus();
+    if (session.generating) regenerate();
 }
 
-OrchestrationPanel::~OrchestrationPanel() = default;
+OrchestrationPanel::~OrchestrationPanel() { ++*request; }
 
 void OrchestrationPanel::setHistory(const khord::HistorySnapshot& snapshot)
 {
@@ -427,13 +453,15 @@ void OrchestrationPanel::loadFile(const juce::File& file)
         report("Could not open " + file.getFileName() + ".", true);
         return;
     }
-    const auto result = orch::readSketch(*stream, session.sketch);
+    orch::Sketch loaded;
+    const auto result = orch::readSketch(*stream, loaded);
     if (result.failed())
     {
         report(result.getErrorMessage(), true);
         return;
     }
     replaceSource();
+    session.sketch = std::move(loaded);
     session.sourceStem = file.getFileNameWithoutExtension();
     session.sourceName = file.getFileName();
     regenerate();
@@ -452,17 +480,79 @@ void OrchestrationPanel::replaceSource()
 {
     selectPart(-1);
     session.edits = {};
+    session.sectionEdits = {};
+    session.displayedBank = -1;
+    sectionHistory = {};
     editHistory = {};
+    if (session.generationMode != 0)
+    {
+        processor.midiPreview().stopPage(false);
+        rows.clear();
+        session.parts.clear();
+    }
 }
 
 void OrchestrationPanel::regenerate()
 {
     if (session.sketch.notes.empty()) return;
+    const auto ticket = ++*request;
+    const auto options = session.options;
+    const int mode = session.generationMode;
+    const int mood = static_cast<int>(options.mood);
+    const int bank = mode != 0 ? 3 + (mode-1)*static_cast<int>(orch::moodNames.size()) + mood
+        : orch::sectionStyle(options.mood) ? mood-static_cast<int>(orch::Mood::symphonic) : -1;
+    if (mode == 0)
+    {
+        session.generating = false;
+        applyScore(orch::arrange(session.sketch.notes, session.sketch.ticksPerQuarter, options),bank);
+        return;
+    }
+
+    session.generating = true;
+    if (session.parts.empty()) refreshScore();
+    report("Planning orchestration…");
+    static juce::ThreadPool workers(2);
+    workers.addJob([safe = juce::Component::SafePointer<OrchestrationPanel>(this),
+                    revision = request, ticket, notes = session.sketch.notes,
+                    quarter = session.sketch.ticksPerQuarter, options, mode, bank]
+    {
+        if (revision->load() != ticket) return;
+        std::vector<orch::Part> parts;
+        try { parts = orch::planMood(notes,quarter,options,mode==2); }
+        catch (const std::exception&) {}
+        if (revision->load() != ticket) return;
+        juce::MessageManager::callAsync([safe, revision, ticket, bank, parts = std::move(parts)]() mutable
+        {
+            if (revision->load() != ticket || safe == nullptr) return;
+            safe->session.generating = false;
+            if (parts.empty())
+                safe->report("Planner could not arrange this source. Use up to 20,000 pitched notes.",true);
+            else
+                safe->applyScore(std::move(parts),bank);
+        });
+    });
+}
+
+void OrchestrationPanel::applyScore(std::vector<orch::Part> parts, int bank)
+{
     processor.midiPreview().stopPage(false);
+    if (bank != session.displayedBank)
+    {
+        selectPart(-1);
+        auto swapBank = [this](int index)
+        {
+            if (index < 0) return;
+            session.edits.swap(session.sectionEdits[static_cast<std::size_t>(index)]);
+            editHistory.swap(sectionHistory[static_cast<std::size_t>(index)]);
+        };
+        swapBank(session.displayedBank);
+        swapBank(bank);
+        session.displayedBank = bank;
+    }
     const auto oldSlot = session.selected < 0 ? -1
         : static_cast<int>(orch::partSlot(session.parts, static_cast<std::size_t>(session.selected)));
     rows.clear();
-    session.parts = orch::arrange(session.sketch.notes, session.sketch.ticksPerQuarter, session.options);
+    session.parts = std::move(parts);
     session.selected = -1;
     for (std::size_t i = 0; oldSlot >= 0 && i < session.parts.size(); ++i)
         if (orch::partSlot(session.parts, i) == static_cast<std::size_t>(oldSlot)) session.selected = static_cast<int>(i);

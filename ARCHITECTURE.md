@@ -72,3 +72,45 @@ represents a deliberately silent layer. Orchestration keeps overrides
 and routing in the instance session, keyed by voice role and doubling order.
 Save and external file drag use the same serializers. Imported source
 material remains available to regenerate and reset the working lanes.
+
+## Offline orchestral voicing and handoffs
+
+The new chamber, expansive, jazz and piano palettes score octave placements
+jointly at note boundaries. Each search visits up to two permutations of
+the inner pair. Candidates are limited to playable pitches of each class
+and must descend strictly through the four principal roles. The previous
+assignment supplies the motion cost. This search runs on the editor thread.
+
+In piano modes, an extra line carries the horn solo or second low voice.
+Section changes split lines at note attacks before preview and export.
+Each of the first four roles reserves its third routing slot for the
+alternate section in these palettes. Slots 13 and 14 (zero-based) hold
+the two featured instruments. The maximum score stays within the existing
+15 pitched MIDI channels. No new state or processing runs on the audio thread.
+
+## Polyphonic section scores
+
+SectionWriting.cpp runs only for Symphonic and Lyric winds. A sorted piano
+attack list feeds a sounding-pitch map. The grouping tolerance is one
+sixteenth of a quarter note, bounded by releases and repeated keys.
+Straight block progressions first use the existing joint octave search.
+Section writing keeps one polyphonic track per desk with bounded simultaneous
+notes and no overlapping copies of the same pitch within a track. The optional
+answer uses the existing piano counter generator. The layout reserves slot
+14 for this part. Routing, edit and export use the assigned slot independently
+of which other tracks are silent. Each new mode has a separate session edit
+bank to prevent a section override from replacing a single-line part.
+
+## Model-based orchestration planner
+
+The [mood planner](docs/benchmark/MOOD.md#use-in-khord) is selectable
+on the Orchestration page for piano MIDI and block chords. It uses
+embedded count tables and the eight evaluated palettes. The desk writer
+applies playable ranges, section capacity and the selected optional layers
+before passing the result to the existing note editor, preview and export.
+
+The editor sends a copy of the source notes and options to a background
+worker. Only the latest request can publish a score on the message thread.
+A change of options keeps the current score available until a result is
+ready. Loading a new source starts a new score. The audio callback handles
+preview events through the existing MIDI path.

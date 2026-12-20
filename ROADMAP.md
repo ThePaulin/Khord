@@ -12,3 +12,4 @@
 11. Host-routed MIDI previews for Palette and Orchestration, with synchronized playback position and solo.
 12. Shared note editor, edit-aware preview and export, and refreshed installers. [Verification](docs/MIDI_PREVIEW_RESULTS.md)
 13. DAW-style piano roll, seekable MIDI previews, Play/Pause transport, and individual clip routing. [Acceptance](TESTING.md#midi-preview-and-editing)
+14. The [model-based orchestration planner](docs/benchmark/MOOD.md) ships in 0.3.7 for piano and block chords. The offline benchmark covers eight moods. Host playback performance under load remains open.

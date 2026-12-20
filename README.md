@@ -35,7 +35,25 @@ assign a MIDI note or CC, or **Unset** to remove the assignment.
 Open **Orchestration** and drop a `.mid` or `.midi` file onto the page,
 browse for one, or use Khord’s chord history. Choose **Full**, **Thin**,
 **Dark**, **Bright**, **Warm**, or **Airy** for different instrument
-combinations and registers. Adjust the instrument on any part, toggle
+combinations and registers. Try **Chamber (close)** for compact strings,
+**Expansive (open)** for a broad string and horn texture, or **Jazz** to
+follow thirds and sevenths through chord changes.
+[Compare the same progression in all three](docs/ORCHESTRATION.md).
+
+For piano MIDI, choose **Adaptive** to follow bass patterns, register
+and note lengths. Short calls can pass between strings, winds and brass.
+[Hear the new arrangements and compare them with Ravel](docs/benchmark/DIALOGUE.md).
+Choose **Symphonic** or **Lyric winds** to arrange whole
+sections. A single section track can carry multiple simultaneous players.
+Choose **Processional brass** or **Pastoral winds** for individual lines.
+[Hear both Promenades from Pictures at an Exhibition](docs/examples/README.md).
+
+For the learned planner, choose a mood under **Planner · Piano MIDI** or
+**Planner · Block chords** in the same menu. Use Block chords for chord
+history or chord-only MIDI. The planner runs locally while the editor
+remains available. [Planner evaluation](docs/benchmark/MOOD.md)
+
+Adjust the instrument on any part, toggle
 doubling and countermelody, and select a part to edit its notes. Use **Play Score** or solo a part,
 then save or drag a single part or the full edited score into your DAW. Reopening the same plug-in window keeps
 the arrangement for the project session. In Performance, use **Replay all**,

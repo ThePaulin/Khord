@@ -1,7 +1,21 @@
-# Khord 0.3.1 installers
+# Khord 0.3.7 installers
 
 Khord is a MIDI-only VST3. Route its event output to an instrument in a host
 that exposes VST3 MIDI output.
+
+Open **Orchestration** and select a mood under **Planner · Piano MIDI**
+or **Planner · Block chords**. Each group includes the eight evaluated
+moods. The planner runs locally in the background.
+[Prompt evaluation](../docs/benchmark/MOOD.md)
+
+Try **Adaptive** to follow a piano reduction’s bass movement, register and
+note lengths. [Fast passages and section dialogue](../docs/benchmark/DIALOGUE.md)
+includes six new MIDI examples. [Earlier scores and test results](../docs/benchmark/README.md)
+compare Adaptive with **Symphonic** and **Lyric winds**. Each track can
+carry a complete section. **Processional brass** and **Pastoral winds** remain
+available for separate lines. Choose
+**Chamber (close)**, **Expansive (open)** or **Jazz** for chord progressions.
+[Listening examples](../docs/examples/README.md) · [Verification](../docs/ORCHESTRATION.md)
 
 Palette and Orchestration share a piano roll with mouse editing, a velocity
 lane, and a draggable preview playhead. Click Play again to pause or resume.
@@ -10,14 +24,14 @@ use **Shared Preview** to route them to the same instrument. Harmonized
 Palette clips offer separate melody and harmony channels. Save and Drag
 MIDI use the edited notes and keep their export channels.
 
-[Editor and playback controls](../UI_SPEC.md#midi-previews-and-note-editing) · [Verification results](../docs/MIDI_PREVIEW_RESULTS.md) · [Windows and Linux build jobs](https://github.com/ThePaulin/Khord/actions/runs/49641133027)
+[Editor and playback controls](../UI_SPEC.md#midi-previews-and-note-editing) · [Verification results](../docs/MIDI_PREVIEW_RESULTS.md) · [Installer build jobs](https://github.com/ThePaulin/Khord/actions/runs/50522248132)
 
 | Platform | Installer | Verification |
 | --- | --- | --- |
-| macOS 12+, Apple Silicon and Intel | [Universal package](Khord-0.3.1-macOS-universal.pkg) | Release tests, package expansion, strict plug-in signature, and VST3 host smoke tests on both slices passed. |
-| Linux x86-64 | [x86-64 archive](Khord-0.3.1-Linux-x86_64.tar.gz) | Release tests and isolated installation passed. The installed module matched the archive. |
-| Linux ARM64 | [ARM64 archive](Khord-0.3.1-Linux-aarch64.tar.gz) | Release tests and isolated installation passed. The installed module matched the archive. |
-| Windows x64 | [Windows Setup](Khord-0.3.1-Windows-x64.exe) | Release tests and isolated Setup installation passed. The installed VST3 and license files matched the build. |
+| macOS 12+, Apple Silicon and Intel | [Universal package](Khord-0.3.7-macOS-universal.pkg) | Release tests, package expansion, strict plug-in signature and both architecture checks passed. |
+| Linux x86-64 | [x86-64 archive](Khord-0.3.7-Linux-x86_64.tar.gz) | Release tests and isolated installation passed. The installed module matched the archive. |
+| Linux ARM64 | [ARM64 archive](Khord-0.3.7-Linux-aarch64.tar.gz) | Release tests and isolated installation passed. The installed module matched the archive. |
+| Windows x64 | [Windows Setup](Khord-0.3.7-Windows-x64.exe) | Release tests and isolated Setup installation passed. The installed VST3 and license files matched the build. |
 
 The macOS installer is unsigned and its VST3 is ad-hoc signed. The Windows
 installer is unsigned. The project owner runs Cubase host tests after the

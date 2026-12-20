@@ -3,6 +3,7 @@
 #include "OrchestrationMidi.h"
 #include "PreviewControls.h"
 #include "MidiNoteEditor.h"
+#include <atomic>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 class PerformanceProcessor;
@@ -42,6 +43,7 @@ private:
     void useHistory();
     void regenerate();
     void refreshScore();
+    void applyScore(std::vector<khord::orchestration::Part>, int bank);
     void togglePlayback();
     void play(int part, bool continueScore = false, int tick = 0,
               khord::preview::Mode = khord::preview::Mode::playing);
@@ -61,7 +63,9 @@ private:
     khord::orchestration::Session& session;
     PreviewControls playback;
     MidiNoteEditor noteEditor;
-    std::array<MidiNoteEditor::History, 15> editHistory;
+    using Histories = std::array<MidiNoteEditor::History, 15>;
+    Histories editHistory;
+    std::array<Histories, khord::orchestration::Session::editBanks> sectionHistory;
     juce::TextButton playScore;
     khord::preview::Position position;
     int endTick = 1;
@@ -75,4 +79,5 @@ private:
     juce::Rectangle<int> dropZone, sidebar, scoreArea;
     std::unique_ptr<juce::FileChooser> chooser;
     bool dragOver = false;
+    std::shared_ptr<std::atomic<unsigned>> request = std::make_shared<std::atomic<unsigned>>(0);
 };

@@ -24,12 +24,19 @@ struct Session
     std::vector<Part> parts;
     Options options;
     PartEdits edits;
+    static constexpr int editBanks = 3 + 2 * static_cast<int>(moodNames.size());
+    std::array<PartEdits, editBanks> sectionEdits;
+    int generationMode = 0;
+    int displayedBank = -1;
+    bool generating = false;
     preview::Routing routing;
     int selected = -1;
     juce::String sourceName, sourceStem, status;
     std::shared_ptr<DragExports> dragExports;
     bool statusIsError = false;
     bool pageOpen = false;
+    bool plannerCounter = false;
+    bool otherCounter = false;
 };
 
 juce::Result readSketch(juce::InputStream&, Sketch&);
