@@ -53,12 +53,12 @@ struct Score
 
     // At capacity omit the new part rather than interrupt another pitch.
     // A repeated attack on a desk ends the previous instance of that pitch.
-    void play(Desk desk, Note n, int offset = 0, int shift = 0, bool layer = false)
+    bool play(Desk desk, Note n, int offset = 0, int shift = 0, bool layer = false)
     {
-        if (n.start != tick || (layer && !doubleParts)) return;
+        if (n.start != tick || (layer && !doubleParts)) return false;
         const auto& range = instruments[instrumentsByDesk[desk]];
         n.pitch += shift;
-        if (layer && (n.pitch < range.low || n.pitch > range.high)) return;
+        if (layer && (n.pitch < range.low || n.pitch > range.high)) return false;
         while (n.pitch < range.low) n.pitch += 12;
         while (n.pitch > range.high) n.pitch -= 12;
         auto& line = lines[desk];
@@ -68,14 +68,15 @@ struct Score
         const auto same = std::find_if(held.begin(), held.end(), [&](auto id) { return line[id].pitch == n.pitch; });
         if (same != held.end())
         {
-            if (line[*same].start == tick || layer) return;
+            if (line[*same].start == tick || layer) return false;
             line[*same].end = tick;
             held.erase(same);
         }
-        if (held.size() >= static_cast<std::size_t>(capacity[desk])) return;
+        if (held.size() >= static_cast<std::size_t>(capacity[desk])) return false;
         n.velocity = std::clamp(n.velocity + offset, 1, 127);
         held.push_back(line.size());
         line.push_back(n);
+        return true;
     }
     std::array<std::vector<std::size_t>, count> sounding;
 };
@@ -766,14 +767,14 @@ std::vector<Part> arrangeSections(const std::vector<Note>& notes, int quarter, O
     return parts;
 }
 std::vector<Part> realizePlan(const std::vector<Note>& input, int quarter, Options options, bool light,
-                              const std::vector<PlannedNote>& plan)
+                              const std::function<void(const PlacePlannerNote&)>& write)
 {
     Score score({Mood::symphonic, options.doubling, options.counter});
-    for (auto event : plan)
+    write([&](int desk, Note note, bool layer)
     {
-        score.tick = event.note.start;
-        score.play(static_cast<Desk>(event.desk), event.note, 0, 0, event.layer);
-    }
+        score.tick = note.start;
+        return score.play(static_cast<Desk>(desk), note, 0, 0, layer);
+    });
     if (options.counter)
         for (const auto& part : arrange(input, quarter, {light ? Mood::pastoral : Mood::processional, false, true}))
             if (part.voice == Voice::counter)

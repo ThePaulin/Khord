@@ -1,9 +1,29 @@
+#include "engine/MoodPlanner.h"
 #include "engine/Orchestration.h"
 #include "TestSupport.h"
 
 #include <algorithm>
 
 using namespace khord::orchestration;
+
+static void checkPlannerPreservesAttacks()
+{
+    const std::vector<Note> piano {
+        {0,384,43,88}, {0,384,46,88}, {0,384,48,88}, {0,384,51,88}, {0,384,53,88}, {0,384,56,88},
+        {192,576,58,88}, {192,576,60,88}, {192,576,63,88},
+        {192,576,67,88}, {192,576,70,88}, {192,576,74,88}
+    };
+    const auto parts = planMood(piano, 384, {Mood::processional, false, false}, false);
+    std::vector<std::pair<int, int>> expected, actual;
+    for (const auto& note : piano)
+        expected.emplace_back(note.start, note.pitch % 12);
+    for (const auto& part : parts)
+        for (const auto& note : part.notes)
+            actual.emplace_back(note.start, note.pitch % 12);
+    std::sort(expected.begin(), expected.end());
+    std::sort(actual.begin(), actual.end());
+    CHECK(actual == expected);
+}
 
 static const Part& findVoice(const std::vector<Part>& parts, Voice voice, bool doubling = false)
 {
@@ -314,6 +334,7 @@ int main()
     checkSections();
     checkPianoColours();
     checkConcertVoicings();
+    checkPlannerPreservesAttacks();
     const std::vector<Note> sketch {
         {0, 440, 72, 92}, {0, 480, 64, 82}, {0, 480, 60, 78}, {0, 480, 48, 88},
         {480, 960, 76, 96}, {480, 960, 65, 79}, {480, 960, 62, 81}, {480, 960, 50, 84}

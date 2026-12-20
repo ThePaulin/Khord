@@ -12,9 +12,11 @@ import planner
 
 TRAIN = ('J038', 'J039')
 TEST = ('G028', 'G029', 'G030')
+OCTET = ('J026', 'J027', 'J028', 'J029', 'J030')
 TRACKS = {
-    'PIANO': 'Piano', 'PF': 'Piano', 'APF': 'Piano', 'BASS': 'Double bass',
+    'PIANO': 'Piano', 'PF': 'Piano', 'AP': 'Piano', 'BASS': 'Double bass',
     'A.S': 'Alto sax', 'T.S': 'Tenor sax', 'B.S': 'Baritone sax',
+    'AS.': 'Alto sax', 'TS.': 'Tenor sax', 'BS.': 'Baritone sax', 'BAR. SAX': 'Baritone sax',
     'TP ': 'Trumpet', 'TRP': 'Trumpet', 'TRUMPET': 'Trumpet',
     'TB ': 'Trombone', 'TRB': 'Trombone', 'TROMBONE': 'Trombone',
     'CLARINET': 'Clarinet', 'FLUTE': 'Flute',
@@ -42,7 +44,7 @@ def read_chart(path):
     return {'piano': sorted(parts['Piano']), 'projection': reduce_stems(events)}, targets
 
 
-def evaluate(directory, weights):
+def evaluate(directory, weights, test):
     baseline = planner.Model.load(weights)
     planner.DESKS += ('Alto sax', 'Tenor sax', 'Baritone sax')
     p.INSTR.update({'Tenor sax': (66, 44, 81), 'Baritone sax': (67, 36, 69)})
@@ -54,7 +56,7 @@ def evaluate(directory, weights):
             model.process(notes[mode], 'full', labels=targets, warp=lambda tick: tick)
 
     results = defaultdict(list)
-    for key in TEST:
+    for key in test:
         notes, targets = read_chart(directory/f'RM-{key}.MID')
         reference = {(tick, pitch, role) for (tick, pitch), roles in targets.items() for role in roles}
         for mode, fit in models.items():
@@ -70,5 +72,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('midi_directory', type=Path)
     parser.add_argument('beethoven_model', type=Path)
+    parser.add_argument('--octet', action='store_true', help='Test transfer from HH Band to YOU Band')
     args = parser.parse_args()
-    evaluate(args.midi_directory, args.beethoven_model)
+    evaluate(args.midi_directory, args.beethoven_model, OCTET if args.octet else TEST)

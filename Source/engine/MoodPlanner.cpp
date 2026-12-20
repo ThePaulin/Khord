@@ -155,6 +155,61 @@ std::vector<Prediction> predict(const std::vector<Note>& notes, bool chords, boo
     return result;
 }
 
+void placePredictions(const std::vector<Prediction>& predictions, const Palette& palette,
+                      Options options, const PlacePlannerNote& place)
+{
+    int total = 0;
+    for (const auto c : palette.colours) total += c.weight;
+    std::array<int, patches.size()> used {};
+    int placed = 0;
+    for (std::size_t i = 0; i < predictions.size();)
+    {
+        auto end = i+1;
+        while (end<predictions.size() && predictions[end].note.start==predictions[i].note.start) ++end;
+        std::array<bool, patches.size()> occupied {};
+        for (auto j = i; j < end; ++j)
+        {
+            if (options.mood==Mood::thin && end-i>3 && j!=i && j!=i+(end-i)/2 && j+1!=end) continue;
+            const auto& pred = predictions[j];
+            std::vector<std::tuple<double,int,int>> choices;
+            for (const auto c : palette.colours)
+            {
+                const auto& inst = instruments[patches[c.desk]];
+                double target = .65*pred.note.pitch+.35*c.center;
+                if (options.mood==Mood::dark) target -= 6;
+                if (options.mood==Mood::airy || options.mood==Mood::bright) target += 4;
+                int pitch = inst.low+(pred.note.pitch-inst.low+120)%12;
+                for (int q = pitch+12; q<=inst.high; q+=12)
+                    if (std::abs(q-target)<std::abs(pitch-target)) pitch=q;
+                const double deficit = static_cast<double>(c.weight)/total*(placed+1)-used[c.desk];
+                const double score = std::min(2.,deficit)*.7 + 2*pred.prior[c.desk]
+                    - std::abs(c.center-pitch)/10. - occupied[c.desk]*2;
+                choices.emplace_back(score,c.desk,pitch);
+            }
+            std::sort(choices.rbegin(),choices.rend());
+            const int layers = options.doubling && options.mood==Mood::full && (j==i || j+1==end) ? 2 : 1;
+            int layer = 0;
+            for (const auto& choice : choices)
+            {
+                const auto [score,desk,pitch] = choice;
+                auto note = pred.note;
+                note.pitch = pitch;
+                const auto& instrument = instruments[patches[desk]];
+                if (options.mood == Mood::airy && deskName(desk) == "Flute"
+                    && pitch >= 68 && pitch + 12 <= instrument.high)
+                    note.pitch += 12;
+                note.velocity = std::max(1,note.velocity-layer*12);
+                if (!place(desk, note, layer != 0)) continue;
+                occupied[desk] = true;
+                ++used[desk];
+                ++placed;
+                if (++layer == layers) break;
+            }
+        }
+        i = end;
+    }
+}
+
 int rescale(int tick, int from, int to)
 {
     const auto numerator = static_cast<long long>(tick)*to;
@@ -195,54 +250,10 @@ std::vector<Part> planMood(const std::vector<Note>& source, int quarter, Options
         sortNotes(voiced);
     }
     auto predictions = predict(voiced,chords,light);
-    int total = 0;
-    for (const auto c : palette->colours) total += c.weight;
-    std::array<int, patches.size()> used {};
-    std::vector<PlannedNote> plan;
-    for (std::size_t i = 0; i < predictions.size();)
+    auto parts = realizePlan(notes, modelQuarter, options, light, [&](const PlacePlannerNote& place)
     {
-        auto end = i+1;
-        while (end<predictions.size() && predictions[end].note.start==predictions[i].note.start) ++end;
-        std::array<bool, patches.size()> occupied {};
-        for (auto j = i; j < end; ++j)
-        {
-            if (options.mood==Mood::thin && end-i>3 && j!=i && j!=i+(end-i)/2 && j+1!=end) continue;
-            const auto& pred = predictions[j];
-            std::vector<std::tuple<double,int,int>> choices;
-            for (const auto c : palette->colours)
-            {
-                const auto& inst = instruments[patches[c.desk]];
-                double target = .65*pred.note.pitch+.35*c.center;
-                if (options.mood==Mood::dark) target -= 6;
-                if (options.mood==Mood::airy || options.mood==Mood::bright) target += 4;
-                int pitch = inst.low+(pred.note.pitch-inst.low+120)%12;
-                for (int q = pitch+12; q<=inst.high; q+=12)
-                    if (std::abs(q-target)<std::abs(pitch-target)) pitch=q;
-                const double deficit = static_cast<double>(c.weight)/total*(plan.size()+1)-used[c.desk];
-                const double score = std::min(2.,deficit)*.7 + 2*pred.prior[c.desk]
-                    - std::abs(c.center-pitch)/10. - occupied[c.desk]*2;
-                choices.emplace_back(score,c.desk,pitch);
-            }
-            std::sort(choices.rbegin(),choices.rend());
-            const int layers = options.doubling && options.mood==Mood::full && (j==i || j+1==end) ? 2 : 1;
-            for (int l=0; l<layers; ++l)
-            {
-                const auto [score,desk,pitch] = choices[l];
-                auto note = pred.note;
-                note.pitch = pitch;
-                const auto& instrument = instruments[patches[desk]];
-                if (options.mood == Mood::airy && deskName(desk) == "Flute"
-                    && pitch >= 68 && pitch + 12 <= instrument.high)
-                    note.pitch += 12;
-                note.velocity = std::max(1,note.velocity-l*12);
-                plan.push_back({desk,l!=0,note});
-                occupied[desk] = true;
-                ++used[desk];
-            }
-        }
-        i = end;
-    }
-    auto parts = realizePlan(notes,modelQuarter,options,light,plan);
+        placePredictions(predictions, *palette, options, place);
+    });
     for (auto& part : parts)
         for (auto& note : part.notes)
         {

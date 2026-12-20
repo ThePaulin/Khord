@@ -21,6 +21,8 @@ PALETTES = {
              'Oboe':(1,70),'Trumpet':(1,71),'Bassoon':(1,51)}
 }
 
+# Player counts in SectionWriting.cpp desk order, excluding the counter line.
+DESK_CAPACITY = (3,4,3,1,3,3,2,2,1,3,3,2,2,1)
 
 def descriptions():
     header = Path('Source/engine/Orchestration.h').read_text()
@@ -34,11 +36,14 @@ def condition(predictions,mood,desks,doubling):
     total = sum(w for w,_ in palette.values())
     used = Counter()
     plan = []
+    active = [{} for _ in DESK_CAPACITY]
     for t,group in groupby(predictions,lambda item:item[0][0]):
         block = sorted(group,key=lambda item:item[0][2])
         if mood=='thin' and len(block)>3:
             block = [block[0],block[len(block)//2],block[-1]]
         occupied = set()
+        for d, notes in enumerate(active):
+            active[d] = {pitch: (start, stop) for pitch, (start, stop) in notes.items() if stop > t}
         for i,((_,end,q,v),prior) in enumerate(block):
             choices = []
             for name,(weight,center) in palette.items():
@@ -57,10 +62,22 @@ def condition(predictions,mood,desks,doubling):
                 choices.append((score,d,pitch))
             choices.sort(reverse=True)
             count = 2 if doubling and mood=='full' and i in (0,len(block)-1) else 1
-            for layer,(_,d,pitch) in enumerate(choices[:count]):
+            layer = 0
+            for _,d,pitch in choices:
                 if mood=='airy' and desks[d]=='Flute' and 68 <= pitch <= p.INSTR['Flute'][2]-12:
                     pitch += 12
+                held = active[d]
+                previous = held.get(pitch)
+                if previous is not None:
+                    if previous[0] == t or layer:
+                        continue
+                elif len(held) >= DESK_CAPACITY[d]:
+                    continue
+                held[pitch] = (t,end)
                 plan.append((d,layer,t,end,pitch,max(1,v-layer*12)))
                 occupied.add(d)
                 used[d]+=1
+                layer += 1
+                if layer == count:
+                    break
     return plan

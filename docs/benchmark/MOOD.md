@@ -26,7 +26,7 @@ score measures absolute similarity and is lower. A deterministic planner
 ignoring the prompt can get at most one of eight right per input (12.5%).
 Rereading the exports with only GM programs, merging both violin desks,
 bassoon with contrabassoon and both clarinets, gave 150/192 (78.1%)
-on validation and 320/384 (83.3%) overall.
+on validation and 319/384 (83.1%) overall.
 
 | Validation prompt | Correct out of 24 |
 |---|---:|
@@ -55,6 +55,26 @@ built the macOS, Windows and both Linux candidates. The Windows job
 installed Setup in an isolated directory and verified the installed files.
 [Installer candidates](https://github.com/ThePaulin/Khord/actions/runs/50695076395)
 
+## Preserving attacks when a desk fills
+
+The writer reports when a desk cannot play a candidate because it is at
+capacity or the attack would duplicate a pitch already sounding there.
+The planner then tries the next eligible desk in the selected palette.
+Only placed notes count toward the instrument shares.
+
+| Full piano inputs | Previous coverage | With desk fallback |
+| --- | ---: | ---: |
+| Development (96 cases) | 94.43% | 96.43% |
+| Validation (96 cases) | 99.26% | 99.56% |
+| Transfer (112 cases) | 94.06% | 96.74% |
+
+Coverage matches each original attack at the same tick and pitch class,
+regardless of octave, counting each output attack at most once. Coverage
+improved in 173 of 304 full piano cases and held steady in the rest.
+Block-chord coverage stayed at 100%. Development and validation mood
+recognition matched the prior results. Transfer went from 209/224 to
+208/224. The panels measure preservation of attacks and prompt fit.
+
 ## What counts as a match
 
 Each [reference annotation](mood-references.csv) assigns an existing
@@ -78,11 +98,11 @@ source identity, title or text is used in the distance calculation.
 |---|---:|---:|
 | Section attacks | 25% | 67.8% |
 | Instrument family attacks | 15% | 86.4% |
-| Register in six-semitone bins | 20% | 75.0% |
+| Register in six-semitone bins | 20% | 75.1% |
 | Adjacent intervals in three-semitone bins | 15% | 55.2% |
 | Lowest to highest pitch in six-semitone bins | 10% | 46.7% |
-| Simultaneous attack count | 10% | 26.3% |
-| Unison or octave doubling | 5% | 46.3% |
+| Simultaneous attack count | 10% | 26.1% |
+| Unison or octave doubling | 5% | 46.2% |
 
 Voicing measurements use attacks grouped to the nearest sixteenth
 because the LOP reader provides onset data. They omit held notes,
@@ -155,15 +175,11 @@ With the release palettes, the original fit scored 150/192 on validation and
 contains works from the existing LOP archive, some previously used in other
 planner experiments. It measures repertoire transfer for this comparison.
 
-With the updated Airy palette, validation rose from 159/192 to 160/192
+With the updated Airy palette before desk fallback, validation rose from 159/192 to 160/192
 for both mixtures. Transfer moved from 209/224 to 210/224 for the
 one-vote mixture and stayed at 209/224 for the eight-vote mixture.
 The embedded model uses the Beethoven fit because the benefit from
 additional votes varied with the palette and amounted to one case per panel.
-
-Film training remains unevaluated. IMSLP lists paired editions
-for early film accompaniment, but the downloads returned human verification.
-[Silent film score source](https://imslp.org/wiki/The_Vampire_(Levy,_Sol_Paul))
 
 Run both mixtures against the current palette with the local LOP archive.
 
@@ -230,4 +246,38 @@ Put RM-J038, RM-J039 and RM-G028 through RM-G030 in a local directory.
 
 ```sh
 python3 -B docs/benchmark/mood_big_band.py local-rwc-midi build/planner/mood.json
+```
+
+The octet panel tests the same fit on five YOU Band charts with saxophone
+sections and no brass. Piano-part F1 rose from 2.47% to 7.88%, with
+improvements on all five charts. F1 on reductions made from the target
+parts rose from 24.99% to 46.97%. This is transfer to a different saxophone
+ensemble using the same RWC archive. It leaves independent full big-band
+charts and absolute musical quality unverified.
+
+```sh
+# Also use RM-J026 through RM-J030 from the RWC MIDI archive.
+python3 -B docs/benchmark/mood_big_band.py local-rwc-midi build/planner/mood.json --octet
+```
+
+## Silent-film accompaniment trial
+
+The [photoplay trial](mood_photoplay.py) pairs the piano-conductor notation
+with selected orchestral parts in two public-domain scores. The excerpts
+cover six bars of Jacques Renée's *Misterioso* and the pickup and first
+three bars of Joseph Engleman's *A Tall Story*. Parts were manually read
+from the scans and transposed to sounding pitch. Velocities are fixed
+within each excerpt. Scoring is limited to the transcribed desks and the
+first attacks of tied notes. Credit Line: Library of Congress, Music Division.
+[*Misterioso*](https://www.loc.gov/item/2020563830/) ·
+[*A Tall Story*](https://tile.loc.gov/storage-services/public/music/mussilentfilms-2020563252/mussilentfilms-2020563252.pdf)
+
+Adding one cue to the Beethoven fit did not change exact attack F1 on the
+other cue in either direction. The scores were 5.63% for *Misterioso*
+and 19.15% for *A Tall Story*. These excerpts test the ingestion and fit
+path. A larger set of complete paired cues is needed to estimate the benefit
+of film-score training.
+
+```sh
+python3 -B docs/benchmark/mood_photoplay.py build/planner/mood.json
 ```
