@@ -28,6 +28,9 @@ when the project owner supplies them.
 
 ## Orchestration acceptance
 
+- The processor suite checks the middle dots in both Planner headings
+  and the Piano and Chords mood labels. The updated code passed all seven
+  CTest suites in a local macOS Release build.
 - Drop a type 0 and a type 1 MIDI file on **Orchestration**. Verify pitched
   notes are arranged with the expected rhythm, percussion on channel 10 is
   ignored, and the existing score stays available after a malformed file.

@@ -259,10 +259,12 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
     const int moodCount = static_cast<int>(orch::moodNames.size());
     for (int mode : {1,2})
     {
-        mood.addSectionHeading(mode == 1 ? "Planner · Piano MIDI" : "Planner · Block chords");
+        mood.addSectionHeading(juce::String::fromUTF8(
+            mode == 1 ? u8"Planner \u00B7 Piano MIDI" : u8"Planner \u00B7 Block chords"));
+        const auto prefix = juce::String::fromUTF8(mode == 1 ? u8"Piano \u00B7 " : u8"Chords \u00B7 ");
         for (int i = 0; i < moodCount; ++i)
             if (orch::supportsPlannerMood(static_cast<orch::Mood>(i)))
-                mood.addItem(juce::String(mode == 1 ? "Piano · " : "Chords · ") + orch::moodNames[i],
+                mood.addItem(prefix + orch::moodNames[i],
                              mode*moodCount+i+1);
     }
     const auto initialMood = static_cast<std::size_t>(session.options.mood);
@@ -510,7 +512,7 @@ void OrchestrationPanel::regenerate()
 
     session.generating = true;
     if (session.parts.empty()) refreshScore();
-    report("Planning orchestration…");
+    report(juce::String::fromUTF8(u8"Planning orchestration\u2026"));
     static juce::ThreadPool workers(2);
     workers.addJob([safe = juce::Component::SafePointer<OrchestrationPanel>(this),
                     revision = request, ticket, notes = session.sketch.notes,
@@ -698,7 +700,7 @@ void OrchestrationPanel::openNoteEditor()
     const auto& part = session.parts[index];
     const auto slot = orch::partSlot(session.parts, index);
     noteEditor.setMeters(preview::prepare(session.sketch, session.sketch.ticksPerQuarter, 0, -1, {}).meters);
-    noteEditor.open(juce::String(orch::instruments[part.instrument].name) + " · " + orch::roleName(part),
+    noteEditor.open(juce::String(orch::instruments[part.instrument].name) + juce::String::fromUTF8(u8" \u00B7 ") + orch::roleName(part),
                     orch::soundingNotes(part), session.edits[slot], editHistory[slot], session.sketch.ticksPerQuarter,
                     endTick, orch::maxTick,
         [this, slot](khord::NoteEdit edit)

@@ -1003,6 +1003,12 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
     CHECK(panel && panel->isVisible() && drop && exportScore && !exportScore->isEnabled());
     CHECK(dragScore && dragScore->isVisible() && !dragScore->isEnabled());
     CHECK(history && history->isEnabled() && mood);
+    juce::StringArray moodLabels;
+    for (juce::PopupMenu::MenuItemIterator item(*mood->getRootMenu()); item.next();)
+        moodLabels.add(item.getItem().text);
+    for (const auto* label : {u8"Planner \u00B7 Piano MIDI", u8"Planner \u00B7 Block chords",
+                              u8"Piano \u00B7 Full", u8"Chords \u00B7 Full"})
+        CHECK(moodLabels.contains(juce::String::fromUTF8(label)));
     CHECK(panel->getLocalBounds().contains(exportScore->getBounds()));
     CHECK(exportScore->getRight() <= dragScore->getX() && panel->getLocalBounds().contains(dragScore->getBounds()));
     history->onClick();
