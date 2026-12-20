@@ -161,7 +161,7 @@ one-vote mixture and stayed at 209/224 for the eight-vote mixture.
 The embedded model uses the Beethoven fit because the benefit from
 additional votes varied with the palette and amounted to one case per panel.
 
-Film, big-band and jazz training remain unevaluated. IMSLP lists paired editions
+Film and big-band training remain unevaluated. IMSLP lists paired editions
 for early film accompaniment, but the downloads returned human verification.
 Big-band arrangements would also need saxophone desks in the learned planner
 and examples that pair the full chart with a playable reduction.
@@ -171,4 +171,37 @@ Run both mixtures against the current palette with the local LOP archive.
 
 ```sh
 python3 -B docs/benchmark/mood_diversity.py /tmp/khord-lop.zip build/planner build/mood-diversity
+```
+
+## Jazz combo trial
+
+The [JazzSAMBA trial](mood_jazz.py) uses ground-truth piano MIDI from the
+preferred asynchronous takes and automatic note transcriptions of double
+bass, trumpet and saxophone. The dataset's song splits give 39 training,
+five validation and five test songs with the requisite tracks.
+One training song lacks the transcribed stems. Both fits can choose the same
+four desks in the offline trial, including prototype alto and tenor sax.
+The score requires a matching instrument, pitch and sixteenth-note bin.
+[JazzSAMBA dataset and license](https://zenodo.org/records/22943963)
+
+| Input | Validation, Beethoven → jazz fit | Test, Beethoven → jazz fit |
+| --- | ---: | ---: |
+| Recorded piano | 2.06% → 2.13% | 1.84% → 1.89% |
+| Reduction made from the target stems | 67.74% → 69.47% | 65.72% → 67.21% |
+
+The stem reduction supplies the target's pitches and timing, so the
+higher scores mainly measure instrument assignment. The recorded piano
+plays independently of the other players. Its much lower scores expose
+the limitations of learning and scoring shared attacks from combo stems.
+The recorded-piano gain was too small to adopt. This trial covers combos
+with one trumpet and one saxophone per song. Big-band section writing is
+still open.
+
+Use the catalog, asynchronous MIDI overlays, and the original asynchronous
+archive or a ZIP containing its `preferred/piano.mid` entries and
+`async/splits/*.txt` members.
+
+```sh
+python3 -B docs/benchmark/mood_jazz.py JazzSAMBA-catalog.zip JazzSAMBA-async.zip \
+  JazzSAMBA-async-derived.zip build/planner/mood.json jazz-scores.csv
 ```
