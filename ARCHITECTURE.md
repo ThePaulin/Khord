@@ -103,17 +103,14 @@ bank to prevent a section override from replacing a single-line part.
 
 ## Model-based orchestration planner
 
-The [planned mode](docs/ORCHESTRATION.md#planned-model-based-orchestration-mode)
-adds a separate generation path on the Orchestration page. The planner
-takes the imported MIDI or chord-history snapshot and proposes section
-assignments and textures. A deterministic realization step applies
-instrument ranges, voice leading, section capacity, and the selected
-doubling and countermelody settings before handing the score to the
-existing editor, MIDI preview, and export workflow.
+The [mood planner](docs/benchmark/MOOD.md#use-in-khord) is selectable
+on the Orchestration page for piano MIDI and block chords. It uses
+embedded count tables and the eight evaluated palettes. The desk writer
+applies playable ranges, section capacity and the selected optional layers
+before passing the result to the existing note editor, preview and export.
 
-Run local CPU inference on a background worker when the user generates
-a score. Publish a validated result on the editor thread only if the
-source and options still match the request. Keep the previous score
-available during generation and on failure. Model loading and inference
-stay outside the real-time callback. Measure generation latency,
-memory use, and playback timing under load before shipping.
+The editor sends a copy of the source notes and options to a background
+worker. Only the latest request can publish a score on the message thread.
+A change of options keeps the current score available until a result is
+ready. Loading a new source starts a new score. The audio callback handles
+preview events through the existing MIDI path.
