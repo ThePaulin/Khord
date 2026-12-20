@@ -43,12 +43,17 @@ on validation and 320/384 (83.3%) overall.
 
 Airy gives the flute more lead notes and raises its eligible notes by an
 octave. The octave placement stays within the instrument range and preserves
-the source pitch class. The flute share and register settings were selected on the 12 development
-sources before evaluating the 12 validation sources.
+the source pitch class. The flute share and register settings were selected
+on the 12 development sources before evaluating the 12 validation sources.
 Airy recognition improved from 14/24 to 23/24 on development and from
 9/24 to 18/24 on validation. Overall validation rose from 150/192 to
 159/192. Mean validation overlap remained 62.8%. The two metrics capture
 different properties of the output, and listening preference remains untested.
+All 384 native arrangements matched the offline events. The 21 Python
+benchmark tests and seven macOS Release suites passed. GitHub Actions
+built the macOS, Windows and both Linux candidates. The Windows job
+installed Setup in an isolated directory and verified the installed files.
+[Installer candidates](https://github.com/ThePaulin/Khord/actions/runs/50695076395)
 
 ## What counts as a match
 
@@ -141,13 +146,20 @@ They cover ballet, chamber arrangements, Baroque pieces and orchestral
 transcriptions. Eleven files are excerpts from one ballet, *Swan Lake*.
 The two mixtures add either one or eight votes for each additional training
 observation. The candidate fits exclude the benchmark sources and reference
-scores. Some composers recur across those sets.
+scores. No parsed piano or orchestral event sequences matched exactly across
+the training and evaluation sets. Some composers recur across those sets.
 
 With the release palettes, the original fit scored 150/192 on validation and
 202/224 on the 14-source transfer panel. The two mixtures scored 149/192 and
 148/192 on validation and 200/224 each on transfer. The transfer panel
 contains works from the existing LOP archive, some previously used in other
 planner experiments. It measures repertoire transfer for this comparison.
+
+With the updated Airy palette, validation rose from 159/192 to 160/192
+for both mixtures. Transfer moved from 209/224 to 210/224 for the
+one-vote mixture and stayed at 209/224 for the eight-vote mixture.
+The embedded model uses the Beethoven fit because the benefit from
+additional votes varied with the palette and amounted to one case per panel.
 
 Film, big-band and jazz training remain unevaluated. IMSLP lists paired editions
 for early film accompaniment, but the downloads returned human verification.
