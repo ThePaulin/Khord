@@ -230,6 +230,10 @@ std::vector<Part> planMood(const std::vector<Note>& source, int quarter, Options
                 const auto [score,desk,pitch] = choices[l];
                 auto note = pred.note;
                 note.pitch = pitch;
+                const auto& instrument = instruments[patches[desk]];
+                if (options.mood == Mood::airy && deskName(desk) == "Flute"
+                    && pitch >= 68 && pitch + 12 <= instrument.high)
+                    note.pitch += 12;
                 note.velocity = std::max(1,note.velocity-l*12);
                 plan.push_back({desk,l!=0,note});
                 occupied[desk] = true;

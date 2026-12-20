@@ -13,7 +13,7 @@ PALETTES = {
     'chamber': {'Violin I':(3,71),'Violin II':(3,65),'Viola':(3,59),'Cello':(2,50),'Clarinet':(1,66)},
     'thin': {'Violin I':(3,70),'Viola':(1,59),'Cello':(2,50),'Clarinet':(1,65)},
     'dark': {'Cello':(3,49),'Double bass':(2,39),'French horn':(3,53),'Bassoon':(2,47),'Viola':(1,56)},
-    'airy': {'Flute':(4,78),'Violin I':(2,72),'Clarinet':(2,68),'Viola':(1,61),'Cello':(1,53)},
+    'airy': {'Flute':(6,80),'Violin I':(2,74),'Clarinet':(2,68),'Viola':(1,61),'Cello':(1,53)},
     'bright': {'Flute':(3,80),'Oboe':(2,73),'Trumpet':(2,72),'Violin I':(3,76),
                'Violin II':(2,68),'Viola':(1,62),'Cello':(1,55)},
     'full': {'Violin I':(3,73),'Violin II':(3,67),'Viola':(3,59),'Cello':(3,51),
@@ -58,6 +58,8 @@ def condition(predictions,mood,desks,doubling):
             choices.sort(reverse=True)
             count = 2 if doubling and mood=='full' and i in (0,len(block)-1) else 1
             for layer,(_,d,pitch) in enumerate(choices[:count]):
+                if mood=='airy' and desks[d]=='Flute' and 68 <= pitch <= p.INSTR['Flute'][2]-12:
+                    pitch += 12
                 plan.append((d,layer,t,end,pitch,max(1,v-layer*12)))
                 occupied.add(d)
                 used[d]+=1

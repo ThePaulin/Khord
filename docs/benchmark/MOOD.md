@@ -15,18 +15,18 @@ are not 192 independent works.
 
 | Set | Correct prompt | Recognition | Mean feature overlap |
 |---|---:|---:|---:|
-| Development | 174/192 | 90.6% | 64.1% |
-| Validation, full piano | 59/96 | 61.5% | 67.5% |
-| Validation, chords | 91/96 | 94.8% | 58.0% |
-| Validation, combined | 150/192 | 78.1% | 62.8% |
-| All cases | 324/384 | 84.4% | 63.5% |
+| Development | 183/192 | 95.3% | 64.0% |
+| Validation, full piano | 63/96 | 65.6% | 67.4% |
+| Validation, chords | 96/96 | 100.0% | 58.2% |
+| Validation, combined | 159/192 | 82.8% | 62.8% |
+| All cases | 342/384 | 89.1% | 63.4% |
 
 The 70% overall recognition target is met on this panel. The overlap
 score measures absolute similarity and is lower. A deterministic planner
 ignoring the prompt can get at most one of eight right per input (12.5%).
 Rereading the exports with only GM programs, merging both violin desks,
-bassoon with contrabassoon and both clarinets, gave 145/192 (75.5%)
-on validation and 313/384 (81.5%) overall.
+bassoon with contrabassoon and both clarinets, gave 150/192 (78.1%)
+on validation and 320/384 (83.3%) overall.
 
 | Validation prompt | Correct out of 24 |
 |---|---:|
@@ -35,9 +35,20 @@ on validation and 313/384 (81.5%) overall.
 | Chamber | 15 |
 | Thin | 24 |
 | Dark | 17 |
-| Airy | 9 |
+| Airy | 18 |
 | Bright | 15 |
 | Full | 22 |
+
+## Airy calibration
+
+Airy gives the flute more lead notes and raises its eligible notes by an
+octave. The octave placement stays within the instrument range and preserves
+the source pitch class. The flute share and register settings were selected on the 12 development
+sources before evaluating the 12 validation sources.
+Airy recognition improved from 14/24 to 23/24 on development and from
+9/24 to 18/24 on validation. Overall validation rose from 150/192 to
+159/192. Mean validation overlap remained 62.8%. The two metrics capture
+different properties of the output, and listening preference remains untested.
 
 ## What counts as a match
 
@@ -62,9 +73,9 @@ source identity, title or text is used in the distance calculation.
 |---|---:|---:|
 | Section attacks | 25% | 67.8% |
 | Instrument family attacks | 15% | 86.4% |
-| Register in six-semitone bins | 20% | 75.3% |
-| Adjacent intervals in three-semitone bins | 15% | 55.3% |
-| Lowest to highest pitch in six-semitone bins | 10% | 45.8% |
+| Register in six-semitone bins | 20% | 75.0% |
+| Adjacent intervals in three-semitone bins | 15% | 55.2% |
+| Lowest to highest pitch in six-semitone bins | 10% | 46.7% |
 | Simultaneous attack count | 10% | 26.3% |
 | Unison or octave doubling | 5% | 46.3% |
 
@@ -72,7 +83,7 @@ Voicing measurements use attacks grouped to the nearest sixteenth
 because the LOP reader provides onset data. They omit held notes,
 articulation, timbral differences between patches and the detailed
 sequence of solos and handoffs. No listener preference is implied.
-Density and Airy are priorities for further work.
+Density remains a priority for further work.
 
 ## Use in Khord
 
@@ -121,4 +132,31 @@ Regenerate the embedded counts and palettes after fitting the model.
 
 ```sh
 python3 -B docs/benchmark/export_mood.py build/planner/mood.json Source/engine/MoodModel.inc
+```
+
+## Additional orchestration training
+
+The [diversity trial](mood_diversity.py) refits with 26 additional LOP pairs.
+They cover ballet, chamber arrangements, Baroque pieces and orchestral
+transcriptions. Eleven files are excerpts from one ballet, *Swan Lake*.
+The two mixtures add either one or eight votes for each additional training
+observation. The candidate fits exclude the benchmark sources and reference
+scores. Some composers recur across those sets.
+
+With the release palettes, the original fit scored 150/192 on validation and
+202/224 on the 14-source transfer panel. The two mixtures scored 149/192 and
+148/192 on validation and 200/224 each on transfer. The transfer panel
+contains works from the existing LOP archive, some previously used in other
+planner experiments. It measures repertoire transfer for this comparison.
+
+Film, big-band and jazz training remain unevaluated. IMSLP lists paired editions
+for early film accompaniment, but the downloads returned human verification.
+Big-band arrangements would also need saxophone desks in the learned planner
+and examples that pair the full chart with a playable reduction.
+[Silent film score source](https://imslp.org/wiki/The_Vampire_(Levy,_Sol_Paul))
+
+Run both mixtures against the current palette with the local LOP archive.
+
+```sh
+python3 -B docs/benchmark/mood_diversity.py /tmp/khord-lop.zip build/planner build/mood-diversity
 ```
