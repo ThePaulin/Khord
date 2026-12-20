@@ -18,8 +18,7 @@ STEMS = {'bass': 'Double bass', 'trumpet': 'Trumpet',
          'saxophone_alto': 'Alto sax', 'saxophone_tenor': 'Tenor sax'}
 
 
-def read_notes(archive, member):
-    midi = mido.MidiFile(file=BytesIO(archive.read(member)))
+def read_notes(midi):
     for track in midi.tracks:
         previous = 0
         for message, tick in zip(track, accumulate(message.time for message in track)):
@@ -35,7 +34,8 @@ def load(catalog_path, piano_path, stems_path):
         songs = {int(row['song_id']): row['song_subdir_basename']
                  for row in csv.DictReader(archive.read('songs.csv').decode().splitlines())}
     with ZipFile(piano_path) as archive:
-        piano = {member.split('/')[2]: read_notes(archive, member) for member in archive.namelist()
+        piano = {member.split('/')[2]: read_notes(mido.MidiFile(file=BytesIO(archive.read(member))))
+                 for member in archive.namelist()
                  if member.endswith('/preferred/piano.mid')}
         splits = {}
         for split in ('train', 'val', 'test'):
@@ -48,7 +48,8 @@ def load(catalog_path, piano_path, stems_path):
             if len(parts) != 5 or parts[3] != 'preferred' or not member.endswith('.mid'):
                 continue
             instrument = STEMS[parts[-1].split('.')[0]]
-            stems[parts[2]].extend((*note, instrument) for note in read_notes(archive, member))
+            notes = read_notes(mido.MidiFile(file=BytesIO(archive.read(member))))
+            stems[parts[2]].extend((*note, instrument) for note in notes)
     return piano, stems, splits
 
 

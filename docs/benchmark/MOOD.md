@@ -161,10 +161,8 @@ one-vote mixture and stayed at 209/224 for the eight-vote mixture.
 The embedded model uses the Beethoven fit because the benefit from
 additional votes varied with the palette and amounted to one case per panel.
 
-Film and big-band training remain unevaluated. IMSLP lists paired editions
+Film training remains unevaluated. IMSLP lists paired editions
 for early film accompaniment, but the downloads returned human verification.
-Big-band arrangements would also need saxophone desks in the learned planner
-and examples that pair the full chart with a playable reduction.
 [Silent film score source](https://imslp.org/wiki/The_Vampire_(Levy,_Sol_Paul))
 
 Run both mixtures against the current palette with the local LOP archive.
@@ -194,8 +192,7 @@ higher scores mainly measure instrument assignment. The recorded piano
 plays independently of the other players. Its much lower scores expose
 the limitations of learning and scoring shared attacks from combo stems.
 The recorded-piano gain was too small to adopt. This trial covers combos
-with one trumpet and one saxophone per song. Big-band section writing is
-still open.
+with one trumpet and one saxophone per song.
 
 Use the catalog, asynchronous MIDI overlays, and the original asynchronous
 archive or a ZIP containing its `preferred/piano.mid` entries and
@@ -204,4 +201,33 @@ archive or a ZIP containing its `preferred/piano.mid` entries and
 ```sh
 python3 -B docs/benchmark/mood_jazz.py JazzSAMBA-catalog.zip JazzSAMBA-async.zip \
   JazzSAMBA-async-derived.zip build/planner/mood.json jazz-scores.csv
+```
+
+## Big-band trial
+
+The [RWC trial](mood_big_band.py) fit two big-band charts from RWC Jazz
+and tested three distinct charts from RWC Music Genre. The charts share
+the same credited band, so this tests transfer to different songs by the
+same ensemble. Both fits choose from the same prototype desks, which
+include alto, tenor and baritone saxophone. The scorer covers the named
+brass, reeds, flute and bass parts and uses the same sixteenth-note match
+as the combo trial. The bass uses the existing double-bass register.
+[RWC Jazz](https://staff.aist.go.jp/m.goto/RWC-MDB/rwc-mdb-j.html) ·
+[RWC Music Genre](https://staff.aist.go.jp/m.goto/RWC-MDB/rwc-mdb-g.html)
+
+| Input | Beethoven fit | Big-band fit |
+| --- | ---: | ---: |
+| Piano part in the MIDI chart | 8.36% | 11.19% |
+| Reduction made from the target parts | 31.82% | 45.50% |
+
+The piano result supports further testing on charts from other bands.
+The gain is concentrated in one of three test pieces. This was a local
+research trial using the noncommercial RWC archive. No RWC files or
+fitted counts are bundled.
+[RWC MIDI archive and license](https://github.com/rwc-music/rwc-annotations-archive)
+
+Put RM-J038, RM-J039 and RM-G028 through RM-G030 in a local directory.
+
+```sh
+python3 -B docs/benchmark/mood_big_band.py local-rwc-midi build/planner/mood.json
 ```
