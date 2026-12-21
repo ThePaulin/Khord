@@ -44,7 +44,21 @@ def read_chart(path):
     return {'piano': sorted(parts['Piano']), 'projection': reduce_stems(events)}, targets
 
 
-def evaluate(directory, weights, test):
+def nearby_labels(piano, targets, tolerance, octaves):
+    projected = {}
+    for start, _, pitch, _ in piano:
+        tick = round(start / p.GRID)
+        pitches = (pitch, pitch - 12, pitch + 12) if octaves else (pitch,)
+        for offset in range(tolerance + 1):
+            names = {role for time in {tick - offset, tick + offset} for q in pitches
+                     for role in targets.get((time, q), ())}
+            if names:
+                projected[tick, pitch] = names
+                break
+    return projected
+
+
+def evaluate(directory, weights, test, tolerance=0, octaves=False):
     baseline = planner.Model.load(weights)
     planner.DESKS += ('Alto sax', 'Tenor sax', 'Baritone sax')
     p.INSTR.update({'Tenor sax': (66, 44, 81), 'Baritone sax': (67, 36, 69)})
@@ -53,7 +67,10 @@ def evaluate(directory, weights, test):
     for key in TRAIN:
         notes, targets = read_chart(directory/f'RM-{key}.MID')
         for mode, model in models.items():
-            model.process(notes[mode], 'full', labels=targets, warp=lambda tick: tick)
+            labels = targets
+            if mode == 'piano' and (tolerance or octaves):
+                labels = nearby_labels(notes[mode], targets, tolerance, octaves)
+            model.process(notes[mode], 'full', labels=labels, warp=lambda tick: tick)
 
     results = defaultdict(list)
     for key in test:
@@ -73,5 +90,8 @@ if __name__ == '__main__':
     parser.add_argument('midi_directory', type=Path)
     parser.add_argument('beethoven_model', type=Path)
     parser.add_argument('--octet', action='store_true', help='Test transfer from HH Band to YOU Band')
+    parser.add_argument('--timing-tolerance', type=int, choices=range(3), default=0)
+    parser.add_argument('--octave-matches', action='store_true')
     args = parser.parse_args()
-    evaluate(args.midi_directory, args.beethoven_model, OCTET if args.octet else TEST)
+    evaluate(args.midi_directory, args.beethoven_model, OCTET if args.octet else TEST,
+             args.timing_tolerance, args.octave_matches)

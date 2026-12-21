@@ -75,6 +75,28 @@ Block-chord coverage stayed at 100%. Development and validation mood
 recognition matched the prior results. Transfer went from 209/224 to
 208/224. The panels measure preservation of attacks and prompt fit.
 
+The [coverage checker](check_mood_coverage.py) takes binaries built from
+native_mood.cpp before and after desk fallback. The prior version is on
+the planner branch at commit `b08ffdc`. The native and offline writers
+matched across all 384 prompt cases after the fallback change. A MIDI
+round-trip check covered 2,208 desk tracks and verified instrument ranges,
+simultaneous player counts and paired note-ons and note-offs.
+
+In a local 20,000-note synthetic piano stress case, median native
+process time including CSV I/O rose from 114 ms to 118 ms for Full.
+The output grew from 13,287 to 20,658 attacks, including doublings.
+The Orchestration suite also checks a smaller staggered chord fixture
+that previously dropped an attack in Processional brass.
+GitHub Actions passed Release tests and package checks on Windows,
+macOS and both Linux architectures for commit `c3754ad`.
+[Windows setup](https://github.com/ThePaulin/Khord/actions/runs/50697745362/artifacts/17395351782) ·
+[All installer candidates](https://github.com/ThePaulin/Khord/actions/runs/50697745362)
+
+```sh
+python3 -B docs/benchmark/check_mood_coverage.py /tmp/khord-lop.zip \
+  previous/native-mood candidate/native-mood
+```
+
 ## What counts as a match
 
 Each [reference annotation](mood-references.csv) assigns an existing
@@ -181,6 +203,11 @@ one-vote mixture and stayed at 209/224 for the eight-vote mixture.
 The embedded model uses the Beethoven fit because the benefit from
 additional votes varied with the palette and amounted to one case per panel.
 
+After adding desk fallback, the one-vote fit scored 182/192 on
+development, 160/192 on validation and 210/224 on transfer. The
+Beethoven fit scored 183/192, 159/192 and 208/224 on the same panels.
+These small differences do not establish a broad gain from the mixture.
+
 Run both mixtures against the current palette with the local LOP archive.
 
 ```sh
@@ -255,9 +282,16 @@ parts rose from 24.99% to 46.97%. This is transfer to a different saxophone
 ensemble using the same RWC archive. It leaves independent full big-band
 charts and absolute musical quality unverified.
 
+Allowing a one- or two-sixteenth timing tolerance or octave-equivalent
+training matches reduced piano F1 on the octet panel. The original
+same-bin and same-pitch fit scored 7.88% and the variants scored
+6.52% to 7.66%. The wider labels offered no consistent benefit.
+
 ```sh
 # Also use RM-J026 through RM-J030 from the RWC MIDI archive.
 python3 -B docs/benchmark/mood_big_band.py local-rwc-midi build/planner/mood.json --octet
+python3 -B docs/benchmark/mood_big_band.py local-rwc-midi build/planner/mood.json --octet \
+  --timing-tolerance 2 --octave-matches
 ```
 
 ## Silent-film accompaniment trial
@@ -268,7 +302,8 @@ cover six bars of Jacques Renée's *Misterioso* and the pickup and first
 three bars of Joseph Engleman's *A Tall Story*. Parts were manually read
 from the scans and transposed to sounding pitch. Velocities are fixed
 within each excerpt. Scoring is limited to the transcribed desks and the
-first attacks of tied notes. Credit Line: Library of Congress, Music Division.
+first attacks of tied notes. Source scans are from the Library of Congress,
+Music Division.
 [*Misterioso*](https://www.loc.gov/item/2020563830/) ·
 [*A Tall Story*](https://tile.loc.gov/storage-services/public/music/mussilentfilms-2020563252/mussilentfilms-2020563252.pdf)
 
