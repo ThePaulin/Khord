@@ -16,6 +16,7 @@ struct Sketch
 class DragExports;
 using PartEdits = std::array<NoteEdit, 15>;
 std::size_t partSlot(const std::vector<Part>&, std::size_t index);
+juce::String partName(const Part&);
 
 // Message-thread state shared by successive editors of one plug-in instance.
 struct Session

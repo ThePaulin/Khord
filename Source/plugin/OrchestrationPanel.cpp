@@ -76,8 +76,15 @@ public:
             std::function<void()> selectPart)
         : part(p), roll(p, quarter), select(std::move(selectPart))
     {
-        int id = 1;
-        for (const auto& option : orch::instruments) instrument.addItem(option.name, id++);
+        const bool numbered = part.player > 0 && part.instrument > 4 && part.voice != orch::Voice::counter;
+        if (part.player > 0)
+            instrument.addItem(numbered ? orch::partName(part) : orch::instruments[part.instrument].name,
+                               static_cast<int>(part.instrument) + 1);
+        else
+        {
+            int id = 1;
+            for (const auto& option : orch::instruments) instrument.addItem(option.name, id++);
+        }
         instrument.setSelectedId(static_cast<int>(part.instrument) + 1, juce::dontSendNotification);
         instrument.setEnabled(part.player == 0);
         instrument.onChange = [this, changeInstrument]
@@ -88,15 +95,14 @@ public:
             roll.repaint();
             changeInstrument();
         };
-        button(role, orch::roleName(part), "Open this part in the MIDI note editor.", select);
+        button(role, numbered ? "Edit notes" : orch::roleName(part), "Open this part in the MIDI note editor.", select);
         button(save, "Export", "Export this part as a MIDI file.", std::move(exportPart));
         drag.setButtonText("Drag MIDI");
         drag.setMouseCursor(juce::MouseCursor::DraggingHandCursor);
         drag.startDrag = std::move(dragPart);
         button(solo, "Solo", "Preview only this part on the score timeline.", std::move(soloPart));
         const juce::String roleLabel = orch::roleName(part);
-        PreviewControls::fillChannels(channel, (part.player > 0
-            ? juce::String(orch::instruments[part.instrument].name) + " " + roleLabel : roleLabel) + " preview MIDI channel");
+        PreviewControls::fillChannels(channel, (part.player > 0 ? orch::partName(part) : roleLabel) + " preview MIDI channel");
         channel.onChange = [this, changeChannel] { changeChannel(channel.getSelectedId()); };
         updatePart();
         addAndMakeVisible(solo);
@@ -209,15 +215,15 @@ private:
     void updatePart()
     {
         const juce::String name = orch::instruments[part.instrument].name;
-        const auto partName = name + " " + orch::roleName(part);
-        const auto controlName = part.player > 0 ? partName : name;
-        const juce::String detail = (part.player > 0 ? partName : juce::String(orch::roleName(part))) + ", "
+        const auto editName = part.player > 0 ? orch::partName(part) : name + " " + orch::roleName(part);
+        const auto controlName = part.player > 0 ? editName : name;
+        const juce::String detail = (part.player > 0 ? editName : juce::String(orch::roleName(part))) + ", "
             + juce::String(static_cast<int>(part.notes.size())) + " notes";
         identify(instrument, controlName + " instrument", detail);
         identify(save, "Export " + controlName, "Export " + detail + " as a MIDI file.");
         identify(drag, "Drag MIDI for " + controlName, "Drag " + detail + " into your DAW as a MIDI file.");
         identify(solo, "Solo " + detail, "Preview only this part.");
-        identify(role, "Edit " + partName, "Open " + detail + " in the MIDI note editor.");
+        identify(role, "Edit " + editName, "Open " + detail + " in the MIDI note editor.");
     }
 
     orch::Part& part;
@@ -740,7 +746,9 @@ void OrchestrationPanel::openNoteEditor()
             return true;
         };
     noteEditor.setMeters(preview::prepare(session.sketch, session.sketch.ticksPerQuarter, 0, -1, {}).meters);
-    noteEditor.open(juce::String(orch::instruments[part.instrument].name) + juce::String::fromUTF8(u8" \u00B7 ") + orch::roleName(part),
+    const auto title = part.player > 0 ? orch::partName(part)
+        : juce::String(orch::instruments[part.instrument].name) + juce::String::fromUTF8(u8" \u00B7 ") + orch::roleName(part);
+    noteEditor.open(title,
                     orch::soundingNotes(part), session.edits[slot], editHistory[slot], session.sketch.ticksPerQuarter,
                     endTick, orch::maxTick,
         [this, slot](khord::NoteEdit edit)
@@ -784,8 +792,7 @@ juce::String OrchestrationPanel::midiFilename(int index) const
 {
     if (index < 0) return juce::File::createLegalFileName(session.sourceStem + " - Orchestration") + ".mid";
     const auto& part = session.parts[static_cast<std::size_t>(index)];
-    juce::String suffix = orch::instruments[part.instrument].name;
-    if (part.player > 0) suffix += juce::String(" - ") + orch::roleName(part);
+    const juce::String suffix = part.player > 0 ? orch::partName(part) : orch::instruments[part.instrument].name;
     return juce::File::createLegalFileName(session.sourceStem + " - " + suffix) + ".mid";
 }
 

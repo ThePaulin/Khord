@@ -120,15 +120,17 @@ such as harp on high wind chords. [Listening examples](docs/benchmark/DIALOGUE.m
 ### Individual players
 
 Select a mood under **Planner · Piano MIDI** or **Planner · Block chords**
-and turn on **Individual players**. Parts such as **Flute · Player 1** and
-**Flute · Player 2** can sound together, with one note at a time per part.
+and turn on **Individual players**. Parts such as **Flute 1**, **Flute 2**,
+or **Trumpet 1**, **Trumpet 2**, and **Trumpet 3** can sound together, with
+one note at a time per part.
 String lanes use **Divisi 1**, **Divisi 2**, and so on. Preview starts with
 separate MIDI channels for the players. Full-score exports have a named
 track and separate pitched channel for each player. Individual parts can
 be edited, soloed, saved, or dragged into a DAW.
 
-The chosen mood sets the lane instruments. Each lane uses its instrument's
-sounding range, and the editor rejects pitches outside that range and
+The chosen mood sets the instruments and the available players, up to four
+per instrument. Each lane uses its instrument's sounding range, and the
+editor rejects pitches outside that range and
 notes that overlap within the lane. Piano MIDI retains source timing. The
 planner can octave-shift notes toward each instrument's preferred register
 and favors nearby pitches between successive notes. Up to 14 player lanes

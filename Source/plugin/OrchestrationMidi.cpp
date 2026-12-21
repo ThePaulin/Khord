@@ -125,6 +125,14 @@ std::size_t partSlot(const std::vector<Part>& parts, std::size_t index)
     return role + 1 + static_cast<std::size_t>(earlier);
 }
 
+juce::String partName(const Part& part)
+{
+    const juce::String instrument = instruments[part.instrument].name;
+    if (part.player > 0 && part.instrument > 4 && part.voice != Voice::counter)
+        return instrument + " " + juce::String(part.player);
+    return instrument + " - " + roleName(part);
+}
+
 std::vector<Note> noteIntervals(const std::vector<Note>& notes)
 {
     auto ordered = notes;
@@ -176,7 +184,7 @@ bool writeScore(juce::OutputStream& stream, const Sketch& sketch, const std::vec
         const int slot = part.player > 0 ? part.sectionSlot : index;
         const int channel = selectedPart >= 0 ? 1 : slot + (slot >= 9 ? 2 : 1);
         juce::MidiMessageSequence track;
-        track.addEvent(juce::MidiMessage::textMetaEvent(3, juce::String(instrument.name) + " - " + roleName(part)));
+        track.addEvent(juce::MidiMessage::textMetaEvent(3, partName(part)));
         track.addEvent(juce::MidiMessage::programChange(channel, instrument.program));
         for (const auto& note : noteIntervals(soundingNotes(part, edits[partSlot(parts, static_cast<std::size_t>(index))])))
         {

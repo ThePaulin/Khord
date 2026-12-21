@@ -980,16 +980,17 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
             CHECK(exported.getTrack(i)->getEventPointer(1)->message.getChannel() != 10);
     }
 
+    for (const auto selectedMood : {orch::Mood::airy, orch::Mood::processional})
     {
         std::vector<orch::Note> chord;
         for (int i = 0; i < 14; ++i) chord.push_back({0, 480, 60 + i * 2, 90});
-        const auto players = orch::planMood(chord, 480, {orch::Mood::airy, false, false, true}, false);
+        const auto players = orch::planMood(chord, 480, {selectedMood, false, false, true}, false);
         juce::MemoryOutputStream output;
         CHECK(orch::writeScore(output, sketch, players));
         juce::MemoryInputStream data(output.getData(), output.getDataSize(), false);
         juce::MidiFile exported;
         CHECK(exported.readFrom(data) && exported.getNumTracks() == 15);
-        juce::StringArray fluteNames;
+        juce::StringArray names;
         std::array<bool, 17> channels {};
         for (int i = 1; i < exported.getNumTracks(); ++i)
         {
@@ -998,10 +999,12 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
             CHECK(channel > 0 && channel != 10 && !channels[channel]);
             channels[channel] = true;
             CHECK(track.getEventPointer(2)->message.getChannel() == channel);
-            const auto name = track.getEventPointer(0)->message.getTextFromTextMetaEvent();
-            if (name.startsWith("Flute - Player ")) fluteNames.addIfNotAlreadyThere(name);
+            names.add(track.getEventPointer(0)->message.getTextFromTextMetaEvent());
         }
-        CHECK(fluteNames.size() >= 2);
+        if (selectedMood == orch::Mood::airy)
+            CHECK(names.contains("Flute 1") && names.contains("Flute 2"));
+        else
+            CHECK(names.contains("Trumpet 1") && names.contains("Trumpet 2") && names.contains("Trumpet 3"));
     }
 
     const auto processor = std::make_unique<PerformanceProcessor>(juce::File{});

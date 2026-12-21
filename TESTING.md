@@ -133,8 +133,8 @@ the manual DAW procedure.
   players, violin divisi, sounding ranges, exact piano timing, and capacity
   reporting. It checks both planner input types at two tick resolutions.
 - The processor suite checks that both planner inputs expose the toggle and
-  that export names and routes the flute players on independent MIDI tracks
-  and channels.
+  that exports name two flute players and three trumpet players on independent
+  MIDI tracks and channels.
 - The macOS universal Release build passed all seven CTest suites.
 
 ## Adaptive orchestration
