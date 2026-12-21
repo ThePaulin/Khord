@@ -1,6 +1,8 @@
 # Khord 0.3.7 installers
 
-These 0.3.7 installers include the editor text-encoding fix from commit `436465b`.
+These 0.3.7 installers were built from `main` at commit `ddd5278`. The
+orchestration planner tries another instrument when its first choice cannot
+play a note. This build also includes the updated Airy palette.
 
 Khord is a MIDI-only VST3. Route its event output to an instrument in a host
 that exposes VST3 MIDI output.
@@ -26,7 +28,7 @@ use **Shared Preview** to route them to the same instrument. Harmonized
 Palette clips offer separate melody and harmony channels. Save and Drag
 MIDI use the edited notes and keep their export channels.
 
-[Editor and playback controls](../UI_SPEC.md#midi-previews-and-note-editing) · [Verification results](../docs/MIDI_PREVIEW_RESULTS.md) · [Installer build jobs](https://github.com/ThePaulin/Khord/actions/runs/50677188972)
+[Editor and playback controls](../UI_SPEC.md#midi-previews-and-note-editing) · [Verification results](../docs/MIDI_PREVIEW_RESULTS.md) · [Installer build jobs](https://github.com/ThePaulin/Khord/actions/runs/50699382159)
 
 | Platform | Installer | Verification |
 | --- | --- | --- |
