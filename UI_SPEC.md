@@ -117,6 +117,27 @@ instrument menu. In fast figures, leaps and repeated attacks can move the
 lead between sections. Turning doubling off removes optional reinforcement
 such as harp on high wind chords. [Listening examples](docs/benchmark/DIALOGUE.md)
 
+### Individual players
+
+Select a mood under **Planner · Piano MIDI** or **Planner · Block chords**
+and turn on **Individual players**. Parts such as **Flute · Player 1** and
+**Flute · Player 2** can sound together, with one note at a time per part.
+String lanes use **Divisi 1**, **Divisi 2**, and so on. Preview starts with
+separate MIDI channels for the players. Full-score exports have a named
+track and separate pitched channel for each player. Individual parts can
+be edited, soloed, saved, or dragged into a DAW.
+
+The chosen mood sets the lane instruments. Each lane uses its instrument's
+sounding range, and the editor rejects pitches outside that range and
+notes that overlap within the lane. Piano MIDI retains source timing. The
+planner can octave-shift notes toward each instrument's preferred register
+and favors nearby pitches between successive notes. Up to 14 player lanes
+are available, with a separate lane reserved for Countermelody. On a new
+attack, bass and melody take precedence over inner notes when space runs
+out. The status line reports notes omitted for lack of an available player.
+Player edits and preview routing return when you switch back to the mode
+within the same plug-in instance.
+
 ## Melody Palette
 
 Open **Palette** in the header. Drop one `.mid` or `.midi` file anywhere on

@@ -114,3 +114,12 @@ worker. Only the latest request can publish a score on the message thread.
 A change of options keeps the current score available until a result is
 ready. Loading a new source starts a new score. The audio callback handles
 preview events through the existing MIDI path.
+
+Individual players uses the same background predictions with a separate
+assignment pass. Each mood reserves stable slots by instrument and player
+number. Assignments consider learned desk scores, playable octave
+placements, a preferred register, and recent melodic motion. The writer
+reserves the complete sounding interval on a player and places Full mood
+reinforcements after the principal notes. Player edits use separate
+session banks. Preview routing starts in per-voice mode, and full-score
+MIDI export maps the player slots to the pitched channels.

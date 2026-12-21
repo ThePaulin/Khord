@@ -3,6 +3,7 @@
 #include "TestSupport.h"
 
 #include <algorithm>
+#include <tuple>
 
 using namespace khord::orchestration;
 
@@ -23,6 +24,60 @@ static void checkPlannerPreservesAttacks()
     std::sort(expected.begin(), expected.end());
     std::sort(actual.begin(), actual.end());
     CHECK(actual == expected);
+}
+
+static void checkIndividualPlayers()
+{
+    std::vector<Note> source;
+    for (int i = 0; i < 14; ++i) source.push_back({1, 901, 60 + i * 2, 90});
+    source.push_back({193, 599, 85, 90}); // All players are still holding their notes.
+    source.push_back({901, 1207, 81, 86});
+
+    int omitted = 0;
+    const auto score = planMood(source, 960, {Mood::airy, false, false, true}, false, &omitted);
+    CHECK(score.size() == 14 && omitted == 1);
+    CHECK(std::count_if(score.begin(), score.end(), [](const Part& p)
+    {
+        return p.instrument == 12 && p.notes.front().start == 1;
+    }) >= 2);
+    CHECK(std::count_if(score.begin(), score.end(), [](const Part& p)
+    {
+        return p.instrument == 0 && p.notes.front().start == 1;
+    }) >= 2);
+
+    const auto checkParts = [](const std::vector<Part>& parts)
+    {
+        CHECK(!parts.empty() && parts.size() <= 15);
+        std::array<bool, 15> slots {};
+        for (const auto& part : parts)
+        {
+            CHECK(part.player > 0 && part.sectionSlot >= 0 && part.sectionSlot < 15);
+            CHECK(!slots[part.sectionSlot]);
+            slots[part.sectionSlot] = true;
+            int release = 0;
+            for (const auto& note : part.notes)
+            {
+                const auto& instrument = instruments[part.instrument];
+                CHECK(note.start >= release && note.end > note.start);
+                CHECK(note.pitch >= instrument.low && note.pitch <= instrument.high);
+                release = note.end;
+            }
+        }
+    };
+    checkParts(score);
+    const auto identity = [](const Note& n) { return std::tuple{n.start, n.end, n.pitch % 12, n.velocity}; };
+    std::vector<decltype(identity(source.front()))> expected, actual;
+    for (const auto& n : source)
+        if (n.start != 193) expected.push_back(identity(n));
+    for (const auto& part : score)
+        for (const auto& n : part.notes) actual.push_back(identity(n));
+    std::sort(expected.begin(), expected.end());
+    std::sort(actual.begin(), actual.end());
+    CHECK(actual == expected);
+
+    for (const int quarter : {96, 960})
+        for (const bool chords : {false, true})
+            checkParts(planMood(source, quarter, {Mood::full, true, true, true}, chords));
 }
 
 static const Part& findVoice(const std::vector<Part>& parts, Voice voice, bool doubling = false)
@@ -335,6 +390,7 @@ int main()
     checkPianoColours();
     checkConcertVoicings();
     checkPlannerPreservesAttacks();
+    checkIndividualPlayers();
     const std::vector<Note> sketch {
         {0, 440, 72, 92}, {0, 480, 64, 82}, {0, 480, 60, 78}, {0, 480, 48, 88},
         {480, 960, 76, 96}, {480, 960, 65, 79}, {480, 960, 62, 81}, {480, 960, 50, 84}

@@ -20,7 +20,8 @@ public:
     ~MidiNoteEditor() override;
 
     void open(const juce::String& title, std::vector<Note> generated, Edit edited, History&,
-              int quarter, int endTick, int limit, std::function<void(Edit)> commit);
+              int quarter, int endTick, int limit, std::function<void(Edit)> commit,
+              std::function<bool(const Note&, const std::vector<Note>&, int row)> canPlace = {});
     void close();
     void setTimelineEnd(int endTick);
     void setPosition(khord::preview::Position);
@@ -48,6 +49,7 @@ private:
     Edit edit;
     History* history = nullptr;
     std::function<void(Edit)> save;
+    std::function<bool(const Note&, const std::vector<Note>&, int row)> validateNote;
     std::unique_ptr<Roll> roll;
     int selected = -1, quarter = 480, timelineEnd = 1, tickLimit = khord::orchestration::maxTick;
 

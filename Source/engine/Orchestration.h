@@ -77,6 +77,7 @@ struct Part
     std::vector<Note> notes;
     bool alternate = false; // Independent edit/routing lane for an instrumental handoff.
     int sectionSlot = -1;
+    int player = 0; // One-based player or divisi number. Zero denotes existing section/role parts.
 };
 
 struct Options
@@ -84,6 +85,7 @@ struct Options
     Mood mood = Mood::full;
     bool doubling = true;
     bool counter = true;
+    bool individualPlayers = false;
 };
 
 std::vector<Part> arrange(const std::vector<Note>& notes, int ticksPerQuarter, Options);

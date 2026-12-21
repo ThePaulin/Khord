@@ -2,6 +2,7 @@
 #include "plugin/OrchestrationMidi.h"
 #include "plugin/OrchestrationPanel.h"
 #include "plugin/PalettePanel.h"
+#include "engine/MoodPlanner.h"
 #include "TestSupport.h"
 
 static juce::Component* find(juce::Component& parent, const juce::String& name)
@@ -979,6 +980,30 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
             CHECK(exported.getTrack(i)->getEventPointer(1)->message.getChannel() != 10);
     }
 
+    {
+        std::vector<orch::Note> chord;
+        for (int i = 0; i < 14; ++i) chord.push_back({0, 480, 60 + i * 2, 90});
+        const auto players = orch::planMood(chord, 480, {orch::Mood::airy, false, false, true}, false);
+        juce::MemoryOutputStream output;
+        CHECK(orch::writeScore(output, sketch, players));
+        juce::MemoryInputStream data(output.getData(), output.getDataSize(), false);
+        juce::MidiFile exported;
+        CHECK(exported.readFrom(data) && exported.getNumTracks() == 15);
+        juce::StringArray fluteNames;
+        std::array<bool, 17> channels {};
+        for (int i = 1; i < exported.getNumTracks(); ++i)
+        {
+            const auto& track = *exported.getTrack(i);
+            const auto channel = track.getEventPointer(1)->message.getChannel();
+            CHECK(channel > 0 && channel != 10 && !channels[channel]);
+            channels[channel] = true;
+            CHECK(track.getEventPointer(2)->message.getChannel() == channel);
+            const auto name = track.getEventPointer(0)->message.getTextFromTextMetaEvent();
+            if (name.startsWith("Flute - Player ")) fluteNames.addIfNotAlreadyThere(name);
+        }
+        CHECK(fluteNames.size() >= 2);
+    }
+
     const auto processor = std::make_unique<PerformanceProcessor>(juce::File{});
     processor->prepareToPlay(48000, 128);
     juce::MidiBuffer midi;
@@ -1009,6 +1034,18 @@ static void testOrchestrationEditor(const juce::File& temporary, const juce::Fil
     for (const auto* label : {u8"Planner \u00B7 Piano MIDI", u8"Planner \u00B7 Block chords",
                               u8"Piano \u00B7 Full", u8"Chords \u00B7 Full"})
         CHECK(moodLabels.contains(juce::String::fromUTF8(label)));
+    auto* players = dynamic_cast<juce::ToggleButton*>(find(*panel, "Individual players"));
+    CHECK(players && !players->isVisible());
+    const int moodCount = static_cast<int>(orch::moodNames.size());
+    for (int planner : {1, 2})
+    {
+        mood->setSelectedId(1 + planner * moodCount, juce::sendNotificationSync);
+        CHECK(players->isVisible() && panel->getLocalBounds().contains(players->getBounds()));
+    }
+    players->setToggleState(true, juce::sendNotificationSync);
+    CHECK(processor->orchestrationSession().options.individualPlayers);
+    mood->setSelectedId(1, juce::sendNotificationSync);
+    CHECK(!players->isVisible());
     CHECK(panel->getLocalBounds().contains(exportScore->getBounds()));
     CHECK(exportScore->getRight() <= dragScore->getX() && panel->getLocalBounds().contains(dragScore->getBounds()));
     history->onClick();

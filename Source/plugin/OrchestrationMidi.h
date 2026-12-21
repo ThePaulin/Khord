@@ -24,12 +24,16 @@ struct Session
     std::vector<Part> parts;
     Options options;
     PartEdits edits;
-    static constexpr int editBanks = 3 + 2 * static_cast<int>(moodNames.size());
+    static constexpr int plannerBankCount = 2 * static_cast<int>(moodNames.size());
+    static constexpr int playerBankStart = 3 + plannerBankCount;
+    static constexpr int editBanks = playerBankStart + plannerBankCount;
     std::array<PartEdits, editBanks> sectionEdits;
     int generationMode = 0;
     int displayedBank = -1;
     bool generating = false;
     preview::Routing routing;
+    preview::Routing playerRouting {true};
+    preview::Routing& activeRouting() { return displayedBank >= playerBankStart ? playerRouting : routing; }
     int selected = -1;
     juce::String sourceName, sourceStem, status;
     std::shared_ptr<DragExports> dragExports;

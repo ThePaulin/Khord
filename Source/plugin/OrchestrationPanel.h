@@ -43,7 +43,7 @@ private:
     void useHistory();
     void regenerate();
     void refreshScore();
-    void applyScore(std::vector<khord::orchestration::Part>, int bank);
+    void applyScore(std::vector<khord::orchestration::Part>, int bank, int omitted = 0);
     void togglePlayback();
     void play(int part, bool continueScore = false, int tick = 0,
               khord::preview::Mode = khord::preview::Mode::playing);
@@ -74,7 +74,7 @@ private:
     juce::Label sourceHeading, sourceName, moodHeading, moodDescription, partsHeading, emptyScore, status, channelHeading;
     juce::TextButton browse, useCaptured, exportScore;
     DragButton dragScore;
-    juce::ToggleButton doubling, counter;
+    juce::ToggleButton doubling, counter, individualPlayers;
     juce::ComboBox mood;
     juce::Rectangle<int> dropZone, sidebar, scoreArea;
     std::unique_ptr<juce::FileChooser> chooser;

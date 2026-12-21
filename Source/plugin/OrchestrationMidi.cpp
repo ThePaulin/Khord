@@ -173,7 +173,8 @@ bool writeScore(juce::OutputStream& stream, const Sketch& sketch, const std::vec
         if (selectedPart >= 0 && index != selectedPart) continue;
         const auto& part = parts[static_cast<std::size_t>(index)];
         const auto& instrument = instruments[part.instrument];
-        const int channel = selectedPart >= 0 ? 1 : index + (index >= 9 ? 2 : 1);
+        const int slot = part.player > 0 ? part.sectionSlot : index;
+        const int channel = selectedPart >= 0 ? 1 : slot + (slot >= 9 ? 2 : 1);
         juce::MidiMessageSequence track;
         track.addEvent(juce::MidiMessage::textMetaEvent(3, juce::String(instrument.name) + " - " + roleName(part)));
         track.addEvent(juce::MidiMessage::programChange(channel, instrument.program));

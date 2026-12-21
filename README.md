@@ -52,6 +52,9 @@ For the learned planner, choose a mood under **Planner · Piano MIDI** or
 **Planner · Block chords** in the same menu. Use Block chords for chord
 history or chord-only MIDI. The planner runs locally while the editor
 remains available. [Planner evaluation](docs/benchmark/MOOD.md)
+Turn on **Individual players** for separate single-note instrument
+parts, including multiple flutes or string divisi. The planner favors
+comfortable registers and connected lines. [Individual player workflow](UI_SPEC.md#individual-players)
 
 Adjust the instrument on any part, toggle
 doubling and countermelody, and select a part to edit its notes. Use **Play Score** or solo a part,

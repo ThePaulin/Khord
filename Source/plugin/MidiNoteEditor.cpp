@@ -361,6 +361,7 @@ MidiNoteEditor::MidiNoteEditor() : roll(std::make_unique<Roll>(*this))
     button(add, "Add note", "Add MIDI note", [this]
     {
         Note note {0, std::max(1, quarter / 2), 60, 96};
+        if (validateNote && !original.empty()) note.pitch = original.front().pitch;
         if (selected >= 0)
         {
             const auto& previous = notes()[static_cast<std::size_t>(selected)];
@@ -434,7 +435,8 @@ MidiNoteEditor::~MidiNoteEditor() = default;
 const std::vector<MidiNoteEditor::Note>& MidiNoteEditor::notes() const { return edit ? *edit : original; }
 
 void MidiNoteEditor::open(const juce::String& title, std::vector<Note> generated, Edit edited, History& nextHistory,
-                          int resolution, int endTick, int limit, std::function<void(Edit)> commit)
+                          int resolution, int endTick, int limit, std::function<void(Edit)> commit,
+                          std::function<bool(const Note&, const std::vector<Note>&, int)> canPlace)
 {
     const bool sameLane = history == &nextHistory && heading.getText() == title;
     name(heading, title);
@@ -445,6 +447,7 @@ void MidiNoteEditor::open(const juce::String& title, std::vector<Note> generated
     tickLimit = limit;
     history = &nextHistory;
     save = std::move(commit);
+    validateNote = std::move(canPlace);
     if (!sameLane)
     {
         selected = -1;
@@ -461,6 +464,7 @@ void MidiNoteEditor::close()
     selected = -1;
     setVisible(false);
     save = {};
+    validateNote = {};
     original.clear();
     edit.reset();
 }
@@ -510,6 +514,7 @@ void MidiNoteEditor::changeNote(int row, Note note)
     const auto& old = notes()[static_cast<std::size_t>(row)];
     if (old.start == note.start && old.end == note.end && old.pitch == note.pitch && old.velocity == note.velocity)
         return;
+    if (validateNote && !validateNote(note, notes(), row)) return;
     auto next = std::make_shared<std::vector<Note>>(notes());
     (*next)[static_cast<std::size_t>(row)] = note;
     apply(next, row);
@@ -518,6 +523,7 @@ void MidiNoteEditor::changeNote(int row, Note note)
 void MidiNoteEditor::addNote(Note note)
 {
     if (!history || notes().size() >= khord::maxEditedNotes) return;
+    if (validateNote && !validateNote(note, notes(), -1)) return;
     auto next = std::make_shared<std::vector<Note>>(notes());
     next->push_back(note);
     apply(next, static_cast<int>(next->size()) - 1);

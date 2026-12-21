@@ -310,6 +310,12 @@ int voicedPitch(const Part& part, int pitch) noexcept
 
 const char* roleName(const Part& part) noexcept
 {
+    if (part.player > 0 && part.voice != V::counter)
+    {
+        constexpr std::array players {"Player 1", "Player 2", "Player 3", "Player 4"};
+        constexpr std::array divisi {"Divisi 1", "Divisi 2", "Divisi 3", "Divisi 4"};
+        return (part.instrument <= 4 ? divisi : players)[static_cast<std::size_t>(part.player - 1)];
+    }
     if (part.sectionSlot >= 0 && part.voice != V::counter) return "Section";
     if (part.doubling)
     {

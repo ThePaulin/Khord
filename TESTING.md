@@ -127,6 +127,16 @@ the manual DAW procedure.
   against the documented reference files. Check missed and extra instrument
   attacks separately. The independent reference data is optional and local.
 
+## Individual players
+
+- The orchestration engine suite checks overlapping piano notes, flute
+  players, violin divisi, sounding ranges, exact piano timing, and capacity
+  reporting. It checks both planner input types at two tick resolutions.
+- The processor suite checks that both planner inputs expose the toggle and
+  that export names and routes the flute players on independent MIDI tracks
+  and channels.
+- The macOS universal Release build passed all seven CTest suites.
+
 ## Adaptive orchestration
 
 The engine suite checks moving and repeated basses, transposition, register,

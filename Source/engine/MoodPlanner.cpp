@@ -44,7 +44,8 @@ std::string key(Args... args)
 using Priors = std::array<double, patches.size()>;
 struct Prediction { Note note; Priors prior; };
 
-std::vector<Prediction> predict(const std::vector<Note>& notes, bool chords, bool light)
+std::vector<Prediction> predict(const std::vector<Note>& notes, bool chords, bool light,
+                                const std::vector<Note>& originalTiming)
 {
     std::vector<Prediction> result;
     const auto mode = chords ? "chords" : "full";
@@ -70,13 +71,14 @@ std::vector<Prediction> predict(const std::vector<Note>& notes, bool chords, boo
             auto next = first + 1;
             const int tick = notes[first].start;
             while (next < end && notes[next].start == tick) ++next;
-            std::vector<Note> block(notes.begin()+first, notes.begin()+next);
-            std::stable_sort(block.begin(), block.end(), [](Note a, Note b) { return a.pitch < b.pitch; });
-            const int top = block.back().pitch, gap = tick - lastTick;
+            std::vector<const Note*> block;
+            for (auto i = first; i < next; ++i) block.push_back(&notes[i]);
+            std::stable_sort(block.begin(), block.end(), [](const Note* a, const Note* b) { return a->pitch < b->pitch; });
+            const int top = block.back()->pitch, gap = tick - lastTick;
             const int direction = gap > modelQuarter ? 0 : (top > lastHigh) - (top < lastHigh);
             for (std::size_t i = 0; i < block.size(); ++i)
             {
-                const auto note = block[i];
+                const auto note = *block[i];
                 const int pitch = note.pitch, role = i+1 == block.size() ? 0 : i == 0 ? 1 : 2;
                 const auto name = std::array{"top","bass","inner"}[role];
                 const auto base = key(mode,name,pitch/12), reg = key(mode,name,"pitch",pitch);
@@ -123,7 +125,7 @@ std::vector<Prediction> predict(const std::vector<Note>& notes, bool chords, boo
                     if (d == static_cast<int>(patches.size())) d = pitch<40 ? 8 : 4;
                     scores.push_back({{d,pitch},1.});
                 }
-                Prediction pred {note,{}};
+                Prediction pred {originalTiming.empty() ? note : originalTiming[block[i] - notes.data()],{}};
                 for (const auto& [target,score] : scores)
                     pred.prior[target.first] = score/std::max(weight,.001);
                 result.push_back(pred);
@@ -224,12 +226,129 @@ void sortNotes(std::vector<Note>& notes)
         return std::tie(a.start,a.end,a.pitch,a.velocity) < std::tie(b.start,b.end,b.pitch,b.velocity);
     });
 }
+
+struct Player
+{
+    Colour colour;
+    Part part;
+    std::vector<Note> doubles;
+};
+
+std::vector<Part> writePlayers(std::vector<Prediction>& predictions, const Palette& palette,
+                              Options options, int quarter, int& omitted)
+{
+    constexpr int soloSlots = 14; // Leave the last pitched channel for the answer.
+    std::vector<Player> players;
+    auto addPlayer = [&](Colour colour, int number)
+    {
+        const auto slot = static_cast<int>(players.size());
+        players.push_back({colour, {Voice::melody, static_cast<std::size_t>(patches[colour.desk]),
+                                    0, 0, false, {}, false, slot, number}, {}});
+    };
+    for (auto colour : palette.colours) addPlayer(colour, 1);
+    auto divisiOrder = palette.colours;
+    std::stable_partition(divisiOrder.begin(), divisiOrder.end(), [](Colour colour)
+    {
+        return patches[colour.desk] == 12 || patches[colour.desk] <= 1;
+    });
+    for (int number = 2; number <= 4 && players.size() < soloSlots; ++number)
+        for (auto colour : divisiOrder)
+            if (players.size() < soloSlots) addPlayer(colour, number);
+
+    std::stable_sort(predictions.begin(), predictions.end(), [](const auto& a, const auto& b)
+    {
+        return std::tie(a.note.start, a.note.pitch) < std::tie(b.note.start, b.note.pitch);
+    });
+    std::vector<std::pair<std::size_t, int>> reinforcement;
+    auto place = [&](const Prediction& prediction, int primaryDesk)
+    {
+        const bool layer = primaryDesk >= 0;
+        auto note = prediction.note;
+        Player* best = nullptr;
+        int pitch = note.pitch;
+        double bestScore = 0;
+        for (auto& player : players)
+        {
+            const auto colour = player.colour;
+            if (colour.desk == primaryDesk) continue;
+            const auto& part = player.part;
+            const auto& line = part.notes;
+            const Note* previous = nullptr;
+            if (layer)
+            {
+                if (!player.doubles.empty() && player.doubles.back().end > note.start) continue;
+                const auto next = std::lower_bound(line.begin(), line.end(), note.start,
+                    [](const Note& n, int start) { return n.start < start; });
+                if (next != line.end() && next->start < note.end) continue;
+                if (next != line.begin()) previous = &*std::prev(next);
+                if (!player.doubles.empty() && (!previous || previous->end < player.doubles.back().end))
+                    previous = &player.doubles.back();
+            }
+            else if (!line.empty()) previous = &line.back();
+            if (previous && previous->end > note.start) continue;
+
+            const auto& instrument = instruments[part.instrument];
+            const int center = colour.center;
+            const double target = .65 * note.pitch + .35 * center;
+            for (int q = instrument.low + (note.pitch - instrument.low + 132) % 12; q <= instrument.high; q += 12)
+            {
+                double score = 2 * prediction.prior[colour.desk] + .18 * colour.weight
+                    - .06 * std::abs(q - target) - .08 * std::abs(q - center) - .3 * (part.player - 1);
+                if (previous && note.start - previous->end < quarter)
+                    score += .65 - .11 * std::abs(q - previous->pitch);
+                if (!best || score > bestScore)
+                {
+                    best = &player;
+                    pitch = q;
+                    bestScore = score;
+                }
+            }
+        }
+        if (!best) return -1;
+        note.pitch = pitch;
+        if (layer) note.velocity = std::max(1, note.velocity - 12);
+        (layer ? best->doubles : best->part.notes).push_back(note);
+        return best->colour.desk;
+    };
+    for (std::size_t begin = 0; begin < predictions.size();)
+    {
+        auto end = begin + 1;
+        while (end < predictions.size() && predictions[end].note.start == predictions[begin].note.start) ++end;
+        auto write = [&](std::size_t i, bool outer)
+        {
+            const int desk = place(predictions[i], -1);
+            if (desk < 0) ++omitted;
+            else if (outer && options.doubling && options.mood == Mood::full)
+                reinforcement.emplace_back(i, desk);
+        };
+        write(begin, true);
+        if (end - begin > 1) write(end - 1, true);
+        if (options.mood == Mood::thin && end - begin > 3) write(begin + (end - begin) / 2, false);
+        else for (auto i = begin + 1; i + 1 < end; ++i) write(i, false);
+        begin = end;
+    }
+    for (auto [index, desk] : reinforcement) place(predictions[index], desk);
+
+    std::vector<Part> parts;
+    for (auto& player : players)
+    {
+        auto& notes = player.part.notes;
+        if (!player.doubles.empty())
+        {
+            notes.insert(notes.end(), player.doubles.begin(), player.doubles.end());
+            sortNotes(notes);
+        }
+        if (!notes.empty()) parts.push_back(std::move(player.part));
+    }
+    return parts;
+}
 }
 
 bool supportsPlannerMood(Mood mood) noexcept { return paletteFor(mood) != std::end(palettes); }
 
-std::vector<Part> planMood(const std::vector<Note>& source, int quarter, Options options, bool chords)
+std::vector<Part> planMood(const std::vector<Note>& source, int quarter, Options options, bool chords, int* omitted)
 {
+    if (omitted) *omitted = 0;
     const auto palette = paletteFor(options.mood);
     if (palette == std::end(palettes) || source.empty() || source.size()>20000 || quarter<=0) return {};
     auto notes = source;
@@ -239,7 +358,24 @@ std::vector<Part> planMood(const std::vector<Note>& source, int quarter, Options
         n.start = rescale(n.start,quarter,modelQuarter);
         n.end = std::max(n.start+1,rescale(n.end,quarter,modelQuarter));
     }
-    sortNotes(notes);
+    std::vector<Note> originalTiming;
+    if (options.individualPlayers && !chords)
+    {
+        std::vector<std::pair<Note, Note>> timed;
+        for (std::size_t i = 0; i < notes.size(); ++i) timed.emplace_back(notes[i], source[i]);
+        std::sort(timed.begin(), timed.end(), [](const auto& a, const auto& b)
+        {
+            return std::tie(a.first.start, a.first.end, a.first.pitch, a.first.velocity)
+                 < std::tie(b.first.start, b.first.end, b.first.pitch, b.first.velocity);
+        });
+        notes.clear();
+        for (const auto& [normalized, original] : timed)
+        {
+            notes.push_back(normalized);
+            originalTiming.push_back(original);
+        }
+    }
+    else sortNotes(notes);
     const bool light = options.mood==Mood::thin || options.mood==Mood::chamber;
     auto voiced = notes;
     if (chords)
@@ -249,7 +385,34 @@ std::vector<Part> planMood(const std::vector<Note>& source, int quarter, Options
             voiced.insert(voiced.end(),part.notes.begin(),part.notes.end());
         sortNotes(voiced);
     }
-    auto predictions = predict(voiced,chords,light);
+    auto predictions = predict(voiced,chords,light,originalTiming);
+    if (options.individualPlayers)
+    {
+        if (chords)
+            for (auto& pred : predictions)
+            {
+                pred.note.start = rescale(pred.note.start, modelQuarter, quarter);
+                pred.note.end = std::max(pred.note.start + 1, rescale(pred.note.end, modelQuarter, quarter));
+            }
+        int dropped = 0;
+        auto parts = writePlayers(predictions, *palette, options, quarter, dropped);
+        if (omitted) *omitted = dropped;
+        if (options.counter)
+            for (const auto& part : arrange(source, quarter, {light ? Mood::pastoral : Mood::processional, false, true}))
+                if (part.voice == Voice::counter)
+                {
+                    Part answer {Voice::counter, 9, 0, 0, false, {}, false, 14, 1};
+                    for (auto note : part.notes)
+                    {
+                        if (!answer.notes.empty() && answer.notes.back().end > note.start) continue;
+                        note.pitch = voicedPitch(answer, note.pitch);
+                        note.velocity = std::clamp(note.velocity + part.velocityOffset, 1, 127);
+                        answer.notes.push_back(note);
+                    }
+                    if (!answer.notes.empty()) parts.push_back(std::move(answer));
+                }
+        return parts;
+    }
     auto parts = realizePlan(notes, modelQuarter, options, light, [&](const PlacePlannerNote& place)
     {
         placePredictions(predictions, *palette, options, place);
