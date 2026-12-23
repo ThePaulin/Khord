@@ -117,9 +117,11 @@ preview events through the existing MIDI path.
 
 Individual players uses the same background predictions with a separate
 assignment pass. Each mood reserves stable slots by instrument and player
-number. Assignments consider learned desk scores, playable octave
-placements, a preferred register, and recent melodic motion. The writer
-reserves the complete sounding interval on a player and places Full mood
-reinforcements after the principal notes. Player edits use separate
+number. The player and section writers share the desk score, which accounts
+for the mood's instrument shares, learned preferences, register and other
+notes in the same attack. The player writer also considers playable octave
+placements and recent melodic motion. It reserves the complete sounding
+interval on a player and balances Full mood reinforcements after placing
+the principal notes. Player edits use separate
 session banks. Preview routing starts in per-voice mode, and full-score
 MIDI export maps the player slots to the pitched channels.

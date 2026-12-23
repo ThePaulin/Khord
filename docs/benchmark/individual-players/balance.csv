@@ -1,0 +1,361 @@
+piece,input,mood,doubling,source_notes,before_omitted,before_desk_attacks,before_desk_time,before_family_time,before_intervals,after_omitted,after_desk_attacks,after_desk_time,after_family_time,after_intervals
+great-gate-piano,piano,Full,0,2486,0,0.203942,0.190597,0.136322,2486,0,0.004023,0.015915,0.005095,2486
+great-gate-piano,piano,Full,1,2486,0,0.183412,0.177189,0.071202,2486,0,0.026688,0.036159,0.014417,2486
+great-gate-piano,piano,Thin,0,2486,0,0.082995,0.109691,0.100386,1723,0,0.00058,0.016044,0.005006,1723
+great-gate-piano,piano,Dark,0,2486,0,0.14642,0.144384,0.066759,2486,0,0.000805,0.007444,0.003927,2486
+great-gate-piano,piano,Bright,0,2486,0,0.237329,0.285657,0.251128,2486,0,0.000402,0.00287,0.002455,2486
+great-gate-piano,piano,Airy,0,2486,0,0.189059,0.18353,0.138162,2486,0,0.000402,0.01461,0.01461,2486
+great-gate-piano,piano,Chamber,0,2486,0,0.140788,0.103135,0.028738,2486,0,0.0,0.014471,0.001331,2486
+great-gate-piano,piano,Processional brass,0,2486,0,0.109925,0.113438,0.0,2486,0,0.000512,0.014055,0.0,2486
+great-gate-piano,piano,Pastoral winds,0,2486,0,0.041432,0.072619,0.008155,2486,0,0.0,0.015367,0.012039,2486
+great-gate-piano,chords,Full,0,2088,0,0.272031,0.272031,0.117337,,0,0.000479,0.000479,0.000479,
+great-gate-piano,chords,Full,1,2088,0,0.150862,0.150862,0.106034,,0,0.001149,0.001149,0.000287,
+great-gate-piano,chords,Thin,0,2088,0,0.154215,0.154215,0.083812,,0,0.000479,0.000479,0.000479,
+great-gate-piano,chords,Dark,0,2088,0,0.217433,0.217433,0.134579,,0,0.000958,0.000958,0.000479,
+great-gate-piano,chords,Bright,0,2088,0,0.267241,0.267241,0.267241,,0,0.0,0.0,0.0,
+great-gate-piano,chords,Airy,0,2088,0,0.208333,0.208333,0.068966,,0,0.000479,0.000479,0.0,
+great-gate-piano,chords,Chamber,0,2088,0,0.20977,0.20977,0.058908,,0,0.000479,0.000479,0.0,
+great-gate-piano,chords,Processional brass,0,2088,0,0.064655,0.064655,0.0,,0,0.000479,0.000479,0.0,
+great-gate-piano,chords,Pastoral winds,0,2088,0,0.116858,0.116858,0.065613,,0,0.0,0.0,0.0,
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,piano,Full,0,923,135,0.162137,0.140582,0.101537,788,135,0.124183,0.095949,0.070792,788
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,piano,Full,1,923,135,0.132676,0.117743,0.091285,788,135,0.121573,0.093297,0.072848,788
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,piano,Thin,0,923,0,0.056769,0.049712,0.040635,229,0,0.008734,0.02365,0.001969,229
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,piano,Dark,0,923,135,0.118947,0.142271,0.112456,788,135,0.155749,0.160262,0.11478,788
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,piano,Bright,0,923,135,0.129348,0.095923,0.070813,788,135,0.097202,0.083323,0.049051,788
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,piano,Airy,0,923,135,0.077686,0.073931,0.027582,788,135,0.049767,0.068007,0.033837,788
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,piano,Chamber,0,923,135,0.053785,0.053418,0.003398,788,135,0.071302,0.067122,0.023086,788
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,piano,Processional brass,0,923,135,0.087815,0.117345,0.0,788,135,0.069958,0.113133,0.0,788
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,piano,Pastoral winds,0,923,135,0.076035,0.092039,0.073546,788,135,0.100146,0.118312,0.08646,788
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,chords,Full,0,300,0,0.306667,0.306667,0.09,,0,0.003333,0.003333,0.0,
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,chords,Full,1,300,0,0.18,0.18,0.08,,0,0.006,0.006,0.002,
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,chords,Thin,0,300,0,0.093333,0.093333,0.026667,,0,0.003333,0.003333,0.003333,
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,chords,Dark,0,300,0,0.213333,0.213333,0.15,,0,0.003333,0.003333,0.003333,
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,chords,Bright,0,300,0,0.25,0.25,0.236667,,0,0.003333,0.003333,0.003333,
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,chords,Airy,0,300,0,0.27,0.27,0.026667,,0,0.006667,0.006667,0.003333,
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,chords,Chamber,0,300,0,0.14,0.14,0.006667,,0,0.003333,0.003333,0.0,
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,chords,Processional brass,0,300,0,0.056667,0.056667,0.0,,0,0.003333,0.003333,0.0,
+Brahms_Symph4_iv(1-33)_ORCH+REDUC+piano,chords,Pastoral winds,0,300,0,0.206667,0.206667,0.083333,,0,0.003333,0.003333,0.0,
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,piano,Full,0,737,0,0.185889,0.170145,0.170145,737,0,0.004071,0.045138,0.018556,737
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,piano,Full,1,737,0,0.119356,0.113492,0.044952,737,0,0.031351,0.036148,0.001567,737
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,piano,Thin,0,737,0,0.172222,0.138663,0.045661,540,0,0.001852,0.013581,0.013581,540
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,piano,Dark,0,737,0,0.202042,0.163208,0.086996,737,0,0.000988,0.007725,0.002334,737
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,piano,Bright,0,737,0,0.427408,0.411882,0.348707,737,0,0.001357,0.023672,0.016487,737
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,piano,Airy,0,737,0,0.337856,0.325499,0.27149,737,0,0.0,0.040763,0.032004,737
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,piano,Chamber,0,737,0,0.100407,0.154989,0.022038,737,0,0.002714,0.025649,0.006725,737
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,piano,Processional brass,0,737,0,0.11225,0.07281,0.0,737,0,0.000988,0.034078,0.0,737
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,piano,Pastoral winds,0,737,0,0.176391,0.1963,0.036177,737,0,0.002714,0.026632,0.017264,737
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,chords,Full,0,240,0,0.291667,0.291667,0.216667,,0,0.004167,0.004167,0.004167,
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,chords,Full,1,240,0,0.1775,0.1775,0.1125,,0,0.01,0.01,0.005,
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,chords,Thin,0,240,0,0.158333,0.158333,0.129167,,0,0.0,0.0,0.0,
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,chords,Dark,0,240,0,0.183333,0.183333,0.095833,,0,0.004167,0.004167,0.004167,
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,chords,Bright,0,240,0,0.3,0.3,0.225,,0,0.004167,0.004167,0.004167,
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,chords,Airy,0,240,0,0.275,0.275,0.0,,0,0.008333,0.008333,0.004167,
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,chords,Chamber,0,240,0,0.195833,0.195833,0.0,,0,0.0,0.0,0.0,
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,chords,Processional brass,0,240,0,0.120833,0.120833,0.0,,0,0.004167,0.004167,0.0,
+Brahms_Symph3_iii(1-53)_ORCH+REDUC+sketch+piano,chords,Pastoral winds,0,240,0,0.141667,0.141667,0.054167,,0,0.004167,0.004167,0.0,
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,piano,Full,0,59,0,0.338983,0.304891,0.250925,59,0,0.016949,0.069297,0.041513,59
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,piano,Full,1,59,0,0.23301,0.224618,0.200206,59,0,0.038835,0.057647,0.030214,59
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,piano,Thin,0,59,0,0.084746,0.099425,0.045623,59,0,0.016949,0.003288,0.001726,59
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,piano,Dark,0,59,0,0.322034,0.336991,0.192725,59,0,0.0,0.015783,0.006453,59
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,piano,Bright,0,59,0,0.474576,0.429593,0.405919,59,0,0.0,0.03658,0.021126,59
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,piano,Airy,0,59,0,0.355932,0.323387,0.247472,59,0,0.033898,0.021332,0.004439,59
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,piano,Chamber,0,59,0,0.101695,0.109207,0.091697,59,0,0.033898,0.0194,0.010892,59
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,piano,Processional brass,0,59,0,0.237288,0.227579,0.0,59,0,0.0,0.030004,0.0,59
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,piano,Pastoral winds,0,59,0,0.338983,0.338677,0.041184,59,0,0.0,0.014057,0.006165,59
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,chords,Full,0,72,0,0.333333,0.333333,0.138889,,0,0.013889,0.013889,0.013889,
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,chords,Full,1,72,0,0.25,0.25,0.133333,,0,0.025,0.025,0.0,
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,chords,Thin,0,72,0,0.166667,0.166667,0.125,,0,0.0,0.0,0.0,
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,chords,Dark,0,72,0,0.305556,0.305556,0.263889,,0,0.0,0.0,0.0,
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,chords,Bright,0,72,0,0.347222,0.347222,0.291667,,0,0.027778,0.027778,0.013889,
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,chords,Airy,0,72,0,0.347222,0.347222,0.097222,,0,0.041667,0.041667,0.027778,
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,chords,Chamber,0,72,0,0.25,0.25,0.013889,,0,0.013889,0.013889,0.013889,
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,chords,Processional brass,0,72,0,0.138889,0.138889,0.0,,0,0.013889,0.013889,0.0,
+Haydn_Symph93_i(21-28)_ORCH+REDUC+piano,chords,Pastoral winds,0,72,0,0.25,0.25,0.027778,,0,0.013889,0.013889,0.0,
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,piano,Full,0,87,0,0.344828,0.352304,0.22314,87,0,0.011494,0.040883,0.010747,87
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,piano,Full,1,87,0,0.248,0.2604,0.103988,87,0,0.032,0.044956,0.017235,87
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,piano,Thin,0,87,0,0.140351,0.147895,0.101456,57,0,0.035088,0.032196,0.02314,57
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,piano,Dark,0,87,0,0.195402,0.204134,0.119008,87,0,0.0,0.000795,0.0,87
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,piano,Bright,0,87,0,0.505747,0.506989,0.497038,87,0,0.022989,0.043525,0.028854,87
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,piano,Airy,0,87,0,0.367816,0.353407,0.263049,87,0,0.045977,0.079689,0.028854,87
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,piano,Chamber,0,87,0,0.103448,0.09931,0.010157,87,0,0.0,0.014671,0.014671,87
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,piano,Processional brass,0,87,0,0.137931,0.14363,0.0,87,0,0.022989,0.039396,0.0,87
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,piano,Pastoral winds,0,87,0,0.344828,0.339019,0.004719,87,0,0.011494,0.024622,0.019698,87
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,chords,Full,0,93,0,0.516129,0.516129,0.139785,,0,0.0,0.0,0.0,
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,chords,Full,1,93,0,0.4,0.4,0.148387,,0,0.019355,0.019355,0.006452,
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,chords,Thin,0,93,0,0.139785,0.139785,0.021505,,0,0.010753,0.010753,0.0,
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,chords,Dark,0,93,0,0.053763,0.053763,0.021505,,0,0.010753,0.010753,0.010753,
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,chords,Bright,0,93,0,0.451613,0.451613,0.150538,,0,0.010753,0.010753,0.010753,
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,chords,Airy,0,93,0,0.430108,0.430108,0.010753,,0,0.021505,0.021505,0.021505,
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,chords,Chamber,0,93,0,0.16129,0.16129,0.075269,,0,0.0,0.0,0.0,
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,chords,Processional brass,0,93,0,0.290323,0.290323,0.0,,0,0.0,0.0,0.0,
+Berlioz_Fantastique_v_Choral(205-215)_Brass+piano,chords,Pastoral winds,0,93,0,0.408602,0.408602,0.064516,,0,0.010753,0.010753,0.010753,
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,piano,Full,0,104,0,0.375,0.425422,0.158714,104,0,0.038462,0.080014,0.052054,104
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,piano,Full,1,104,0,0.294444,0.261719,0.093907,104,0,0.066667,0.11983,0.06076,104
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,piano,Thin,0,104,0,0.215054,0.175972,0.045132,93,0,0.010753,0.03162,0.015216,93
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,piano,Dark,0,104,0,0.25,0.350991,0.255782,104,0,0.038462,0.120071,0.109715,104
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,piano,Bright,0,104,0,0.25,0.24148,0.20493,104,0,0.0,0.051007,0.039109,104
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,piano,Airy,0,104,0,0.192308,0.175968,0.10686,104,0,0.009615,0.07511,0.060404,104
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,piano,Chamber,0,104,0,0.269231,0.220239,0.020098,104,0,0.009615,0.059073,0.04957,104
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,piano,Processional brass,0,104,0,0.259615,0.243894,0.0,104,0,0.0,0.037828,0.0,104
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,piano,Pastoral winds,0,104,0,0.173077,0.134583,0.058302,104,0,0.009615,0.083055,0.035989,104
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,chords,Full,0,90,0,0.422222,0.422222,0.322222,,0,0.011111,0.011111,0.011111,
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,chords,Full,1,90,0,0.273333,0.273333,0.153333,,0,0.013333,0.013333,0.013333,
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,chords,Thin,0,90,0,0.177778,0.177778,0.177778,,0,0.011111,0.011111,0.0,
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,chords,Dark,0,90,0,0.233333,0.233333,0.177778,,0,0.0,0.0,0.0,
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,chords,Bright,0,90,0,0.244444,0.244444,0.166667,,0,0.011111,0.011111,0.011111,
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,chords,Airy,0,90,0,0.288889,0.288889,0.288889,,0,0.011111,0.011111,0.011111,
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,chords,Chamber,0,90,0,0.288889,0.288889,0.055556,,0,0.011111,0.011111,0.011111,
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,chords,Processional brass,0,90,0,0.088889,0.088889,0.0,,0,0.011111,0.011111,0.0,
+Haydn_Symph100_ii(1-56)_ORCH+REDUC+piano,chords,Pastoral winds,0,90,0,0.166667,0.166667,0.077778,,0,0.011111,0.011111,0.0,
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,piano,Full,0,113,0,0.309735,0.200481,0.155263,113,0,0.0,0.068542,0.045583,113
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,piano,Full,1,113,0,0.273196,0.164516,0.043373,113,0,0.025773,0.089314,0.067471,113
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,piano,Thin,0,113,0,0.112245,0.063338,0.007051,98,0,0.0,0.021829,0.019717,98
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,piano,Dark,0,113,0,0.336283,0.357663,0.204348,113,0,0.00885,0.055814,0.052678,113
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,piano,Bright,0,113,0,0.486726,0.449395,0.449395,113,0,0.0,0.042263,0.024456,113
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,piano,Airy,0,113,0,0.318584,0.380409,0.33851,113,0,0.00885,0.040346,0.028653,113
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,piano,Chamber,0,113,0,0.097345,0.146012,0.084614,113,0,0.0,0.040833,0.01922,113
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,piano,Processional brass,0,113,0,0.20354,0.196249,0.0,113,0,0.0,0.04537,0.0,113
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,piano,Pastoral winds,0,113,0,0.150442,0.108224,0.010004,113,0,0.0,0.056891,0.012806,113
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,chords,Full,0,75,0,0.306667,0.306667,0.253333,,0,0.013333,0.013333,0.013333,
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,chords,Full,1,75,0,0.176,0.176,0.12,,0,0.04,0.04,0.024,
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,chords,Thin,0,75,0,0.253333,0.253333,0.04,,0,0.013333,0.013333,0.013333,
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,chords,Dark,0,75,0,0.24,0.24,0.066667,,0,0.013333,0.013333,0.013333,
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,chords,Bright,0,75,0,0.266667,0.266667,0.173333,,0,0.0,0.0,0.0,
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,chords,Airy,0,75,0,0.213333,0.213333,0.013333,,0,0.04,0.04,0.026667,
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,chords,Chamber,0,75,0,0.36,0.36,0.066667,,0,0.0,0.0,0.0,
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,chords,Processional brass,0,75,0,0.053333,0.053333,0.0,,0,0.013333,0.013333,0.0,
+Haydn_Symph98_ii(1-10)_ORCH+REDUC+piano,chords,Pastoral winds,0,75,0,0.306667,0.306667,0.093333,,0,0.013333,0.013333,0.0,
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,piano,Full,0,484,0,0.144628,0.141078,0.032711,484,0,0.018595,0.050457,0.034632,484
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,piano,Full,1,484,0,0.162897,0.155795,0.11213,484,0,0.095579,0.095593,0.056102,484
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,piano,Thin,0,484,0,0.105882,0.052033,0.02209,340,0,0.002941,0.035753,0.035753,340
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,piano,Dark,0,484,0,0.100274,0.091099,0.089441,484,0,0.028134,0.056653,0.053642,484
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,piano,Bright,0,484,0,0.262397,0.273716,0.241192,484,0,0.002066,0.020035,0.007202,484
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,piano,Airy,0,484,0,0.148709,0.161499,0.071645,484,0,0.008295,0.035473,0.026992,484
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,piano,Chamber,0,484,0,0.064032,0.068144,0.012796,484,0,0.002806,0.048649,0.012463,484
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,piano,Processional brass,0,484,0,0.042863,0.037111,0.0,484,0,0.002889,0.049797,0.0,484
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,piano,Pastoral winds,0,484,0,0.080398,0.088332,0.019332,484,0,0.003961,0.021658,0.012157,484
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,chords,Full,0,324,0,0.243827,0.243827,0.12963,,0,0.0,0.0,0.0,
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,chords,Full,1,324,0,0.137037,0.137037,0.085185,,0,0.005556,0.005556,0.001852,
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,chords,Thin,0,324,0,0.166667,0.166667,0.166667,,0,0.0,0.0,0.0,
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,chords,Dark,0,324,0,0.219136,0.219136,0.166667,,0,0.006173,0.006173,0.003086,
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,chords,Bright,0,324,0,0.283951,0.283951,0.253086,,0,0.003086,0.003086,0.003086,
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,chords,Airy,0,324,0,0.228395,0.228395,0.12037,,0,0.009259,0.009259,0.006173,
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,chords,Chamber,0,324,0,0.169753,0.169753,0.033951,,0,0.003086,0.003086,0.0,
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,chords,Processional brass,0,324,0,0.135802,0.135802,0.0,,0,0.0,0.0,0.0,
+Haydn_Symph101_iv(1-28)_ORCH+REDUC+piano,chords,Pastoral winds,0,324,0,0.132716,0.132716,0.006173,,0,0.003086,0.003086,0.0,
+edvard-grieg-peer-gynt1-morning-mood-piano,piano,Full,0,1463,0,0.381408,0.227553,0.119417,1463,0,0.013671,0.075562,0.058944,1463
+edvard-grieg-peer-gynt1-morning-mood-piano,piano,Full,1,1463,0,0.290347,0.222005,0.099551,1463,0,0.075119,0.174032,0.089282,1463
+edvard-grieg-peer-gynt1-morning-mood-piano,piano,Thin,0,1463,0,0.228198,0.114746,0.001038,1376,0,0.010174,0.043408,0.018466,1376
+edvard-grieg-peer-gynt1-morning-mood-piano,piano,Dark,0,1463,0,0.226247,0.168313,0.048636,1463,0,0.016405,0.032998,0.025117,1463
+edvard-grieg-peer-gynt1-morning-mood-piano,piano,Bright,0,1463,0,0.289132,0.241534,0.241534,1463,0,0.006835,0.031044,0.012235,1463
+edvard-grieg-peer-gynt1-morning-mood-piano,piano,Airy,0,1463,0,0.185236,0.174931,0.174931,1463,0,0.021189,0.034653,0.033908,1463
+edvard-grieg-peer-gynt1-morning-mood-piano,piano,Chamber,0,1463,0,0.332878,0.151932,0.039026,1463,0,0.006152,0.033697,0.012933,1463
+edvard-grieg-peer-gynt1-morning-mood-piano,piano,Processional brass,0,1463,0,0.178401,0.115572,0.0,1463,0,0.008202,0.042815,0.0,1463
+edvard-grieg-peer-gynt1-morning-mood-piano,piano,Pastoral winds,0,1463,0,0.157895,0.047177,0.03002,1463,0,0.008886,0.044332,0.011194,1463
+edvard-grieg-peer-gynt1-morning-mood-piano,chords,Full,0,771,0,0.246433,0.246433,0.180285,,0,0.0,0.0,0.0,
+edvard-grieg-peer-gynt1-morning-mood-piano,chords,Full,1,771,0,0.161868,0.161868,0.13463,,0,0.001556,0.001556,0.000778,
+edvard-grieg-peer-gynt1-morning-mood-piano,chords,Thin,0,771,0,0.290532,0.290532,0.115435,,0,0.0,0.0,0.0,
+edvard-grieg-peer-gynt1-morning-mood-piano,chords,Dark,0,771,0,0.243839,0.243839,0.143969,,0,0.0,0.0,0.0,
+edvard-grieg-peer-gynt1-morning-mood-piano,chords,Bright,0,771,0,0.204929,0.204929,0.162127,,0,0.001297,0.001297,0.0,
+edvard-grieg-peer-gynt1-morning-mood-piano,chords,Airy,0,771,0,0.168612,0.168612,0.115435,,0,0.002594,0.002594,0.002594,
+edvard-grieg-peer-gynt1-morning-mood-piano,chords,Chamber,0,771,0,0.241245,0.241245,0.028534,,0,0.0,0.0,0.0,
+edvard-grieg-peer-gynt1-morning-mood-piano,chords,Processional brass,0,771,0,0.027237,0.027237,0.0,,0,0.002594,0.002594,0.0,
+edvard-grieg-peer-gynt1-morning-mood-piano,chords,Pastoral winds,0,771,0,0.181582,0.181582,0.083009,,0,0.001297,0.001297,0.0,
+mahler2,piano,Full,0,291,0,0.216495,0.193612,0.065201,291,0,0.037801,0.067266,0.055358,291
+mahler2,piano,Full,1,291,0,0.155695,0.146609,0.078391,291,0,0.079591,0.118075,0.086839,291
+mahler2,piano,Thin,0,291,0,0.147619,0.148629,0.104139,210,0,0.004762,0.053711,0.005013,210
+mahler2,piano,Dark,0,291,0,0.109966,0.108045,0.053622,291,0,0.099656,0.050111,0.012174,291
+mahler2,piano,Bright,0,291,0,0.353952,0.398414,0.383432,291,0,0.003436,0.08115,0.056919,291
+mahler2,piano,Airy,0,291,0,0.19244,0.283176,0.245975,291,0,0.013746,0.018233,0.014705,291
+mahler2,piano,Chamber,0,291,0,0.082474,0.077141,0.039871,291,0,0.017182,0.010806,0.006615,291
+mahler2,piano,Processional brass,0,291,0,0.147766,0.133503,0.0,291,0,0.003436,0.022143,0.0,291
+mahler2,piano,Pastoral winds,0,291,0,0.151203,0.183824,0.057053,291,0,0.006873,0.032395,0.00681,291
+mahler2,chords,Full,0,387,0,0.281654,0.281654,0.193798,,0,0.002584,0.002584,0.0,
+mahler2,chords,Full,1,387,0,0.168992,0.168992,0.065116,,0,0.004651,0.004651,0.00155,
+mahler2,chords,Thin,0,387,0,0.072351,0.072351,0.046512,,0,0.002584,0.002584,0.0,
+mahler2,chords,Dark,0,387,0,0.183463,0.183463,0.165375,,0,0.002584,0.002584,0.002584,
+mahler2,chords,Bright,0,387,0,0.242894,0.242894,0.229974,,0,0.0,0.0,0.0,
+mahler2,chords,Airy,0,387,0,0.196382,0.196382,0.015504,,0,0.007752,0.007752,0.002584,
+mahler2,chords,Chamber,0,387,0,0.204134,0.204134,0.067183,,0,0.002584,0.002584,0.0,
+mahler2,chords,Processional brass,0,387,0,0.095607,0.095607,0.0,,0,0.002584,0.002584,0.0,
+mahler2,chords,Pastoral winds,0,387,0,0.178295,0.178295,0.03876,,0,0.002584,0.002584,0.002584,
+nocturnes_1_nuages,piano,Full,0,3439,0,0.154987,0.133105,0.092161,3439,0,0.000582,0.031346,0.02085,3439
+nocturnes_1_nuages,piano,Full,1,3439,0,0.101857,0.137022,0.062542,3439,0,0.000939,0.07405,0.036273,3439
+nocturnes_1_nuages,piano,Thin,0,3439,0,0.244327,0.046366,0.0128,2468,0,0.0,0.027632,0.001229,2468
+nocturnes_1_nuages,piano,Dark,0,3439,0,0.131427,0.087073,0.064879,3439,0,6e-06,0.054407,0.038491,3439
+nocturnes_1_nuages,piano,Bright,0,3439,0,0.391102,0.261665,0.229723,3439,0,0.000291,0.025617,0.019639,3439
+nocturnes_1_nuages,piano,Airy,0,3439,0,0.344525,0.178158,0.154985,3439,0,0.000363,0.024344,0.006352,3439
+nocturnes_1_nuages,piano,Chamber,0,3439,0,0.187189,0.052935,0.050541,3439,0,0.000487,0.03341,0.001448,3439
+nocturnes_1_nuages,piano,Processional brass,0,3439,0,0.129687,0.056255,0.0,3439,0,5e-06,0.022796,0.0,3439
+nocturnes_1_nuages,piano,Pastoral winds,0,3439,0,0.139443,0.044698,0.003685,3439,0,0.000238,0.021841,0.011519,3439
+nocturnes_1_nuages,chords,Full,0,1821,0,0.163097,0.163097,0.09006,,0,0.000549,0.000549,0.000549,
+nocturnes_1_nuages,chords,Full,1,1821,0,0.114333,0.114333,0.066557,,0,0.000659,0.000659,0.000329,
+nocturnes_1_nuages,chords,Thin,0,1821,0,0.149918,0.149918,0.108182,,0,0.0,0.0,0.0,
+nocturnes_1_nuages,chords,Dark,0,1821,0,0.18726,0.18726,0.130148,,0,0.000549,0.000549,0.000549,
+nocturnes_1_nuages,chords,Bright,0,1821,0,0.265239,0.265239,0.265239,,0,0.000549,0.000549,0.000549,
+nocturnes_1_nuages,chords,Airy,0,1821,0,0.247117,0.247117,0.056013,,0,0.000549,0.000549,0.0,
+nocturnes_1_nuages,chords,Chamber,0,1821,0,0.188358,0.188358,0.01263,,0,0.000549,0.000549,0.000549,
+nocturnes_1_nuages,chords,Processional brass,0,1821,0,0.114772,0.114772,0.0,,0,0.000549,0.000549,0.0,
+nocturnes_1_nuages,chords,Pastoral winds,0,1821,0,0.102691,0.102691,0.017573,,0,0.000549,0.000549,0.000549,
+Orfeo ed Euridice (18),piano,Full,0,1476,0,0.337398,0.319688,0.22548,1476,0,0.000678,0.022377,0.005877,1476
+Orfeo ed Euridice (18),piano,Full,1,1476,0,0.221031,0.215635,0.083825,1476,0,0.007423,0.022129,0.009668,1476
+Orfeo ed Euridice (18),piano,Thin,0,1476,0,0.088658,0.092479,0.069592,1252,0,0.000799,0.015246,0.012614,1252
+Orfeo ed Euridice (18),piano,Dark,0,1476,0,0.275068,0.281824,0.143405,1476,0,0.0,0.010033,0.003111,1476
+Orfeo ed Euridice (18),piano,Bright,0,1476,0,0.292005,0.275442,0.272017,1476,0,0.000678,0.011315,0.006563,1476
+Orfeo ed Euridice (18),piano,Airy,0,1476,0,0.216802,0.203384,0.203384,1476,0,0.0,0.007966,0.002133,1476
+Orfeo ed Euridice (18),piano,Chamber,0,1476,0,0.096883,0.093278,0.000758,1476,0,0.000678,0.013427,0.008178,1476
+Orfeo ed Euridice (18),piano,Processional brass,0,1476,0,0.141599,0.150146,0.0,1476,0,0.001355,0.013442,0.0,1476
+Orfeo ed Euridice (18),piano,Pastoral winds,0,1476,0,0.03523,0.042164,0.009099,1476,0,0.000678,0.017761,0.005334,1476
+Orfeo ed Euridice (18),chords,Full,0,825,0,0.283636,0.283636,0.226667,,0,0.001212,0.001212,0.001212,
+Orfeo ed Euridice (18),chords,Full,1,825,0,0.210909,0.210909,0.090182,,0,0.001455,0.001455,0.000727,
+Orfeo ed Euridice (18),chords,Thin,0,825,0,0.115152,0.115152,0.115152,,0,0.0,0.0,0.0,
+Orfeo ed Euridice (18),chords,Dark,0,825,0,0.16,0.16,0.117576,,0,0.001212,0.001212,0.001212,
+Orfeo ed Euridice (18),chords,Bright,0,825,0,0.209697,0.209697,0.149091,,0,0.001212,0.001212,0.001212,
+Orfeo ed Euridice (18),chords,Airy,0,825,0,0.241212,0.241212,0.075152,,0,0.002424,0.002424,0.002424,
+Orfeo ed Euridice (18),chords,Chamber,0,825,0,0.241212,0.241212,0.059394,,0,0.002424,0.002424,0.0,
+Orfeo ed Euridice (18),chords,Processional brass,0,825,0,0.169697,0.169697,0.0,,0,0.0,0.0,0.0,
+Orfeo ed Euridice (18),chords,Pastoral winds,0,825,0,0.141818,0.141818,0.015758,,0,0.001212,0.001212,0.0,
+mahler_adagietto,piano,Full,0,499,0,0.218437,0.218651,0.210522,499,0,0.006012,0.064163,0.050403,499
+mahler_adagietto,piano,Full,1,499,0,0.134807,0.136507,0.100838,499,0,0.01105,0.091085,0.059011,499
+mahler_adagietto,piano,Thin,0,499,0,0.136564,0.150428,0.035865,454,0,0.0,0.02492,0.006667,454
+mahler_adagietto,piano,Dark,0,499,0,0.216433,0.22337,0.145864,499,0,0.0,0.035699,0.016174,499
+mahler_adagietto,piano,Bright,0,499,0,0.47495,0.497216,0.467993,499,0,0.0,0.065022,0.007855,499
+mahler_adagietto,piano,Airy,0,499,0,0.408818,0.372915,0.333495,499,0,0.002004,0.067321,0.008286,499
+mahler_adagietto,piano,Chamber,0,499,0,0.12024,0.179147,0.077196,499,0,0.0,0.016239,0.007762,499
+mahler_adagietto,piano,Processional brass,0,499,0,0.058116,0.125195,0.0,499,0,0.002004,0.049642,0.0,499
+mahler_adagietto,piano,Pastoral winds,0,499,0,0.170341,0.146736,0.023913,499,0,0.0,0.047843,0.01814,499
+mahler_adagietto,chords,Full,0,456,0,0.346491,0.346491,0.111842,,0,0.004386,0.004386,0.002193,
+mahler_adagietto,chords,Full,1,456,0,0.259211,0.259211,0.069737,,0,0.003947,0.003947,0.001316,
+mahler_adagietto,chords,Thin,0,456,0,0.14693,0.14693,0.076754,,0,0.0,0.0,0.0,
+mahler_adagietto,chords,Dark,0,456,0,0.14693,0.14693,0.048246,,0,0.002193,0.002193,0.002193,
+mahler_adagietto,chords,Bright,0,456,0,0.138158,0.138158,0.109649,,0,0.002193,0.002193,0.002193,
+mahler_adagietto,chords,Airy,0,456,0,0.258772,0.258772,0.024123,,0,0.004386,0.004386,0.002193,
+mahler_adagietto,chords,Chamber,0,456,0,0.269737,0.269737,0.072368,,0,0.0,0.0,0.0,
+mahler_adagietto,chords,Processional brass,0,456,0,0.192982,0.192982,0.0,,0,0.002193,0.002193,0.0,
+mahler_adagietto,chords,Pastoral winds,0,456,0,0.232456,0.232456,0.109649,,0,0.002193,0.002193,0.0,
+Chaconne in A minor (2),piano,Full,0,302,0,0.337748,0.331844,0.281802,302,0,0.003311,0.056364,0.044326,302
+Chaconne in A minor (2),piano,Full,1,302,0,0.151786,0.150021,0.023702,302,0,0.007143,0.038396,0.017731,302
+Chaconne in A minor (2),piano,Thin,0,302,0,0.137584,0.122373,0.048194,298,0,0.0,0.026509,0.01625,298
+Chaconne in A minor (2),piano,Dark,0,302,0,0.304636,0.355127,0.122649,302,0,0.0,0.062289,0.011035,302
+Chaconne in A minor (2),piano,Bright,0,302,0,0.496689,0.474806,0.474806,302,0,0.0,0.081151,0.055862,302
+Chaconne in A minor (2),piano,Airy,0,302,0,0.47351,0.377177,0.377177,302,0,0.006623,0.067611,0.067611,302
+Chaconne in A minor (2),piano,Chamber,0,302,0,0.135762,0.16018,0.074681,302,0,0.0,0.015087,0.00246,302
+Chaconne in A minor (2),piano,Processional brass,0,302,0,0.102649,0.156776,0.0,302,0,0.0,0.001386,0.0,302
+Chaconne in A minor (2),piano,Pastoral winds,0,302,0,0.165563,0.177557,0.144308,302,0,0.0,0.012492,0.011706,302
+Chaconne in A minor (2),chords,Full,0,297,0,0.306397,0.306397,0.087542,,0,0.0,0.0,0.0,
+Chaconne in A minor (2),chords,Full,1,297,0,0.153535,0.153535,0.088889,,0,0.008081,0.008081,0.006061,
+Chaconne in A minor (2),chords,Thin,0,297,0,0.225589,0.225589,0.097643,,0,0.0,0.0,0.0,
+Chaconne in A minor (2),chords,Dark,0,297,0,0.353535,0.353535,0.161616,,0,0.003367,0.003367,0.003367,
+Chaconne in A minor (2),chords,Bright,0,297,0,0.252525,0.252525,0.252525,,0,0.003367,0.003367,0.0,
+Chaconne in A minor (2),chords,Airy,0,297,0,0.340067,0.340067,0.03367,,0,0.010101,0.010101,0.006734,
+Chaconne in A minor (2),chords,Chamber,0,297,0,0.215488,0.215488,0.057239,,0,0.0,0.0,0.0,
+Chaconne in A minor (2),chords,Processional brass,0,297,0,0.124579,0.124579,0.0,,0,0.003367,0.003367,0.0,
+Chaconne in A minor (2),chords,Pastoral winds,0,297,0,0.185185,0.185185,0.097643,,0,0.0,0.0,0.0,
+Ach Gott und Herr (2),piano,Full,0,570,0,0.475439,0.393744,0.285473,570,0,0.003509,0.07809,0.016255,570
+Ach Gott und Herr (2),piano,Full,1,570,0,0.290614,0.235109,0.119815,570,0,0.005415,0.059003,0.047655,570
+Ach Gott und Herr (2),piano,Thin,0,570,0,0.198944,0.156516,0.034756,568,0,0.0,0.014089,0.000766,568
+Ach Gott und Herr (2),piano,Dark,0,570,0,0.336842,0.414431,0.179797,570,0,0.007018,0.02011,0.010655,570
+Ach Gott und Herr (2),piano,Bright,0,570,0,0.498246,0.459694,0.459694,570,0,0.001754,0.056453,0.017833,570
+Ach Gott und Herr (2),piano,Airy,0,570,0,0.326316,0.306152,0.306152,570,0,0.0,0.036148,0.032513,570
+Ach Gott und Herr (2),piano,Chamber,0,570,0,0.233333,0.17951,0.063386,570,0,0.0,0.041043,0.015549,570
+Ach Gott und Herr (2),piano,Processional brass,0,570,0,0.292982,0.336638,0.0,570,0,0.001754,0.023536,0.0,570
+Ach Gott und Herr (2),piano,Pastoral winds,0,570,0,0.280702,0.245678,0.014826,570,0,0.0,0.038822,0.022108,570
+Ach Gott und Herr (2),chords,Full,0,420,0,0.302381,0.302381,0.147619,,0,0.002381,0.002381,0.0,
+Ach Gott und Herr (2),chords,Full,1,420,0,0.181429,0.181429,0.064286,,0,0.002857,0.002857,0.002857,
+Ach Gott und Herr (2),chords,Thin,0,420,0,0.088095,0.088095,0.011905,,0,0.002381,0.002381,0.0,
+Ach Gott und Herr (2),chords,Dark,0,420,0,0.171429,0.171429,0.128571,,0,0.002381,0.002381,0.002381,
+Ach Gott und Herr (2),chords,Bright,0,420,0,0.285714,0.285714,0.257143,,0,0.002381,0.002381,0.002381,
+Ach Gott und Herr (2),chords,Airy,0,420,0,0.32381,0.32381,0.028571,,0,0.0,0.0,0.0,
+Ach Gott und Herr (2),chords,Chamber,0,420,0,0.197619,0.197619,0.061905,,0,0.0,0.0,0.0,
+Ach Gott und Herr (2),chords,Processional brass,0,420,0,0.207143,0.207143,0.0,,0,0.002381,0.002381,0.0,
+Ach Gott und Herr (2),chords,Pastoral winds,0,420,0,0.138095,0.138095,0.107143,,0,0.002381,0.002381,0.0,
+"In dulci jubilo, LV 34 (4)",piano,Full,0,383,0,0.365535,0.318333,0.293333,383,0,0.002611,0.016667,0.008333,383
+"In dulci jubilo, LV 34 (4)",piano,Full,1,383,0,0.205021,0.204969,0.140195,383,0,0.006974,0.029281,0.016859,383
+"In dulci jubilo, LV 34 (4)",piano,Thin,0,383,0,0.211488,0.085,0.001667,383,0,0.002611,0.046667,0.025,383
+"In dulci jubilo, LV 34 (4)",piano,Dark,0,383,0,0.261097,0.245562,0.148645,383,0,0.0,0.052206,0.041163,383
+"In dulci jubilo, LV 34 (4)",piano,Bright,0,383,0,0.532637,0.491667,0.455,383,0,0.0,0.026667,0.023333,383
+"In dulci jubilo, LV 34 (4)",piano,Airy,0,383,0,0.389034,0.308333,0.253333,383,0,0.002611,0.033333,0.026667,383
+"In dulci jubilo, LV 34 (4)",piano,Chamber,0,383,0,0.26893,0.191667,0.076667,383,0,0.005222,0.055,0.0,383
+"In dulci jubilo, LV 34 (4)",piano,Processional brass,0,383,0,0.10705,0.115,0.0,383,0,0.002611,0.068333,0.0,383
+"In dulci jubilo, LV 34 (4)",piano,Pastoral winds,0,383,0,0.342037,0.28431,0.033445,383,0,0.0,0.02968,0.000111,383
+"In dulci jubilo, LV 34 (4)",chords,Full,0,618,0,0.294498,0.294498,0.176375,,0,0.003236,0.003236,0.001618,
+"In dulci jubilo, LV 34 (4)",chords,Full,1,618,0,0.168932,0.168932,0.097087,,0,0.002913,0.002913,0.0,
+"In dulci jubilo, LV 34 (4)",chords,Thin,0,618,0,0.113269,0.113269,0.067961,,0,0.001618,0.001618,0.001618,
+"In dulci jubilo, LV 34 (4)",chords,Dark,0,618,0,0.242718,0.242718,0.205502,,0,0.0,0.0,0.0,
+"In dulci jubilo, LV 34 (4)",chords,Bright,0,618,0,0.257282,0.257282,0.21521,,0,0.001618,0.001618,0.001618,
+"In dulci jubilo, LV 34 (4)",chords,Airy,0,618,0,0.197411,0.197411,0.139159,,0,0.001618,0.001618,0.001618,
+"In dulci jubilo, LV 34 (4)",chords,Chamber,0,618,0,0.281553,0.281553,0.080906,,0,0.003236,0.003236,0.001618,
+"In dulci jubilo, LV 34 (4)",chords,Processional brass,0,618,0,0.108414,0.108414,0.0,,0,0.003236,0.003236,0.0,
+"In dulci jubilo, LV 34 (4)",chords,Pastoral winds,0,618,0,0.171521,0.171521,0.02589,,0,0.001618,0.001618,0.0,
+Fantasia secunda (8),piano,Full,0,681,0,0.380323,0.386861,0.260699,681,0,0.001468,0.040279,0.023209,681
+Fantasia secunda (8),piano,Full,1,681,0,0.216495,0.19066,0.109714,681,0,0.005551,0.018415,0.01658,681
+Fantasia secunda (8),piano,Thin,0,681,0,0.167407,0.182064,0.030543,675,0,0.0,0.01485,0.001338,675
+Fantasia secunda (8),piano,Dark,0,681,0,0.28047,0.265842,0.106181,681,0,0.001468,0.008694,0.002889,681
+Fantasia secunda (8),piano,Bright,0,681,0,0.531571,0.589477,0.479792,681,0,0.0,0.03398,0.029978,681
+Fantasia secunda (8),piano,Airy,0,681,0,0.343612,0.329837,0.253297,681,0,0.001468,0.01777,0.01222,681
+Fantasia secunda (8),piano,Chamber,0,681,0,0.146843,0.188973,0.056127,681,0,0.001468,0.019027,0.008426,681
+Fantasia secunda (8),piano,Processional brass,0,681,0,0.160059,0.179473,0.0,681,0,0.0,0.018212,0.0,681
+Fantasia secunda (8),piano,Pastoral winds,0,681,0,0.298091,0.31469,0.066801,681,0,0.001468,0.017367,0.001015,681
+Fantasia secunda (8),chords,Full,0,948,0,0.312236,0.312236,0.172996,,0,0.0,0.0,0.0,
+Fantasia secunda (8),chords,Full,1,948,0,0.186076,0.186076,0.105063,,0,0.001266,0.001266,0.000633,
+Fantasia secunda (8),chords,Thin,0,948,0,0.163502,0.163502,0.079114,,0,0.001055,0.001055,0.001055,
+Fantasia secunda (8),chords,Dark,0,948,0,0.222574,0.222574,0.174051,,0,0.0,0.0,0.0,
+Fantasia secunda (8),chords,Bright,0,948,0,0.278481,0.278481,0.243671,,0,0.001055,0.001055,0.001055,
+Fantasia secunda (8),chords,Airy,0,948,0,0.262658,0.262658,0.080169,,0,0.00211,0.00211,0.00211,
+Fantasia secunda (8),chords,Chamber,0,948,0,0.194093,0.194093,0.007384,,0,0.0,0.0,0.0,
+Fantasia secunda (8),chords,Processional brass,0,948,0,0.118143,0.118143,0.0,,0,0.00211,0.00211,0.0,
+Fantasia secunda (8),chords,Pastoral winds,0,948,0,0.175105,0.175105,0.052743,,0,0.001055,0.001055,0.0,
+chorale-preludes_buxwv-224,piano,Full,0,333,0,0.351351,0.326645,0.273964,333,0,0.006006,0.038638,0.014164,333
+chorale-preludes_buxwv-224,piano,Full,1,333,0,0.243863,0.232182,0.109142,333,0,0.018003,0.074201,0.016411,333
+chorale-preludes_buxwv-224,piano,Thin,0,333,0,0.111111,0.089943,0.046132,315,0,0.006349,0.039427,0.005716,315
+chorale-preludes_buxwv-224,piano,Dark,0,333,0,0.246246,0.234231,0.107954,333,0,0.015015,0.024047,0.015381,333
+chorale-preludes_buxwv-224,piano,Bright,0,333,0,0.498498,0.534117,0.50198,333,0,0.003003,0.040072,0.032607,333
+chorale-preludes_buxwv-224,piano,Airy,0,333,0,0.288288,0.316785,0.27314,333,0,0.0,0.022246,0.018141,333
+chorale-preludes_buxwv-224,piano,Chamber,0,333,0,0.132132,0.153922,0.070047,333,0,0.0,0.030147,0.003564,333
+chorale-preludes_buxwv-224,piano,Processional brass,0,333,0,0.201201,0.133993,0.0,333,0,0.0,0.048963,0.0,333
+chorale-preludes_buxwv-224,piano,Pastoral winds,0,333,0,0.288288,0.30224,0.073856,333,0,0.003003,0.029821,0.00071,333
+chorale-preludes_buxwv-224,chords,Full,0,645,0,0.234109,0.234109,0.055814,,0,0.00155,0.00155,0.00155,
+chorale-preludes_buxwv-224,chords,Full,1,645,0,0.134884,0.134884,0.070698,,0,0.00186,0.00186,0.00093,
+chorale-preludes_buxwv-224,chords,Thin,0,645,0,0.12093,0.12093,0.12093,,0,0.003101,0.003101,0.00155,
+chorale-preludes_buxwv-224,chords,Dark,0,645,0,0.235659,0.235659,0.187597,,0,0.0,0.0,0.0,
+chorale-preludes_buxwv-224,chords,Bright,0,645,0,0.28062,0.28062,0.269767,,0,0.0,0.0,0.0,
+chorale-preludes_buxwv-224,chords,Airy,0,645,0,0.218605,0.218605,0.072868,,0,0.00155,0.00155,0.0,
+chorale-preludes_buxwv-224,chords,Chamber,0,645,0,0.189147,0.189147,0.013953,,0,0.003101,0.003101,0.00155,
+chorale-preludes_buxwv-224,chords,Processional brass,0,645,0,0.083721,0.083721,0.0,,0,0.00155,0.00155,0.0,
+chorale-preludes_buxwv-224,chords,Pastoral winds,0,645,0,0.181395,0.181395,0.048062,,0,0.00155,0.00155,0.0,
+Canite Tuba (6),piano,Full,0,527,0,0.358634,0.344837,0.245322,527,0,0.001898,0.034713,0.009268,527
+Canite Tuba (6),piano,Full,1,527,0,0.195789,0.194797,0.084998,527,0,0.007368,0.032159,0.016332,527
+Canite Tuba (6),piano,Thin,0,527,0,0.162745,0.14277,0.016132,510,0,0.001961,0.037568,0.029641,510
+Canite Tuba (6),piano,Dark,0,527,0,0.271347,0.270055,0.087429,527,0,0.0,0.023767,0.008687,527
+Canite Tuba (6),piano,Bright,0,527,0,0.497154,0.487208,0.487208,527,0,0.0,0.020365,0.015917,527
+Canite Tuba (6),piano,Airy,0,527,0,0.330171,0.306312,0.306312,527,0,0.005693,0.014436,0.014436,527
+Canite Tuba (6),piano,Chamber,0,527,0,0.170778,0.142077,0.050234,527,0,0.0,0.011934,0.008943,527
+Canite Tuba (6),piano,Processional brass,0,527,0,0.172676,0.158963,0.0,527,0,0.0,0.025466,0.0,527
+Canite Tuba (6),piano,Pastoral winds,0,527,0,0.204934,0.208188,0.04237,527,0,0.001898,0.019431,0.006798,527
+Canite Tuba (6),chords,Full,0,366,0,0.297814,0.297814,0.229508,,0,0.002732,0.002732,0.0,
+Canite Tuba (6),chords,Full,1,366,0,0.172131,0.172131,0.091803,,0,0.006557,0.006557,0.003279,
+Canite Tuba (6),chords,Thin,0,366,0,0.153005,0.153005,0.125683,,0,0.002732,0.002732,0.0,
+Canite Tuba (6),chords,Dark,0,366,0,0.177596,0.177596,0.098361,,0,0.002732,0.002732,0.002732,
+Canite Tuba (6),chords,Bright,0,366,0,0.199454,0.199454,0.161202,,0,0.002732,0.002732,0.002732,
+Canite Tuba (6),chords,Airy,0,366,0,0.273224,0.273224,0.092896,,0,0.002732,0.002732,0.0,
+Canite Tuba (6),chords,Chamber,0,366,0,0.196721,0.196721,0.0,,0,0.0,0.0,0.0,
+Canite Tuba (6),chords,Processional brass,0,366,0,0.090164,0.090164,0.0,,0,0.002732,0.002732,0.0,
+Canite Tuba (6),chords,Pastoral winds,0,366,0,0.139344,0.139344,0.071038,,0,0.002732,0.002732,0.002732,
+Il vagh'e dolce sguardo (2),piano,Full,0,383,0,0.381201,0.370787,0.168762,383,0,0.005222,0.022388,0.014838,383
+Il vagh'e dolce sguardo (2),piano,Full,1,383,0,0.196594,0.194328,0.098749,383,0,0.00774,0.019452,0.008818,383
+Il vagh'e dolce sguardo (2),piano,Thin,0,383,0,0.155882,0.145933,0.012726,340,0,0.002941,0.020675,0.001542,340
+Il vagh'e dolce sguardo (2),piano,Dark,0,383,0,0.250653,0.230176,0.102351,383,0,0.002611,0.023685,0.012113,383
+Il vagh'e dolce sguardo (2),piano,Bright,0,383,0,0.610966,0.614979,0.507484,383,0,0.002611,0.025957,0.015825,383
+Il vagh'e dolce sguardo (2),piano,Airy,0,383,0,0.389034,0.400975,0.271067,383,0,0.002611,0.015616,0.006641,383
+Il vagh'e dolce sguardo (2),piano,Chamber,0,383,0,0.190601,0.214773,0.058391,383,0,0.0,0.008134,0.002278,383
+Il vagh'e dolce sguardo (2),piano,Processional brass,0,383,0,0.198433,0.202646,0.0,383,0,0.0,0.00233,0.0,383
+Il vagh'e dolce sguardo (2),piano,Pastoral winds,0,383,0,0.321149,0.294966,0.068454,383,0,0.0,0.027766,0.007949,383
+Il vagh'e dolce sguardo (2),chords,Full,0,204,0,0.22549,0.22549,0.171569,,0,0.0,0.0,0.0,
+Il vagh'e dolce sguardo (2),chords,Full,1,204,0,0.152941,0.152941,0.094118,,0,0.005882,0.005882,0.002941,
+Il vagh'e dolce sguardo (2),chords,Thin,0,204,0,0.166667,0.166667,0.156863,,0,0.004902,0.004902,0.004902,
+Il vagh'e dolce sguardo (2),chords,Dark,0,204,0,0.181373,0.181373,0.083333,,0,0.0,0.0,0.0,
+Il vagh'e dolce sguardo (2),chords,Bright,0,204,0,0.22549,0.22549,0.181373,,0,0.004902,0.004902,0.004902,
+Il vagh'e dolce sguardo (2),chords,Airy,0,204,0,0.294118,0.294118,0.044118,,0,0.009804,0.009804,0.004902,
+Il vagh'e dolce sguardo (2),chords,Chamber,0,204,0,0.230392,0.230392,0.083333,,0,0.004902,0.004902,0.004902,
+Il vagh'e dolce sguardo (2),chords,Processional brass,0,204,0,0.073529,0.073529,0.0,,0,0.009804,0.009804,0.0,
+Il vagh'e dolce sguardo (2),chords,Pastoral winds,0,204,0,0.176471,0.176471,0.053922,,0,0.004902,0.004902,0.004902,

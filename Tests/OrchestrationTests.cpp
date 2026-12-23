@@ -3,6 +3,7 @@
 #include "TestSupport.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <tuple>
 
 using namespace khord::orchestration;
@@ -78,6 +79,28 @@ static void checkIndividualPlayers()
     for (const int quarter : {96, 960})
         for (const bool chords : {false, true})
             checkParts(planMood(source, quarter, {Mood::full, true, true, true}, chords));
+}
+
+static void checkIndividualPlayerBalance()
+{
+    std::vector<Note> chords;
+    for (int start = 0; start < 40 * 384; start += 384)
+        for (int pitch : {48, 60, 64, 67})
+            chords.push_back({start, start + 320, pitch, 85});
+
+    const auto countByInstrument = [](const std::vector<Part>& parts)
+    {
+        std::array<int, instruments.size()> counts {};
+        for (const auto& part : parts) counts[part.instrument] += static_cast<int>(part.notes.size());
+        return counts;
+    };
+    int omitted = 0;
+    const auto sections = countByInstrument(planMood(chords, 384, {Mood::bright, false, false}, false));
+    const auto players = countByInstrument(planMood(chords, 384, {Mood::bright, false, false, true}, false, &omitted));
+    CHECK(omitted == 0);
+    // The previous player scorer assigned the entire passage to strings.
+    for (std::size_t i = 0; i < instruments.size(); ++i)
+        CHECK(std::abs(players[i] - sections[i]) <= 2);
 }
 
 static const Part& findVoice(const std::vector<Part>& parts, Voice voice, bool doubling = false)
@@ -391,6 +414,7 @@ int main()
     checkConcertVoicings();
     checkPlannerPreservesAttacks();
     checkIndividualPlayers();
+    checkIndividualPlayerBalance();
     const std::vector<Note> sketch {
         {0, 440, 72, 92}, {0, 480, 64, 82}, {0, 480, 60, 78}, {0, 480, 48, 88},
         {480, 960, 76, 96}, {480, 960, 65, 79}, {480, 960, 62, 81}, {480, 960, 50, 84}

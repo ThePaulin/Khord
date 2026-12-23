@@ -157,18 +157,54 @@ std::vector<Prediction> predict(const std::vector<Note>& notes, bool chords, boo
     return result;
 }
 
+struct DeskBalance
+{
+    explicit DeskBalance(const Palette& palette)
+    {
+        for (const auto colour : palette.colours) total += colour.weight;
+    }
+
+    double score(const Prediction& pred, Colour colour, int pitch) const
+    {
+        const double deficit = static_cast<double>(colour.weight)/total*(placed+1)-used[colour.desk];
+        return std::min(2.,deficit)*.7 + 2*pred.prior[colour.desk]
+            - std::abs(colour.center-pitch)/10. - occupied[colour.desk]*2;
+    }
+
+    void record(int desk)
+    {
+        occupied[desk] = true;
+        ++used[desk];
+        ++placed;
+    }
+
+    std::array<bool, patches.size()> occupied {};
+    std::array<int, patches.size()> used {};
+    int total = 0;
+    int placed = 0;
+};
+
+int deskPitch(const Prediction& pred, Colour colour, Mood mood)
+{
+    const auto& inst = instruments[patches[colour.desk]];
+    double target = .65*pred.note.pitch+.35*colour.center;
+    if (mood==Mood::dark) target -= 6;
+    if (mood==Mood::airy || mood==Mood::bright) target += 4;
+    int pitch = inst.low+(pred.note.pitch-inst.low+120)%12;
+    for (int q = pitch+12; q<=inst.high; q+=12)
+        if (std::abs(q-target)<std::abs(pitch-target)) pitch=q;
+    return pitch;
+}
+
 void placePredictions(const std::vector<Prediction>& predictions, const Palette& palette,
                       Options options, const PlacePlannerNote& place)
 {
-    int total = 0;
-    for (const auto c : palette.colours) total += c.weight;
-    std::array<int, patches.size()> used {};
-    int placed = 0;
+    DeskBalance balance(palette);
     for (std::size_t i = 0; i < predictions.size();)
     {
         auto end = i+1;
         while (end<predictions.size() && predictions[end].note.start==predictions[i].note.start) ++end;
-        std::array<bool, patches.size()> occupied {};
+        balance.occupied.fill(false);
         for (auto j = i; j < end; ++j)
         {
             if (options.mood==Mood::thin && end-i>3 && j!=i && j!=i+(end-i)/2 && j+1!=end) continue;
@@ -176,17 +212,8 @@ void placePredictions(const std::vector<Prediction>& predictions, const Palette&
             std::vector<std::tuple<double,int,int>> choices;
             for (const auto c : palette.colours)
             {
-                const auto& inst = instruments[patches[c.desk]];
-                double target = .65*pred.note.pitch+.35*c.center;
-                if (options.mood==Mood::dark) target -= 6;
-                if (options.mood==Mood::airy || options.mood==Mood::bright) target += 4;
-                int pitch = inst.low+(pred.note.pitch-inst.low+120)%12;
-                for (int q = pitch+12; q<=inst.high; q+=12)
-                    if (std::abs(q-target)<std::abs(pitch-target)) pitch=q;
-                const double deficit = static_cast<double>(c.weight)/total*(placed+1)-used[c.desk];
-                const double score = std::min(2.,deficit)*.7 + 2*pred.prior[c.desk]
-                    - std::abs(c.center-pitch)/10. - occupied[c.desk]*2;
-                choices.emplace_back(score,c.desk,pitch);
+                const int pitch = deskPitch(pred, c, options.mood);
+                choices.emplace_back(balance.score(pred, c, pitch), c.desk, pitch);
             }
             std::sort(choices.rbegin(),choices.rend());
             const int layers = options.doubling && options.mood==Mood::full && (j==i || j+1==end) ? 2 : 1;
@@ -202,9 +229,7 @@ void placePredictions(const std::vector<Prediction>& predictions, const Palette&
                     note.pitch += 12;
                 note.velocity = std::max(1,note.velocity-layer*12);
                 if (!place(desk, note, layer != 0)) continue;
-                occupied[desk] = true;
-                ++used[desk];
-                ++placed;
+                balance.record(desk);
                 if (++layer == layers) break;
             }
         }
@@ -260,7 +285,8 @@ std::vector<Part> writePlayers(std::vector<Prediction>& predictions, const Palet
         return std::tie(a.note.start, a.note.pitch) < std::tie(b.note.start, b.note.pitch);
     });
     std::vector<std::pair<std::size_t, int>> reinforcement;
-    auto place = [&](const Prediction& prediction, int primaryDesk)
+    DeskBalance primaryBalance(palette), doublingBalance(palette);
+    auto place = [&](const Prediction& prediction, int primaryDesk, DeskBalance& balance)
     {
         const bool layer = primaryDesk >= 0;
         auto note = prediction.note;
@@ -290,12 +316,13 @@ std::vector<Part> writePlayers(std::vector<Prediction>& predictions, const Palet
             const auto& instrument = instruments[part.instrument];
             const int center = colour.center;
             const double target = .65 * note.pitch + .35 * center;
+            const double deskScore = balance.score(prediction, colour, deskPitch(prediction, colour, options.mood));
             for (int q = instrument.low + (note.pitch - instrument.low + 132) % 12; q <= instrument.high; q += 12)
             {
-                double score = 2 * prediction.prior[colour.desk] + .18 * colour.weight
-                    - .06 * std::abs(q - target) - .08 * std::abs(q - center) - .3 * (part.player - 1);
+                double playerScore = -.06 * std::abs(q - target) - .08 * std::abs(q - center) - .3 * (part.player - 1);
                 if (previous && note.start - previous->end < quarter)
-                    score += .65 - .11 * std::abs(q - previous->pitch);
+                    playerScore += .65 - .11 * std::abs(q - previous->pitch);
+                const double score = deskScore + .25 * playerScore;
                 if (!best || score > bestScore)
                 {
                     best = &player;
@@ -308,15 +335,17 @@ std::vector<Part> writePlayers(std::vector<Prediction>& predictions, const Palet
         note.pitch = pitch;
         if (layer) note.velocity = std::max(1, note.velocity - 12);
         (layer ? best->doubles : best->part.notes).push_back(note);
+        balance.record(best->colour.desk);
         return best->colour.desk;
     };
     for (std::size_t begin = 0; begin < predictions.size();)
     {
         auto end = begin + 1;
         while (end < predictions.size() && predictions[end].note.start == predictions[begin].note.start) ++end;
+        primaryBalance.occupied.fill(false);
         auto write = [&](std::size_t i, bool outer)
         {
-            const int desk = place(predictions[i], -1);
+            const int desk = place(predictions[i], -1, primaryBalance);
             if (desk < 0) ++omitted;
             else if (outer && options.doubling && options.mood == Mood::full)
                 reinforcement.emplace_back(i, desk);
@@ -327,7 +356,16 @@ std::vector<Part> writePlayers(std::vector<Prediction>& predictions, const Palet
         else for (auto i = begin + 1; i + 1 < end; ++i) write(i, false);
         begin = end;
     }
-    for (auto [index, desk] : reinforcement) place(predictions[index], desk);
+    int lastDouble = -1;
+    for (auto [index, desk] : reinforcement)
+    {
+        if (predictions[index].note.start != lastDouble)
+        {
+            lastDouble = predictions[index].note.start;
+            doublingBalance.occupied.fill(false);
+        }
+        place(predictions[index], desk, doublingBalance);
+    }
 
     std::vector<Part> parts;
     for (auto& player : players)

@@ -1,5 +1,8 @@
 # Individual players on The Great Gate of Kyiv
 
+[See the newer 20-piece orchestral balance comparison](BALANCE.md).
+The measurements and MIDI files below are from the original player writer.
+
 **Individual players eliminated same-track polyphony and kept all 2,486 piano attacks and releases at the same ticks, with octave shifts allowed.** The standard planner kept all attacks and 2,482 complete intervals. The average note moved 44.6% closer to its instrument's preferred Bright register.
 
 ## Setup

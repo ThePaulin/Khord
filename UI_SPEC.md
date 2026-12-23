@@ -132,8 +132,10 @@ The chosen mood sets the instruments and the available players, up to four
 per instrument. Each lane uses its instrument's sounding range, and the
 editor rejects pitches outside that range and
 notes that overlap within the lane. Piano MIDI retains source timing. The
-planner can octave-shift notes toward each instrument's preferred register
-and favors nearby pitches between successive notes. Up to 14 player lanes
+planner uses the same instrument balance as the section planner when
+choosing available players. It can octave-shift notes toward each instrument's
+preferred register and favors nearby pitches between successive notes.
+Up to 14 player lanes
 are available, with a separate lane reserved for Countermelody. On a new
 attack, bass and melody take precedence over inner notes when space runs
 out. The status line reports notes omitted for lack of an available player.
