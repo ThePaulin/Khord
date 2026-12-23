@@ -1,0 +1,119 @@
+{
+  "source": {
+    "sha256": "69e8261b245541945b932a1045760fb419db665c0a37ca58e979afb4d1a427da",
+    "ppq": 384,
+    "notes": 2486,
+    "peak": 11,
+    "four_or_more_pct": 88.53336331440778
+  },
+  "section-tracks": {
+    "tracks": 7,
+    "polyphonic_tracks": 7,
+    "wind_brass_polyphonic_tracks": 3,
+    "peak_per_track": 3,
+    "overlap_part_time_pct": 12.99134540495296,
+    "overlap_attacks": 620,
+    "out_of_range": 0,
+    "mean_centre_distance": 4.988334674175382,
+    "notes_within_7_semitones_pct": 74.77876106194691,
+    "output_notes": 2486,
+    "preserved_attacks": 2486,
+    "preserved_intervals": 2482,
+    "omitted_reported": null,
+    "by_instrument": {
+      "Cello": {
+        "notes": 179,
+        "combined_peak": 2,
+        "quarters_with_multiple_notes": 19.994791666666668
+      },
+      "Flute": {
+        "notes": 531,
+        "combined_peak": 3,
+        "quarters_with_multiple_notes": 140.89583333333334
+      },
+      "Oboe": {
+        "notes": 355,
+        "combined_peak": 2,
+        "quarters_with_multiple_notes": 37.875
+      },
+      "Trumpet": {
+        "notes": 355,
+        "combined_peak": 2,
+        "quarters_with_multiple_notes": 35.825520833333336
+      },
+      "Viola": {
+        "notes": 178,
+        "combined_peak": 2,
+        "quarters_with_multiple_notes": 15.375
+      },
+      "Violin I": {
+        "notes": 532,
+        "combined_peak": 3,
+        "quarters_with_multiple_notes": 123.609375
+      },
+      "Violin II": {
+        "notes": 356,
+        "combined_peak": 3,
+        "quarters_with_multiple_notes": 45.166666666666664
+      }
+    }
+  },
+  "individual-players": {
+    "tracks": 14,
+    "polyphonic_tracks": 0,
+    "wind_brass_polyphonic_tracks": 0,
+    "peak_per_track": 1,
+    "overlap_part_time_pct": 0.0,
+    "overlap_attacks": 0,
+    "out_of_range": 0,
+    "mean_centre_distance": 2.7658889782783587,
+    "notes_within_7_semitones_pct": 95.37409493161707,
+    "output_notes": 2486,
+    "preserved_attacks": 2486,
+    "preserved_intervals": 2486,
+    "omitted_reported": 0,
+    "player_leaps": {
+      "count": 2139,
+      "median": 1,
+      "p95": 5,
+      "over_octave": 0
+    },
+    "by_instrument": {
+      "Cello": {
+        "notes": 594,
+        "combined_peak": 2,
+        "quarters_with_multiple_notes": 346.0651041666667
+      },
+      "Flute": {
+        "notes": 334,
+        "combined_peak": 2,
+        "quarters_with_multiple_notes": 59.916666666666664
+      },
+      "Oboe": {
+        "notes": 285,
+        "combined_peak": 2,
+        "quarters_with_multiple_notes": 97.27083333333333
+      },
+      "Trumpet": {
+        "notes": 49,
+        "combined_peak": 2,
+        "quarters_with_multiple_notes": 3.8854166666666665
+      },
+      "Viola": {
+        "notes": 315,
+        "combined_peak": 2,
+        "quarters_with_multiple_notes": 113.29427083333333
+      },
+      "Violin I": {
+        "notes": 515,
+        "combined_peak": 2,
+        "quarters_with_multiple_notes": 51.041666666666664
+      },
+      "Violin II": {
+        "notes": 394,
+        "combined_peak": 2,
+        "quarters_with_multiple_notes": 195.55729166666666
+      }
+    }
+  }
+}

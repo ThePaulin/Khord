@@ -1,0 +1,22 @@
+mode,track,instrument,channel,notes,peak,overlap_attacks,sounding_ticks,overlap_ticks,out_of_range,mean_centre_distance
+section-tracks,Trumpet - Section,Trumpet,1,355,2,66,184527,13757,0,4.253521126760563
+section-tracks,Violin I - Section,Violin I,2,532,3,180,229143,47466,0,5.360902255639098
+section-tracks,Violin II - Section,Violin II,3,356,3,75,192235,17344,0,4.351123595505618
+section-tracks,Viola - Section,Viola,4,178,2,24,121730,5904,0,3.162921348314607
+section-tracks,Cello - Section,Cello,5,179,2,21,107734,7678,0,3.6089385474860336
+section-tracks,Flute - Section,Flute,6,531,3,199,221356,54104,0,6.736346516007533
+section-tracks,Oboe - Section,Oboe,7,355,2,55,180999,14544,0,4.8
+individual-players,Flute 1,Flute,1,248,1,0,90152,0,0,2.5161290322580645
+individual-players,Oboe 1,Oboe,2,199,1,0,116452,0,0,2.2110552763819094
+individual-players,Trumpet 1,Trumpet,3,46,1,0,37153,0,0,2.891304347826087
+individual-players,Violin I - Divisi 1,Violin I,4,454,1,0,212331,0,0,1.973568281938326
+individual-players,Violin II - Divisi 1,Violin II,5,267,1,0,196560,0,0,2.6816479400749063
+individual-players,Viola - Divisi 1,Viola,6,251,1,0,164557,0,0,3.1713147410358564
+individual-players,Cello - Divisi 1,Cello,7,360,1,0,213793,0,0,3.922222222222222
+individual-players,Flute 2,Flute,8,86,1,0,25792,0,0,4.348837209302325
+individual-players,Violin I - Divisi 2,Violin I,9,61,1,0,22812,0,0,3.5737704918032787
+individual-players,Violin II - Divisi 2,Violin II,11,127,1,0,95182,0,0,1.5196850393700787
+individual-players,Oboe 2,Oboe,12,86,1,0,51176,0,0,1.802325581395349
+individual-players,Trumpet 2,Trumpet,13,3,1,0,2688,0,0,1.3333333333333333
+individual-players,Viola - Divisi 2,Viola,14,64,1,0,48928,0,0,1.5
+individual-players,Cello - Divisi 2,Cello,15,234,1,0,138749,0,0,3.5
