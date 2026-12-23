@@ -1,11 +1,11 @@
 # Khord 0.3.7 installers
 
 These 0.3.7 installers were built from commit
-[`a966795`](https://github.com/ThePaulin/Khord/commit/a9667953e368b50a35bb6c65d9cf54e0dd3bb4e7).
-The orchestration planner adds **Individual players** for register-aware,
-single-note parts. Overlapping lines can go to separate players such as
-**Trumpet 1** and **Trumpet 2** or to numbered string divisi. Preview and MIDI
-export give each player its own lane. [Benchmark and comparison MIDI](../docs/benchmark/individual-players/README.md)
+[`1395ee0`](https://github.com/ThePaulin/Khord/commit/1395ee02bc0819a2e85d45f9ac401929dac089dc).
+**Individual players** now follow the section planner's instrument balance
+when assigning single-note parts. Overlapping lines can go to separate
+players such as **Trumpet 1** and **Trumpet 2** or to numbered string divisi.
+Preview and MIDI export give each player its own lane. [20-piece balance benchmark](../docs/benchmark/individual-players/BALANCE.md)
 
 Khord is a MIDI-only VST3. Route its event output to an instrument in a host
 that exposes VST3 MIDI output.
@@ -31,7 +31,7 @@ use **Shared Preview** to route them to the same instrument. Harmonized
 Palette clips offer separate melody and harmony channels. Save and Drag
 MIDI use the edited notes and keep their export channels.
 
-[Editor and playback controls](../UI_SPEC.md#midi-previews-and-note-editing) · [Verification results](../docs/MIDI_PREVIEW_RESULTS.md) · [Installer build jobs](https://github.com/ThePaulin/Khord/actions/runs/50739692779)
+[Editor and playback controls](../UI_SPEC.md#midi-previews-and-note-editing) · [Verification results](../docs/MIDI_PREVIEW_RESULTS.md) · [Installer build jobs](https://github.com/ThePaulin/Khord/actions/runs/51404879877)
 
 | Platform | Installer | Verification |
 | --- | --- | --- |

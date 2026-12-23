@@ -36,6 +36,10 @@ In *The Great Gate of Kyiv* under Bright, trumpet attacks went from **49
 to 355**, matching the section score. Cello attacks went from **594 to
 180**, compared with 179 in the section score. The player writer preserved
 all 2,486 piano attacks and releases, allowing octave shifts as before.
+The exported player parts averaged 3.24 semitones from their preferred
+register centers, compared with 2.77 for the original players and 4.99
+in section mode. The 95th-percentile interval between nearby attacks in
+a player lane rose from five to seven semitones.
 
 Standard planner output matched exactly in every case. The two player
 writers matched the same number of source piano intervals in each case
@@ -45,6 +49,11 @@ All player lanes passed instrument range and non-overlap checks. Thin
 still intentionally reduces dense attacks. These measures quantify
 MIDI distribution. Perceived balance depends on the instrument patches,
 articulation and mix.
+
+The score CSV reproduced byte for byte from the committed benchmark
+scripts. All 21 committed Python benchmark tests and seven macOS Release
+suites passed. GitHub Actions passed the four platform build and installer
+checks. [Build and packaging results](https://github.com/ThePaulin/Khord/actions/runs/51404879877)
 
 ## Reproduce
 
