@@ -36,7 +36,8 @@ def section(track, label):
     return {'Horn':'French horn', 'Violoncello':'Cello', 'Contrabass':'Double bass'}.get(label, label)
 
 
-def read(z, index, kind, folder='liszt_classical_archives'):
+def read(z, index, kind, folder='liszt_classical_archives', *, durations=False, clip_ends=False):
+    """Read piano notes or labeled orchestral attacks and optional note ends."""
     f, = [n for n in z.namelist() if f'/{folder}/{index}/' in n
           and n.endswith('_'+kind+'.mid')]
     midi = mido.MidiFile(file=io.BytesIO(z.read(f)))
@@ -49,6 +50,7 @@ def read(z, index, kind, folder='liszt_classical_archives'):
     for t in midi.tracks:
         tick = 0
         held = defaultdict(deque)
+        name = None
         for msg in t:
             tick += msg.time
             time = round(tick*PPQ/midi.ticks_per_beat)
@@ -59,15 +61,30 @@ def read(z, index, kind, folder='liszt_classical_archives'):
             q = held[msg.channel,msg.note]
             if msg.type == 'note_on' and msg.velocity:
                 if kind == 'orch':
-                    label = {'Flöten':'Flute','Hörner':'Horn','Hörner F':'Horn'}.get(t.name) or mapping[canonical(t.name)]
-                    events.append((time,msg.note,section(t.name,label)))
+                    if name is None:
+                        label = {'Flöten':'Flute','Hörner':'Horn','Hörner F':'Horn'}.get(t.name) or mapping[canonical(t.name)]
+                        name = section(t.name,label)
+                    if durations:
+                        q.append(time)
+                    else:
+                        events.append((time,msg.note,name))
                 else:
                     q.append((time,msg.velocity))
             elif q:
-                start,v = q.popleft()
-                events.append((start,max(start+1,time),msg.note,v))
-        if any(held.values()):
-            raise ValueError((f,'unpaired piano notes'))
+                attack = q.popleft()
+                if kind == 'orch':
+                    events.append((attack,max(attack+1,time),msg.note,name))
+                else:
+                    start,v = attack
+                    events.append((start,max(start+1,time),msg.note,v))
+        if clip_ends:
+            # Some excerpts end while score notes are held.
+            for (_, pitch), attacks in held.items():
+                for attack in attacks:
+                    start, value = (attack, name) if kind == 'orch' else attack
+                    events.append((start, max(start+1,time), pitch, value))
+        elif any(held.values()):
+            raise ValueError((f,'unpaired notes'))
     return sorted(events), tempo, f
 
 

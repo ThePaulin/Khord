@@ -97,6 +97,147 @@ python3 -B docs/benchmark/check_mood_coverage.py /tmp/khord-lop.zip \
   previous/native-mood candidate/native-mood
 ```
 
+## Joint desk and octave scoring
+
+This offline experiment uses the existing Beethoven count tables, palettes
+and desk limits. For each note it ranks playable octave placements across
+the palette's desks using the learned score for each desk and sounding
+pitch. It retains the desk share and register terms and charges 0.1 score
+units per additional semitone from the original register target. The
+motion variant also charges 0.1 per semitone from the desk's preceding
+attack, up to 1.2. It uses the closest pitch when that attack was
+polyphonic and applies the charge only when the two attacks are at most
+one quarter note apart. Simultaneous notes use the same prior attack.
+
+The benchmark crossed 38 pieces with both input modes and all eight moods,
+for 608 arrangements per variant. Coverage averages the fraction of
+matched tick and pitch-class attacks per arrangement. Block-chord coverage
+was 100% in all three runs.
+
+| Scoring | Mean desk interval | Intervals of an octave or more | Piano attack coverage | Mood matches |
+| --- | ---: | ---: | ---: | ---: |
+| Current | 4.39 semitones | 10.75% | 97.53% | 550/608 |
+| Joint desk and octave | 3.46 semitones | 4.48% | 97.72% | 546/608 |
+| Joint with motion | 2.07 semitones | 0.75% | 97.72% | 537/608 |
+
+Within the validation set, mood matches went from 159/192 to 156/192 with
+joint scoring and 150/192 with motion. On transfer the counts were
+208/224, 210/224 and 210/224. The movement averages pool 508,629, 509,329
+and 490,937 within-beat transitions, respectively. A desk can carry several
+players, so nearest-pitch distance is a proxy for voice leading. The
+comparison has no listening panel.
+
+All realized arrangements passed desk range, polyphony and note overlap
+checks. The offline baseline reproduced all 608 plans from before the
+experiment and matched native MIDI events for the 384 parity cases with
+floating-point contraction disabled. All 22 Python benchmark tests and
+seven macOS CTest suites passed.
+
+Run the experiment with the existing `mood.json` and the local LOP archive.
+
+```sh
+d=build/planner-motion
+mkdir -p "$d"
+cp build/planner/mood.json "$d/mood.json"
+c++ -O2 -std=c++17 -ISource docs/benchmark/realize.cpp Source/engine/Orchestration.cpp -o "$d/realize"
+python3 -B docs/benchmark/mood_motion.py /tmp/khord-lop.zip "$d" "$d/scores.csv"
+```
+
+## Learned layer count
+
+The offline planner can use a separate layer model with the existing
+instrument weights. The model predicts a sounding-voice target and separate
+lead and bass doubling probabilities from the mood, input mode, phrase
+position, notes still held, new attacks and velocity. Its short phrases end
+at a beat of rest or after eight beats. The fit uses the 24 curated orchestral
+excerpts paired with their piano reductions, giving each work equal total
+weight. At aligned piano attacks it counts sounding reference notes. The
+voice-count target projects any extra notes onto the source pitch classes
+and the requested palette, with at most one extra voice per source note.
+The doubling label checks for more sounding orchestral placements of the
+lead or bass pitch class than the piano already supplies.
+
+The arranger places the primary score first. At each attack the predicted
+target limits the number of optional voices that can still sound. Probable
+lead and bass copies get first choice, then longer inner notes can use spare
+capacity. A falling target releases optional copies early. Airy keeps a
+new lead exposed while primary notes are sustained and limits new support
+to pitches below the source lead. The desk writer still enforces ranges
+and player counts.
+
+**Sounding density** measures the fraction of elapsed MIDI ticks with each
+number of concurrent notes, including rests inside the piece. The last
+bin groups 16 or more voices. Tied or long notes contribute through their
+release. The mood benchmark reports its overlap with the requested mood’s
+reference profile alongside the original attack-density and mood-match
+scores. Standard tables use the original mood-match weights.
+
+Fit the model and run the comparisons with the LOP archive and the
+existing planner build. The fit and MIDI output files are local.
+
+```sh
+d=build/planner-layer-benchmark
+python3 -B docs/benchmark/mood_layers.py /tmp/khord-lop.zip build/planner "$d"
+python3 -B docs/benchmark/planner.py piano.mid layered.mid --mood airy --layer-model "$d/layers.json"
+```
+
+`heldout-prediction.csv` compares the contextual model with a mood-only
+mean, and `heldout-arrangements.csv` renders each source with its own score
+omitted from the fit. `arrangements.csv` runs the final fit on the existing
+development, validation and transfer inputs. Its reference centroids come
+from the same excerpts used for training, so the held-out score comparison
+is the independent test of the layer fit.
+
+| Input | Mood-panel attack overlap | Mood-panel sounding overlap | Held-out sounding overlap |
+| --- | ---: | ---: | ---: |
+| Piano MIDI | 47.49% → 50.27% | 38.07% → 37.07% | 43.60% → 41.40% |
+| Block chords | 7.69% → 13.04% | 11.27% → 18.21% | 12.11% → 16.02% |
+
+Across the 192 validation arrangements, the original attack-density
+overlap rose from 26.09% to 30.89% and sounding-density overlap rose
+from 21.55% to 25.82%. Across all 608 mood-panel cases, the mood-match
+count went from 550 to 551 and piano attack coverage rose from 97.53%
+to 98.54%. Block-chord attack coverage stayed at 100%.
+
+On Airy piano arrangements, the share of lead attacks with one lead
+placement over at least one lower held note rose from 24.36% to 25.29%.
+Airy block chords lost sounding-density overlap. In an eight-beat Full
+fixture, five voices sounded at the opening, eight at the late peak and
+five at the last attack. Across the Full piano panel the learned writer
+carried fewer voices on average, and sounding overlap fell from 27.97%
+to 25.96%. In held-out prediction, the piano voice-count error dropped
+from 0.70 to 0.65, while the doubling probabilities scored worse than
+the mood-only mean.
+
+The 1,216 mood-panel renders and 96 held-out renders passed desk range,
+polyphony and note-overlap checks. CLI exports round-tripped for Airy
+piano, Full piano and Full block chords. With doubling disabled, the
+layer model produced the same MIDI bytes as the primary planner. All
+25 Python benchmark tests and seven macOS CTest suites passed. The
+layer model is opt-in in the offline planner.
+
+### Mood-only piano doubling
+
+The `mood-only-doubling` benchmark variant keeps the learned piano voice
+budget, desk placement and Airy lead protection. It takes the lead and bass
+probabilities from the piano training mean for the requested mood, using
+only the training works in each fold. The doubling threshold stays at 0.5.
+The block-chord benchmark continues to use the contextual policy.
+
+| Piano policy | Held-out attack overlap | Held-out sounding overlap |
+| --- | ---: | ---: |
+| Fixed layers | 56.31% | 43.60% |
+| Learned budget and contextual doubling | 57.96% | 41.40% |
+| Learned budget and mood-only doubling | 57.98% | 41.28% |
+
+Compared with contextual doubling, the mood-only variant improved sounding
+overlap on two of the 24 held-out piano works, reduced it on six, and tied
+on 16. The 2.32-point gap to fixed layers remains. Learned block chords
+retain their held-out gain from 12.11% to 16.02%. On the 96 piano
+validation cases, sounding overlap was 32.35% with fixed layers, 33.88%
+with contextual doubling and 33.21% with mood-only doubling. The
+mood-only policy is available in the benchmark.
+
 ## What counts as a match
 
 Each [reference annotation](mood-references.csv) assigns an existing
@@ -126,11 +267,10 @@ source identity, title or text is used in the distance calculation.
 | Simultaneous attack count | 10% | 26.1% |
 | Unison or octave doubling | 5% | 46.2% |
 
-Voicing measurements use attacks grouped to the nearest sixteenth
-because the LOP reader provides onset data. They omit held notes,
-articulation, timbral differences between patches and the detailed
+The original voicing measurements use attacks grouped to the nearest
+sixteenth. The sounding-density column uses attack and release times.
+These profiles omit timbral differences between patches and the detailed
 sequence of solos and handoffs. No listener preference is implied.
-Density remains a priority for further work.
 
 ## Use in Khord
 

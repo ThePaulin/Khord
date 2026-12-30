@@ -20,6 +20,74 @@ supplied block chords. Use --no-doubling to suppress layers. The light
 setting biases winds and uses chamber spacing. Default spacing is expansive.
 Mood preferences are explicit rules because LOP supplies no mood targets.
 
+## Tracking sections along piano lines
+
+This offline experiment treats each piano note as an attack and a release.
+At an onset, it matches new notes to recently released lines by pitch
+distance and elapsed rest. Held notes keep their lines, so a staggered
+upper entry can follow the melody while a bass pedal or inner voice is
+still sounding. The role of each inferred line comes from how long it
+sounds highest, lowest or between other lines. A line without concurrent
+notes defaults to melody.
+
+The count model uses the same 30 Beethoven and Liszt training pairs as
+the mood fit. Four variants use the same alignment and playable desk
+ranges. The attack model starts with register, onset rank and articulation.
+The tracked model adds the inferred role and preceding pitch movement.
+The line model scores desk transitions from the previous predicted section
+and learns a separate probability that a handoff occurs. The phrase model
+also uses position within the inferred phrase, its activity and its
+contour. A beat of rest or an eight-beat window ends a phrase.
+
+The first panel holds out each complete symphony in turn. A model trained
+on all 30 pairs then runs on the 16 existing other-composer excerpts and
+the eight IMSLP transfer excerpts. Section accuracy uses exact-pitch
+aligned notes with a supported desk, and accepts any of their reference
+desk labels. Handoff scores use consecutive attacks on the same inferred
+line with distinct, increasing aligned times and one reference desk per
+attack. Handoff F1 measures whether the chosen section changes at the
+right attack. Handoff average precision measures the separate probability
+of a change, averaged over excerpts with at least one labeled change.
+
+Run the evaluation and load its fitted tables from the offline MIDI CLI.
+The native planner does not use these tables.
+
+```sh
+d=build/planner-lines
+python3 -B docs/benchmark/line_eval.py /tmp/khord-lop.zip build/planner "$d"
+python3 -B docs/benchmark/planner.py piano.mid lines.mid --line-model "$d/line-model.json"
+```
+
+`assignments.csv` records section accuracy and handoffs by role and excerpt.
+`arrangements.csv` records note coverage and exact section agreement after
+the existing desk writer applies range and player limits.
+
+| Panel | Scoring | Section accuracy | Handoff F1 | Handoff average precision |
+| --- | --- | ---: | ---: | ---: |
+| Held-out symphonies | Attack | 52.46% | 34.51% | — |
+| | Tracked | 51.91% | 33.59% | — |
+| | Line | 50.56% | 22.61% | 34.68% |
+| | Phrase | 50.02% | 20.46% | 35.61% |
+| Other composers | Attack | 48.50% | 32.10% | — |
+| | Tracked | 48.76% | 31.36% | — |
+| | Line | 51.35% | 22.54% | 34.65% |
+| | Phrase | 50.59% | 21.22% | 38.62% |
+| IMSLP transfer | Attack | 44.42% | 8.18% | — |
+| | Tracked | 44.57% | 8.52% | — |
+| | Line | 47.50% | 10.25% | 12.57% |
+| | Phrase | 47.59% | 8.18% | 12.68% |
+
+Phrase context improved the ranking of likely handoffs on all three
+panels. It lowered handoff F1 from the selected desk sequence on each
+panel. On the symphony folds, the attack control predicted 15,671
+changes and the phrase model predicted 5,202 across 71,925 comparable
+links with 8,559 reference changes. Section accuracy rose with phrase
+context only on the IMSLP panel. The 216 renders preserved every input
+attack and passed desk-range, polyphony and overlap checks. Exact
+rendered agreement is reported per excerpt. The reference files label
+orchestral attacks, so the inferred piano-line identities have fixture
+coverage and no manual annotations in this corpus.
+
 ## Evidence
 
 Before expanding the [pilot](PILOT.md), each Beethoven symphony was held

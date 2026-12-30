@@ -71,7 +71,35 @@ def classify(query,groups):
     return winners[0] if len(winners)==1 else 'tie',scores
 
 
-def references(z):
+def sounding_profile(notes):
+    """Time-weighted histogram of concurrent notes, including interior rests."""
+    changes = Counter()
+    for start, end, *_ in notes:
+        changes[start] += 1
+        changes[end] -= 1
+    ticks = sorted(changes)
+    if not ticks or ticks[-1] == ticks[0]:
+        raise ValueError('Expected a nonempty score')
+    count = 0
+    bins = Counter()
+    for start, end in zip(ticks, ticks[1:]):
+        count += changes[start]
+        bins[min(count, 16)] += end-start
+    elapsed = ticks[-1] - ticks[0]
+    return {count: duration / elapsed for count, duration in bins.items()}
+
+
+def sounding_centroid(profiles):
+    return {count: mean(row.get(count, 0) for row in profiles)
+            for count in set().union(*profiles)}
+
+
+def sounding_overlap(notes, center):
+    return sum(min(value, center.get(count, 0))
+               for count, value in sounding_profile(notes).items())
+
+
+def references(z, *, sounding=False):
     with (HERE/'mood-references.csv').open() as stream:
         rows = list(csv.DictReader(stream))
     catalog = descriptions()
@@ -82,8 +110,8 @@ def references(z):
         if key in seen or row['mood'] not in catalog:
             raise ValueError(row)
         seen.add(key)
-        events = p.read(z,key[1],'orch',key[0])[0]
-        groups[row['mood']].append(profile(events))
+        events = p.read(z,key[1],'orch',key[0],durations=sounding,clip_ends=sounding)[0]
+        groups[row['mood']].append(sounding_profile(events) if sounding else profile(events))
     return groups
 
 
@@ -93,6 +121,7 @@ def evaluate(path,root):
     with archive(path) as z, (root/'mood.csv').open('w') as stream:
         groups = references(z)
         centers = {k:centroid(v) for k,v in groups.items()}
+        sustained = {k:sounding_centroid(v) for k,v in references(z, sounding=True).items()}
         correct = []
         for label,profiles in groups.items():
             for j,query in enumerate(profiles):
@@ -102,7 +131,7 @@ def evaluate(path,root):
         print('reference leave-one-out',sum(correct),len(correct))
         writer = csv.writer(stream,lineterminator='\n')
         writer.writerow(['split','folder','id','mode','prompt','description','nearest','correct',
-                         'overlap','margin',*WEIGHTS])
+                         'overlap','margin',*WEIGHTS,'sounding_density'])
         for folder,i in INPUTS+HOLDOUT:
             split = 'validation' if (folder,i) in HOLDOUT else 'development'
             piano = p.read(z,i,'solo',folder)[0]
@@ -114,7 +143,8 @@ def evaluate(path,root):
                     nearest,scores = classify(query,centers)
                     margin = scores[label]-max(v for k,v in scores.items() if k!=label)
                     writer.writerow([split,folder,i,mode,label,prompts[label],nearest,int(nearest==label),
-                                     scores[label],margin,*compare(query,center).values()])
+                                     scores[label],margin,*compare(query,center).values(),
+                                     sounding_overlap(((t,e) for _,_,t,e,_,_ in out), sustained[label])])
 
 
 if __name__ == '__main__':

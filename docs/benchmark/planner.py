@@ -75,7 +75,8 @@ class Model:
         model.rows.update((tuple(key), Counter(row)) for key,row in rows)
         return model
 
-    def process(self, notes, mode, light=False, labels=None, warp=None, predictions=None):
+    def process(self, notes, mode, light=False, labels=None, warp=None, predictions=None,
+                *, joint=False):
         training = labels is not None
         previous, leaders = {}, {}
         plan = []
@@ -141,8 +142,10 @@ class Model:
                                 'Double bass' if pitch<40 else 'Violin I')
                     scores[name,pitch] = 1
                 if predictions is not None:
-                    predictions.append((note,{DESKS.index(n):s/max(weight,.001)
-                                              for (n,_),s in scores.items()}))
+                    predictions.append((note,{
+                        (DESKS.index(n), q) if joint else DESKS.index(n): s / max(weight, .001)
+                        for (n, q), s in scores.items()
+                    }))
                 ranked = sorted(scores, key=lambda x:(-scores[x],x))
                 name,q = ranked[0]
                 votes[role][name] += 1
@@ -156,7 +159,8 @@ class Model:
             leaders = {role:row.most_common(1)[0][0] for role,row in votes.items()}
         return plan
 
-    def generate(self, exe, notes, mode, light=False, doubling=True, counter=False, rhythm=False, mood=None):
+    def generate(self, exe, notes, mode, light=False, doubling=True, counter=False, rhythm=False,
+                 mood=None, *, layer_model=None):
         if not notes or len(notes)>20000 or mode not in ('full','chords'):
             raise ValueError('Expected 1–20000 notes in full or chords mode')
         notes = sorted(notes)
@@ -165,7 +169,10 @@ class Model:
         if mood:
             predictions = []
             self.process(voiced,mode,light,predictions=predictions)
-            plan = condition(predictions,mood,DESKS,doubling)
+            plan = condition(predictions,mood,DESKS,doubling and layer_model is None)
+            if doubling and layer_model is not None:
+                from layer_policy import add_layers
+                plan = add_layers(plan, predictions, mood, mode, layer_model)
         else:
             plan = self.process(voiced,mode,light)
         if rhythm:
@@ -184,6 +191,8 @@ def main():
     parser.add_argument('--root', type=Path, default=Path('build/planner'))
     parser.add_argument('--mode', choices=['full','chords'], default='full')
     parser.add_argument('--mood', choices=sorted(PALETTES))
+    parser.add_argument('--layer-model', type=Path, help='Use learned layers with the requested mood')
+    parser.add_argument('--line-model', type=Path, help='Use phrase-aware section scoring for piano')
     parser.add_argument('--light', action='store_true')
     parser.add_argument('--no-doubling', action='store_true')
     parser.add_argument('--rhythm', action='store_true', help='Experimental timing and string repeats')
@@ -193,6 +202,11 @@ def main():
     args = parser.parse_args()
     if args.mood and (args.sequence or args.hybrid or args.light):
         parser.error('--mood uses the count planner and selects its own palette')
+    if args.layer_model and not args.mood:
+        parser.error('--layer-model requires --mood')
+    if args.line_model and (args.mode != 'full' or args.mood or args.light or args.rhythm
+                            or args.hybrid or args.sequence):
+        parser.error('--line-model uses full piano input and its own section assignment')
     if args.output.exists():
         parser.error('Choose a new output path')
     midi = mido.MidiFile(args.source)
@@ -218,10 +232,19 @@ def main():
             parser.error('--sequence currently supports default settings only')
         from sequence_eval import generate, restore
         events = generate(restore(args.root), args.root, piano_notes(midi), args.mode, blend=args.hybrid)
+    elif args.line_model:
+        from line_sections import LineModel
+        events = LineModel.load(args.line_model).generate(
+            args.root/'realize', piano_notes(midi), counter=args.counter)
     else:
         model = Model.load(args.root/('mood.json' if args.mood else 'model.json'))
+        layer_model = None
+        if args.layer_model:
+            from layer_policy import LayerModel
+            layer_model = LayerModel.load(args.layer_model)
         events = model.generate(args.root/'realize',piano_notes(midi),args.mode,
-                                args.light,not args.no_doubling,args.counter,args.rhythm,args.mood)
+                                args.light,not args.no_doubling,args.counter,args.rhythm,args.mood,
+                                layer_model=layer_model)
     if not events:
         parser.error('No playable events')
     p.export(args.output,events,tempo)

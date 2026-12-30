@@ -1,8 +1,10 @@
 import csv
 import unittest
 
-from mood import PALETTES, descriptions
+from mood import PALETTES, condition, descriptions
 from mood_eval import HERE, HOLDOUT, INPUTS, WEIGHTS, centroid, classify, compare, profile
+from pilot import PPQ
+from planner import DESKS
 
 
 class PromptTests(unittest.TestCase):
@@ -34,3 +36,16 @@ class PromptTests(unittest.TestCase):
         a = profile([(0,60,'Viola')])
         b = profile([(i*384,70,'Trumpet') for i in range(100)])
         self.assertEqual(centroid([a,b])['instruments'],{'Viola':.5,'Trumpet':.5})
+
+    def test_joint_pitch_and_recent_desk_motion(self):
+        def pitches(tick, motion):
+            predictions = [
+                ((0, 100, 65, 80), {(0, 65): 10}),
+                ((tick, tick + 100, 66, 80), {(0, 78): 1.5, (0, 66): .6}),
+            ]
+            return [(DESKS[d], pitch) for d, _, _, _, pitch, _ in
+                    condition(predictions, 'processional', DESKS, True, motion=motion)]
+
+        self.assertEqual(pitches(PPQ, 0), [('Trumpet', 65), ('Trumpet', 78)])
+        self.assertEqual(pitches(PPQ, .1), [('Trumpet', 65), ('Trumpet', 66)])
+        self.assertEqual(pitches(PPQ + 1, .1), pitches(PPQ + 1, 0))
