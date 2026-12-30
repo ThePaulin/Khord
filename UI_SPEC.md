@@ -222,14 +222,23 @@ workspace and project. Orchestration retains each part's channel for the
 plug-in instance. Routing and note changes take effect the next time you
 play the preview.
 
-Use the piano roll to select and move notes in time and pitch. Drag a note's
-right edge to resize it or drag its velocity bar to set its velocity.
-Double-click empty space or use **Add note** to insert a note. The selected
-note's pitch, start, length and velocity appear in the fields above the
-roll. Start and length are in MIDI ticks. Use **Delete** to remove the
-selected note. **Undo** and **Redo** apply within the open part or layer.
-**Reset** restores the generated notes. Save and Drag MIDI include edited
-notes.
+Use the piano roll to select and move notes in time and pitch. Drag a box
+from empty space to select several notes. Shift-click or Ctrl/Cmd-click
+toggles a note in the selection. Hold one of those modifiers while drawing
+a box to add to the selection. Ctrl/Cmd+A selects the lane, and Escape clears
+the selection. Drag any selected note to move the group, a right edge to
+resize it, or a velocity bar to change velocities. The group keeps its
+relative values and stops at MIDI boundaries. An invalid edit to an
+individual player rejects the whole group.
+
+The fields above the roll show the focused pitch, start, length and
+velocity. Changing a value applies that amount of change to the group.
+Start and length are in MIDI ticks. Scroll over the roll to zoom in or out
+in time around the pointer. Use the scrollbar to move through the zoomed
+timeline. Double-click empty space or use **Add note** to insert a note.
+**Delete** removes the selection. **Undo** and **Redo** apply each group
+edit in one step within the open part or layer. **Reset** restores the
+generated notes. Save and Drag MIDI include edited notes.
 
 Changing generation options updates generated lanes and retains edited
 lanes in sounding pitches. Orchestration matches edits by part role and

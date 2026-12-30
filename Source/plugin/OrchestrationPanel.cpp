@@ -726,23 +726,33 @@ void OrchestrationPanel::openNoteEditor()
     const auto index = static_cast<std::size_t>(session.selected);
     const auto& part = session.parts[index];
     const auto slot = orch::partSlot(session.parts, index);
-    std::function<bool(const orch::Note&, const std::vector<orch::Note>&, int)> canPlace;
+    MidiNoteEditor::PlacementCheck canPlace;
     if (part.player > 0)
         canPlace = [this, instrument = orch::instruments[part.instrument]]
-            (const orch::Note& note, const std::vector<orch::Note>& notes, int row)
+            (const std::vector<orch::Note>& notes, const std::set<int>& changedRows)
         {
-            if (note.pitch < instrument.low || note.pitch > instrument.high)
+            for (const int row : changedRows)
             {
+                const auto pitch = notes[static_cast<std::size_t>(row)].pitch;
+                if (pitch >= instrument.low && pitch <= instrument.high) continue;
                 report(juce::String(instrument.name) + " range is MIDI " + juce::String(instrument.low)
                        + " to " + juce::String(instrument.high) + ".", true);
                 return false;
             }
-            for (std::size_t i = 0; i < notes.size(); ++i)
-                if (static_cast<int>(i) != row && notes[i].start < note.end && note.start < notes[i].end)
+            std::vector<std::pair<int, int>> intervals;
+            intervals.reserve(notes.size());
+            for (const auto& note : notes) intervals.emplace_back(note.start, note.end);
+            std::sort(intervals.begin(), intervals.end());
+            int previousEnd = 0;
+            for (const auto& [start, end] : intervals)
+            {
+                if (start < previousEnd)
                 {
                     report("Individual players can play one note at a time.", true);
                     return false;
                 }
+                previousEnd = end;
+            }
             return true;
         };
     noteEditor.setMeters(preview::prepare(session.sketch, session.sketch.ticksPerQuarter, 0, -1, {}).meters);

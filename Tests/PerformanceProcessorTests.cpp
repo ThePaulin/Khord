@@ -622,6 +622,49 @@ static void testNoteEditorRoll()
     CHECK(dynamic_cast<juce::TextEditor&>(*find(editor, "Note velocity")).getText() == "73");
 }
 
+static void testNoteEditorGroup()
+{
+    MidiNoteEditor editor;
+    MidiNoteEditor::History history;
+    khord::NoteEdit edit;
+    int commits = 0;
+    editor.setSize(760, 235);
+    editor.setHasLayers(false, 0);
+    editor.open("Test part", {{100, 160, 60, 80}, {220, 280, 64, 90}, {360, 420, 60, 70}},
+                {}, history, 480, 480, 480, [&](khord::NoteEdit next) { edit = std::move(next); ++commits; });
+    auto* roll = find(editor, "Piano roll and velocity lane");
+    CHECK(roll);
+    const auto x = [&](int tick) { return rollX(*roll, tick / 480.0); };
+    const auto y = [&](float row) { return 28.0f + row * (roll->getHeight() - 67) / 12.0f; };
+    dragGesture(*roll, {x(80), y(3.6f)}, {x(340), y(9.4f)});
+    CHECK(commits == 0);
+    dragGesture(*roll, {x(125), y(8.5f)}, {x(155), y(7.5f)});
+    CHECK(commits == 1 && edit->size() == 3);
+    CHECK((*edit)[0].start == 130 && (*edit)[0].end == 190 && (*edit)[0].pitch == 61);
+    CHECK((*edit)[1].start == 250 && (*edit)[1].end == 310 && (*edit)[1].pitch == 65);
+    CHECK((*edit)[2].start == 360 && (*edit)[2].pitch == 60);
+
+    setNoteField(editor, "Note velocity", 125);
+    CHECK(commits == 2 && (*edit)[0].velocity == 117 && (*edit)[1].velocity == 127 && (*edit)[2].velocity == 70);
+    setNoteField(editor, "Note length ticks", 76);
+    CHECK(commits == 3 && (*edit)[0].end == 206 && (*edit)[1].end == 326);
+    CHECK(roll->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
+    CHECK(commits == 4 && edit->size() == 1 && edit->front().start == 360);
+    dynamic_cast<juce::Button&>(*find(editor, "Undo MIDI edit")).onClick();
+    CHECK(commits == 5 && edit->size() == 3 && (*edit)[1].end == 326);
+
+    const auto source = juce::Desktop::getInstance().getMainMouseSource();
+    const auto now = juce::Time::getCurrentTime();
+    const juce::Point<float> point {x(300), y(8.5f)};
+    const juce::MouseEvent event(source, point, {}, 0, 0, 0, 0, 0, roll, roll, now, point, now, 0, false);
+    auto& zoom = dynamic_cast<juce::ComboBox&>(*find(editor, "Piano roll time zoom"));
+    auto& scroll = dynamic_cast<juce::Slider&>(*find(editor, "Piano roll timeline scroll"));
+    roll->mouseWheelMove(event, {0, 1, false, false, false});
+    CHECK(zoom.getSelectedId() == 2 && scroll.getValue() == 150);
+    roll->mouseWheelMove(event, {0, -1, false, false, false});
+    CHECK(zoom.getSelectedId() == 1 && scroll.getValue() == 0);
+}
+
 static void testPaletteEditor(const juce::File& temporary, const juce::File& screenshotDirectory)
 {
     namespace palette = khord::palette;
@@ -746,7 +789,7 @@ static void testPaletteEditor(const juce::File& temporary, const juce::File& scr
     setNoteField(*noteEditor, "Note velocity", 86);
     const auto editedHarmony = instance->readPalette().edits[harmonySlot];
     CHECK(editedHarmony && editedHarmony->back().pitch == 38);
-    button(*noteEditor, "Delete selected MIDI note").onClick();
+    button(*noteEditor, "Delete selected MIDI notes").onClick();
     CHECK(instance->readPalette().edits[harmonySlot]->size() + 1 == editedHarmony->size());
     button(*noteEditor, "Undo MIDI edit").onClick();
     CHECK(instance->readPalette().edits[harmonySlot] == editedHarmony);
@@ -1434,6 +1477,7 @@ int main(int argc, char** argv)
     testControllerRouting();
     testMidiPreview();
     testNoteEditorRoll();
+    testNoteEditorGroup();
     // Several fixtures coexist. Keep their fixed-capacity MIDI buffers off the test thread stack.
     const auto instance = std::make_unique<PerformanceProcessor>(juce::File{});
     auto& processor = *instance;

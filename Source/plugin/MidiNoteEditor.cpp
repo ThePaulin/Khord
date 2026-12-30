@@ -32,7 +32,7 @@ public:
     {
         name(*this, "Piano roll and velocity lane");
         setWantsKeyboardFocus(true);
-        setDescription("Drag a note to move it. Drag its right edge to resize. Double-click empty space to add a note. Click or drag in the ruler to move the preview playhead.");
+        setDescription("Drag empty space to select notes, or Shift-click to toggle a note. Drag selected notes to move them together, or drag an edge or velocity bar to edit them. Scroll to zoom in time. Double-click empty space to add a note. Drag the ruler to cue playback.");
     }
 
     void setView(int start, int span)
@@ -112,10 +112,10 @@ public:
             g.reduceClipRegion(plot.getUnion(velocity));
             for (std::size_t i = 0; i < owner.notes().size(); ++i)
             {
-                const auto& note = static_cast<int>(i) == dragging ? draft : owner.notes()[i];
+                const auto& note = draft.empty() ? owner.notes()[i] : draft[i];
                 if (note.end <= viewStart || note.start >= viewStart + viewSpan) continue;
                 const auto bounds = noteBounds(note);
-                const bool selected = static_cast<int>(i) == owner.selected;
+                const bool selected = owner.isSelected(static_cast<int>(i));
                 const auto colour = selected ? amber : teal.withAlpha(0.82f);
                 g.setColour(colour);
                 g.fillRect(bounds);
@@ -129,6 +129,13 @@ public:
                     g.drawRect(bar.expanded(1, 0), 1);
                 }
             }
+        }
+        if (selecting && !marquee.isEmpty())
+        {
+            g.setColour(amber.withAlpha(0.18f));
+            g.fillRect(marquee);
+            g.setColour(amber);
+            g.drawRect(marquee);
         }
         g.setColour(ivory);
         g.setFont(juce::FontOptions(11));
@@ -161,23 +168,37 @@ public:
         const bool inVelocity = velocity.contains(event.getPosition());
         if (!inVelocity && !plot.contains(event.getPosition())) return;
         if (isShowing()) grabKeyboardFocus();
-        int hit = -1;
-        for (int row = static_cast<int>(owner.notes().size()) - 1; row >= 0; --row)
+        const int hit = hitNote(event.position, inVelocity);
+        const bool extend = event.mods.isShiftDown() || event.mods.isCommandDown();
+        if (hit < 0)
         {
-            const auto& note = owner.notes()[static_cast<std::size_t>(row)];
-            const auto bounds = inVelocity ? velocityBounds(note).withY(velocity.getY()).withHeight(velocity.getHeight())
-                                           : noteBounds(note);
-            if (!bounds.expanded(inVelocity ? 3 : 0, 0).contains(event.position)) continue;
-            hit = row;
-            if (row == owner.selected) break;
+            if (!extend) owner.select(-1);
+            if (!inVelocity)
+            {
+                selecting = true;
+                marquee = {};
+                priorSelection = owner.selection;
+            }
+            return;
         }
-        owner.select(hit);
-        if (hit < 0) return;
+        if (extend && owner.isSelected(hit))
+        {
+            owner.selection.erase(hit);
+            if (owner.selected == hit)
+                owner.selected = owner.selection.empty() ? -1 : *owner.selection.begin();
+            owner.selectionChanged();
+            return;
+        }
+        if (extend) owner.selection.insert(hit);
+        else if (!owner.isSelected(hit)) owner.select(hit);
+        owner.selected = hit;
+        owner.selectionChanged();
         dragging = hit;
-        initial = draft = owner.notes()[static_cast<std::size_t>(hit)];
-        const auto bounds = noteBounds(initial);
+        collapseOnClick = !extend && owner.selection.size() > 1;
+        const auto& note = owner.notes()[static_cast<std::size_t>(hit)];
+        const auto bounds = noteBounds(note);
         action = inVelocity ? Action::velocity
-            : bounds.getWidth() >= 8 && event.position.x >= bounds.getRight() - 5 && x(initial.end) <= plot.getRight()
+            : bounds.getWidth() >= 8 && event.position.x >= bounds.getRight() - 5 && x(note.end) <= plot.getRight()
                 ? Action::resize : Action::move;
     }
 
@@ -189,24 +210,31 @@ public:
             repaint();
             return;
         }
+        if (selecting)
+        {
+            marquee = juce::Rectangle<float>(event.getMouseDownPosition().toFloat(), event.position)
+                .getIntersection(plot.toFloat());
+            owner.selection = priorSelection;
+            for (std::size_t row = 0; row < owner.notes().size(); ++row)
+                if (marquee.intersects(noteBounds(owner.notes()[row])))
+                    owner.selection.insert(static_cast<int>(row));
+            owner.selected = owner.selection.empty() ? -1 : *owner.selection.begin();
+            owner.selectionChanged();
+            return;
+        }
         if (dragging < 0) return;
-        const auto delta = event.getDistanceFromDragStartX() * double(viewSpan) / std::max(1, plot.getWidth());
+        const double delta = event.getDistanceFromDragStartX() * double(viewSpan) / std::max(1, plot.getWidth());
         const int dt = juce::roundToInt(std::clamp(delta, -double(owner.tickLimit), double(owner.tickLimit)));
+        const int dp = juce::roundToInt(-event.getDistanceFromDragStartY() * (high - low + 1)
+                                      / double(std::max(1, plot.getHeight())));
         if (action == Action::velocity)
         {
-            mouseDragVelocity(event.position.y);
+            const int value = std::clamp(juce::roundToInt((velocity.getBottom() - event.position.y) * 127.0
+                / std::max(1, velocity.getHeight())), 1, 127);
+            owner.changeSelection(0, 0, 0, value - owner.notes()[static_cast<std::size_t>(dragging)].velocity, draft);
         }
-        else if (action == Action::resize)
-            draft.end = std::clamp(initial.end + dt, initial.start + 1, owner.tickLimit);
-        else
-        {
-            const int length = initial.end - initial.start;
-            draft.start = std::clamp(initial.start + dt, 0, owner.tickLimit - length);
-            draft.end = draft.start + length;
-            const int dp = juce::roundToInt(event.getDistanceFromDragStartY() * (high - low + 1)
-                                             / double(std::max(1, plot.getHeight())));
-            draft.pitch = std::clamp(initial.pitch - dp, 0, 127);
-        }
+        else if (action == Action::resize) owner.changeSelection(0, 0, dt, 0, draft);
+        else owner.changeSelection(dt, dp, 0, 0, draft);
         repaint();
     }
 
@@ -216,21 +244,57 @@ public:
         {
             position.tick = seekTick = tickAt(event.position.x);
             if (owner.seek) owner.seek(seekTick, true);
-            repaint();
-            return;
         }
-        const int row = std::exchange(dragging, -1);
-        if (row >= 0 && (event.mouseWasDraggedSinceMouseDown() || action == Action::velocity))
+        else if (std::exchange(selecting, false))
         {
-            if (action == Action::velocity) mouseDragVelocity(event.position.y);
-            owner.changeNote(row, draft);
+            marquee = {};
+            priorSelection.clear();
+        }
+        else if (dragging >= 0)
+        {
+            const int row = dragging;
+            if (event.mouseWasDraggedSinceMouseDown() || action == Action::velocity)
+            {
+                mouseDrag(event);
+                dragging = -1;
+                auto result = std::exchange(draft, {});
+                owner.commitSelection(std::move(result));
+            }
+            else
+            {
+                dragging = -1;
+                draft.clear();
+                if (collapseOnClick) owner.select(row);
+            }
         }
         repaint();
     }
 
+    void cancelEditGesture()
+    {
+        dragging = -1;
+        draft.clear();
+        selecting = false;
+        marquee = {};
+        priorSelection.clear();
+    }
+
+    void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override
+    {
+        if (seeking || selecting || dragging >= 0 || wheel.deltaY == 0.0f) return;
+        const int next = std::clamp(owner.zoom.getSelectedId() + (wheel.deltaY > 0.0f ? 1 : -1),
+                                    1, static_cast<int>(zoomFactors.size()));
+        if (next == owner.zoom.getSelectedId()) return;
+        const double fraction = timeFraction(event.position.x);
+        const double anchor = viewStart + fraction * viewSpan;
+        owner.zoom.setSelectedId(next, juce::dontSendNotification);
+        const int span = std::max(1, owner.timelineEnd / zoomFactors[static_cast<std::size_t>(next - 1)]);
+        owner.setViewStart(juce::roundToInt(anchor - fraction * span));
+    }
+
     void mouseDoubleClick(const juce::MouseEvent& event) override
     {
-        if (!event.mods.isLeftButtonDown() || !plot.contains(event.getPosition()) || owner.selected >= 0) return;
+        if (!event.mods.isLeftButtonDown() || !plot.contains(event.getPosition()) || hitNote(event.position, false) >= 0 || event.mods.isShiftDown() || event.mods.isCommandDown()) return;
         const int start = std::min(owner.tickLimit - 1, tickAt(event.position.x));
         const int pitch = high - std::min(high - low,
             (event.y - plot.getY()) * (high - low + 1) / std::max(1, plot.getHeight()));
@@ -242,6 +306,19 @@ public:
         if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
         {
             if (owner.remove.isEnabled()) owner.remove.onClick();
+            return true;
+        }
+        if (key.getModifiers().isCommandDown() && (key.getTextCharacter() == 'a' || key.getTextCharacter() == 'A'))
+        {
+            for (int row = 0; row < static_cast<int>(owner.notes().size()); ++row)
+                owner.selection.insert(row);
+            if (owner.selected < 0 && !owner.selection.empty()) owner.selected = *owner.selection.begin();
+            owner.selectionChanged();
+            return true;
+        }
+        if (key == juce::KeyPress::escapeKey && !owner.selection.empty())
+        {
+            owner.select(-1);
             return true;
         }
         if (key != juce::KeyPress::leftKey && key != juce::KeyPress::rightKey) return false;
@@ -286,10 +363,26 @@ private:
         }
     }
 
-    int tickAt(float px) const
+    double timeFraction(float px) const
     {
-        const double proportion = std::clamp<double>((px - plot.getX()) / std::max(1, plot.getWidth()), 0, 1);
-        return viewStart + juce::roundToInt(viewSpan * proportion);
+        return std::clamp<double>((px - plot.getX()) / std::max(1, plot.getWidth()), 0, 1);
+    }
+
+    int tickAt(float px) const { return viewStart + juce::roundToInt(viewSpan * timeFraction(px)); }
+
+    int hitNote(juce::Point<float> point, bool inVelocity) const
+    {
+        int hit = -1;
+        for (int row = static_cast<int>(owner.notes().size()) - 1; row >= 0; --row)
+        {
+            const auto& note = owner.notes()[static_cast<std::size_t>(row)];
+            const auto bounds = inVelocity ? velocityBounds(note).withY(velocity.getY()).withHeight(velocity.getHeight())
+                                           : noteBounds(note);
+            if (!bounds.expanded(inVelocity ? 3 : 0, 0).contains(point)) continue;
+            if (hit < 0) hit = row;
+            if (row == owner.selected) return row;
+        }
+        return hit;
     }
 
     enum class Action { move, resize, velocity };
@@ -317,12 +410,6 @@ private:
         return {x(note.start), velocity.getBottom() - height, 3.0f, height};
     }
 
-    void mouseDragVelocity(float y)
-    {
-        draft.velocity = std::clamp(juce::roundToInt((velocity.getBottom() - y) * 127.0
-            / std::max(1, velocity.getHeight())), 1, 127);
-    }
-
     MidiNoteEditor& owner;
     preview::Position position;
     std::vector<preview::Plan::Meter> meters {{0, 480, 1, 4}};
@@ -330,7 +417,10 @@ private:
     bool seeking = false;
     int seekTick = 0;
     int low = 60, high = 71, viewStart = 0, viewSpan = 1, dragging = -1;
-    Note initial {}, draft {};
+    bool selecting = false, collapseOnClick = false;
+    juce::Rectangle<float> marquee;
+    std::set<int> priorSelection;
+    std::vector<Note> draft;
     Action action = Action::move;
 };
 
@@ -361,7 +451,7 @@ MidiNoteEditor::MidiNoteEditor() : roll(std::make_unique<Roll>(*this))
     button(add, "Add note", "Add MIDI note", [this]
     {
         Note note {0, std::max(1, quarter / 2), 60, 96};
-        if (validateNote && !original.empty()) note.pitch = original.front().pitch;
+        if (validatePlacement && !original.empty()) note.pitch = original.front().pitch;
         if (selected >= 0)
         {
             const auto& previous = notes()[static_cast<std::size_t>(selected)];
@@ -372,12 +462,14 @@ MidiNoteEditor::MidiNoteEditor() : roll(std::make_unique<Roll>(*this))
         }
         addNote(note);
     });
-    button(remove, "Delete", "Delete selected MIDI note", [this]
+    button(remove, "Delete", "Delete selected MIDI notes", [this]
     {
         if (selected < 0) return;
-        auto next = std::make_shared<std::vector<Note>>(notes());
-        next->erase(next->begin() + selected);
-        apply(next, std::min(selected, static_cast<int>(next->size()) - 1));
+        auto next = std::make_shared<std::vector<Note>>();
+        next->reserve(notes().size() - selection.size());
+        for (std::size_t row = 0; row < notes().size(); ++row)
+            if (!isSelected(static_cast<int>(row))) next->push_back(notes()[row]);
+        apply(next, std::min(*selection.begin(), static_cast<int>(next->size()) - 1));
     });
     button(undo, "Undo", "Undo MIDI edit", [this]
     {
@@ -385,6 +477,7 @@ MidiNoteEditor::MidiNoteEditor() : roll(std::make_unique<Roll>(*this))
         history->redo.push_back(edit);
         edit = history->undo.back();
         history->undo.pop_back();
+        if (selection.size() > 1) select(-1);
         refresh();
         save(edit);
     });
@@ -394,6 +487,7 @@ MidiNoteEditor::MidiNoteEditor() : roll(std::make_unique<Roll>(*this))
         history->undo.push_back(edit);
         edit = history->redo.back();
         history->redo.pop_back();
+        if (selection.size() > 1) select(-1);
         refresh();
         save(edit);
     });
@@ -436,21 +530,22 @@ const std::vector<MidiNoteEditor::Note>& MidiNoteEditor::notes() const { return 
 
 void MidiNoteEditor::open(const juce::String& title, std::vector<Note> generated, Edit edited, History& nextHistory,
                           int resolution, int endTick, int limit, std::function<void(Edit)> commit,
-                          std::function<bool(const Note&, const std::vector<Note>&, int)> canPlace)
+                          PlacementCheck canPlace)
 {
     const bool sameLane = history == &nextHistory && heading.getText() == title;
     name(heading, title);
     heading.setText(title, juce::dontSendNotification);
+    roll->cancelEditGesture();
     original = std::move(generated);
     edit = std::move(edited);
     quarter = resolution;
     tickLimit = limit;
     history = &nextHistory;
     save = std::move(commit);
-    validateNote = std::move(canPlace);
+    validatePlacement = std::move(canPlace);
     if (!sameLane)
     {
-        selected = -1;
+        select(-1);
         zoom.setSelectedId(1, juce::dontSendNotification);
     }
     setTimelineEnd(endTick);
@@ -461,10 +556,11 @@ void MidiNoteEditor::open(const juce::String& title, std::vector<Note> generated
 void MidiNoteEditor::close()
 {
     history = nullptr;
-    selected = -1;
+    roll->cancelEditGesture();
+    select(-1);
     setVisible(false);
     save = {};
-    validateNote = {};
+    validatePlacement = {};
     original.clear();
     edit.reset();
 }
@@ -482,12 +578,14 @@ void MidiNoteEditor::setTimelineEnd(int endTick)
     setView();
 }
 
-void MidiNoteEditor::setView()
+void MidiNoteEditor::setView() { setViewStart(juce::roundToInt(scroll.getValue())); }
+
+void MidiNoteEditor::setViewStart(int requestedStart)
 {
     const int factor = zoomFactors[static_cast<std::size_t>(std::max(0, zoom.getSelectedId() - 1))];
     const int span = std::max(1, timelineEnd / factor);
     const int maxStart = timelineEnd - span;
-    const auto start = std::clamp(juce::roundToInt(scroll.getValue()), 0, maxStart);
+    const auto start = std::clamp(requestedStart, 0, maxStart);
     scroll.setRange(0, std::max(1, maxStart), 1);
     scroll.setValue(start, juce::dontSendNotification);
     scroll.setEnabled(maxStart > 0);
@@ -503,30 +601,57 @@ void MidiNoteEditor::apply(Edit next, int row)
     if (!history || edit == next) return;
     history->record(edit);
     edit = std::move(next);
-    selected = row;
+    select(row);
     refresh();
     save(edit);
 }
 
-void MidiNoteEditor::changeNote(int row, Note note)
+void MidiNoteEditor::changeSelection(int startDelta, int pitchDelta, int lengthDelta, int velocityDelta,
+                                     std::vector<Note>& result) const
 {
-    if (!history || row < 0 || row >= static_cast<int>(notes().size())) return;
-    const auto& old = notes()[static_cast<std::size_t>(row)];
-    if (old.start == note.start && old.end == note.end && old.pitch == note.pitch && old.velocity == note.velocity)
-        return;
-    if (validateNote && !validateNote(note, notes(), row)) return;
-    auto next = std::make_shared<std::vector<Note>>(notes());
-    (*next)[static_cast<std::size_t>(row)] = note;
-    apply(next, row);
+    for (const int row : selection)
+    {
+        const auto& note = notes()[static_cast<std::size_t>(row)];
+        startDelta = std::clamp(startDelta, -note.start, tickLimit - note.end);
+        pitchDelta = std::clamp(pitchDelta, -note.pitch, 127 - note.pitch);
+        lengthDelta = std::clamp(lengthDelta, 1 - (note.end - note.start), tickLimit - note.end);
+        velocityDelta = std::clamp(velocityDelta, 1 - note.velocity, 127 - note.velocity);
+    }
+    if (result.empty()) result = notes();
+    for (const int row : selection)
+    {
+        const auto& note = notes()[static_cast<std::size_t>(row)];
+        result[static_cast<std::size_t>(row)] = {note.start + startDelta, note.end + startDelta + lengthDelta,
+                                                note.pitch + pitchDelta, note.velocity + velocityDelta};
+    }
+}
+
+void MidiNoteEditor::commitSelection(std::vector<Note> next)
+{
+    if (!history || next.size() != notes().size()) return;
+    std::set<int> changedRows;
+    for (const int row : selection)
+    {
+        const auto& note = next[static_cast<std::size_t>(row)];
+        const auto& old = notes()[static_cast<std::size_t>(row)];
+        if (note.start == old.start && note.end == old.end && note.pitch == old.pitch && note.velocity == old.velocity)
+            continue;
+        changedRows.insert(row);
+    }
+    if (changedRows.empty() || (validatePlacement && !validatePlacement(next, changedRows))) return;
+    history->record(edit);
+    edit = std::make_shared<std::vector<Note>>(std::move(next));
+    refresh();
+    save(edit);
 }
 
 void MidiNoteEditor::addNote(Note note)
 {
     if (!history || notes().size() >= khord::maxEditedNotes) return;
-    if (validateNote && !validateNote(note, notes(), -1)) return;
     auto next = std::make_shared<std::vector<Note>>(notes());
     next->push_back(note);
-    apply(next, static_cast<int>(next->size()) - 1);
+    const int row = static_cast<int>(next->size()) - 1;
+    if (!validatePlacement || validatePlacement(*next, {row})) apply(next, row);
 }
 
 void MidiNoteEditor::commitField(std::size_t field)
@@ -535,27 +660,29 @@ void MidiNoteEditor::commitField(std::size_t field)
     const auto text = fields[field].getText();
     if (text.isEmpty()) { syncSelection(); return; }
     const int value = text.getIntValue();
-    auto note = notes()[static_cast<std::size_t>(selected)];
+    const auto& note = notes()[static_cast<std::size_t>(selected)];
+    std::vector<Note> result;
     switch (field)
     {
-        case 0: note.pitch = std::clamp(value, 0, 127); break;
-        case 1:
-        {
-            const int length = note.end - note.start;
-            note.start = std::clamp(value, 0, tickLimit - length);
-            note.end = note.start + length;
-            break;
-        }
-        case 2: note.end = note.start + std::clamp(value, 1, tickLimit - note.start); break;
-        case 3: note.velocity = std::clamp(value, 1, 127); break;
+        case 0: changeSelection(0, value - note.pitch, 0, 0, result); break;
+        case 1: changeSelection(value - note.start, 0, 0, 0, result); break;
+        case 2: changeSelection(0, 0, value - (note.end - note.start), 0, result); break;
+        case 3: changeSelection(0, 0, 0, value - note.velocity, result); break;
     }
-    changeNote(selected, note);
+    commitSelection(std::move(result));
     syncSelection();
 }
 
 void MidiNoteEditor::select(int row)
 {
+    selection.clear();
     selected = row;
+    if (row >= 0) selection.insert(row);
+    selectionChanged();
+}
+
+void MidiNoteEditor::selectionChanged()
+{
     syncSelection();
     roll->repaint();
 }
@@ -581,7 +708,10 @@ void MidiNoteEditor::syncSelection()
 void MidiNoteEditor::refresh()
 {
     const auto row = selected < static_cast<int>(notes().size()) ? selected : static_cast<int>(notes().size()) - 1;
-    select(row);
+    for (auto it = selection.lower_bound(static_cast<int>(notes().size())); it != selection.end();)
+        it = selection.erase(it);
+    selected = isSelected(row) ? row : selection.empty() ? -1 : *selection.begin();
+    selectionChanged();
     roll->fitPitch();
     reset.setEnabled(edit != nullptr);
     undo.setEnabled(history && !history->undo.empty());
