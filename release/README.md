@@ -45,3 +45,19 @@ installer is unsigned. The project owner runs Cubase host tests after the
 Windows installer is available on GitHub.
 
 [Installation instructions](../docs/INSTALLING.md) · [SHA-256 checksums](SHA256SUMS) · [License](../LICENSE) · [Corresponding source](../packaging/Corresponding-Source.txt)
+
+## 0.3.8 film-scoring candidate
+
+The [film-scoring candidate](https://github.com/ThePaulin/Khord/tree/codex/film-scoring)
+adds both octatonic forms, chord plans with sustained bass pedals, Runs
+builder, and group piano-roll editing with wheel zoom. The installer build
+uses source commit
+[`539238c`](https://github.com/ThePaulin/Khord/commit/539238cb147a5ad2090833b1e65eab73581205a2).
+[Installer run and artifacts](https://github.com/ThePaulin/Khord/actions/runs/52814071960)
+
+All seven suites passed in a local universal macOS Release build. The
+expanded package contained the same plug-in binary as the build, passed
+strict VST3 signature verification, and contained both Apple Silicon and
+Intel slices. All six engine suites passed with UBSan. The Windows job
+builds and smoke-tests Setup before uploading it. Cubase verification is
+performed separately by the project owner.
