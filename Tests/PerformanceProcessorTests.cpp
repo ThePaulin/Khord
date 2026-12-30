@@ -729,6 +729,45 @@ static void testChordPlan()
     CHECK(dynamic_cast<juce::TextEditor&>(*find(reopened, "Chord plan rows")).getText() == text);
 }
 
+static void testRunsBuilder()
+{
+    namespace orch = khord::orchestration;
+    const auto processor = std::make_unique<PerformanceProcessor>(juce::File{});
+    OrchestrationPanel panel(*processor);
+    panel.setSize(820, 600);
+    button(panel, "Runs builder").onClick();
+    auto* editor = find(panel, "Runs builder editor");
+    CHECK(editor && editor->isVisible() && !find(panel, "Run mid note")->isEnabled());
+    choose(panel, "Run direction", 3);
+    CHECK(find(panel, "Run mid note")->isEnabled());
+    choose(panel, "Run key", 3); // D
+    choose(panel, "Run mode", static_cast<int>(khord::Scale::dorian) + 1);
+    choose(panel, "Run starting note", 63); // D4
+    choose(panel, "Run end note", 65); // E4
+    choose(panel, "Run mid note", 70); // A4
+    choose(panel, "Run note value", 6);
+    dynamic_cast<juce::TextEditor&>(*find(panel, "Run note count")).setText("6", true);
+    button(panel, "Use run as source").onClick();
+
+    const auto& session = processor->orchestrationSession();
+    const auto& sketch = session.sketch;
+    CHECK(!editor->isVisible() && session.sourceName == "Run" && !session.parts.empty());
+    CHECK(sketch.notes.size() == 6 && sketch.endTick == 480);
+    CHECK(sketch.notes.front().pitch == 62 && sketch.notes.front().start == 0 && sketch.notes.back().pitch == 64);
+    CHECK(std::count_if(sketch.notes.begin(), sketch.notes.end(),
+                        [](const auto& note) { return note.pitch == 69; }) == 1);
+    juce::MemoryOutputStream bytes;
+    CHECK(orch::writeRun(bytes, sketch));
+    juce::MemoryInputStream reader(bytes.getMemoryBlock());
+    juce::MidiFile file;
+    CHECK(file.readFrom(reader) && file.getNumTracks() == 2);
+    CHECK(hasNote(*file.getTrack(1), {0, 80, 62, 92}, 1) && hasNote(*file.getTrack(1), {400, 480, 64, 92}, 1));
+    button(panel, "Runs builder").onClick();
+    CHECK(dynamic_cast<juce::ComboBox&>(*find(panel, "Run mid note")).getSelectedId() == 70);
+    choose(panel, "Run mid note", 65); // Mid note at the end pitch is invalid.
+    CHECK(!button(panel, "Use run as source").isEnabled() && sketch.notes.size() == 6);
+}
+
 static void testPaletteEditor(const juce::File& temporary, const juce::File& screenshotDirectory)
 {
     namespace palette = khord::palette;
@@ -1543,6 +1582,7 @@ int main(int argc, char** argv)
     testNoteEditorRoll();
     testNoteEditorGroup();
     testChordPlan();
+    testRunsBuilder();
     // Several fixtures coexist. Keep their fixed-capacity MIDI buffers off the test thread stack.
     const auto instance = std::make_unique<PerformanceProcessor>(juce::File{});
     auto& processor = *instance;

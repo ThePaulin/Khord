@@ -1,4 +1,5 @@
 #include "engine/Harmony.h"
+#include "engine/Runs.h"
 #include "TestSupport.h"
 
 #include <initializer_list>
@@ -12,8 +13,39 @@ static void expect(const Pitches& pitches, std::initializer_list<int> expected)
     for (auto pitch : expected) CHECK(pitches.notes[index++] == pitch);
 }
 
+static void testRuns()
+{
+    RunOptions options;
+    options.count = 4;
+    CHECK(buildRun(options).pitches == std::vector<int>({60, 64, 69, 72}));
+    options.start = 72;
+    options.end = 60;
+    CHECK(buildRun(options).error == RunError::direction);
+    options.direction = RunDirection::down;
+    CHECK(buildRun(options).pitches == std::vector<int>({72, 69, 64, 60}));
+
+    options = {0, Scale::ionian, 60, 62, 67, 8, RunDirection::upAndDown};
+    CHECK(buildRun(options).pitches == std::vector<int>({60, 62, 64, 65, 67, 65, 64, 62}));
+    options.count = 4;
+    CHECK(buildRun(options).pitches == std::vector<int>({60, 64, 67, 62}));
+    options.count = 9;
+    const auto overflow = buildRun(options);
+    CHECK(overflow.error == RunError::count && overflow.minimum == 3 && overflow.maximum == 8);
+    options.turn = 66;
+    CHECK(buildRun(options).error == RunError::turningNote);
+
+    options = {0, Scale::octatonicHalfWhole, 60, 72, 84, 9};
+    CHECK(buildRun(options).pitches == std::vector<int>({60, 61, 63, 64, 66, 67, 69, 70, 72}));
+    options.end = 71;
+    CHECK(buildRun(options).error == RunError::endpoint);
+    options.count = 1;
+    options.start = options.end = 0;
+    CHECK(buildRun(options).pitches == std::vector<int>({0}));
+}
+
 int main()
 {
+    testRuns();
     Harmony harmony;
     expect(makeChord(60, harmony).intervals, {0, 4, 7});
     harmony.quality = Quality::minor;

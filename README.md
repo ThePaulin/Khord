@@ -63,6 +63,11 @@ pitch through the cue. **Use as source** orchestrates the sketch with the
 selected mood. **Save plan MIDI** exports the chords and the sustained
 pedal on separate tracks. [Chord plan controls](UI_SPEC.md#chord-planning)
 
+Choose **Runs builder** to write a scale run with an exact note count,
+starting note and ending note. Select **Up and down** to set the highest
+note of the run. Use the run as an orchestration source or save it as MIDI.
+[Runs builder controls](UI_SPEC.md#runs-builder)
+
 Adjust the instrument on any part, toggle
 doubling and countermelody, and select a part to edit its notes. Use **Play Score** or solo a part,
 then save or drag a single part or the full edited score into your DAW. Reopening the same plug-in window keeps

@@ -15,3 +15,4 @@
 14. The [model-based orchestration planner](docs/benchmark/MOOD.md) ships in 0.3.7 for piano and block chords. The offline benchmark covers eight moods. Host playback performance under load remains open.
 15. Shared piano-roll group selection, editing and pointer-centred wheel zoom.
 16. Octatonic harmony and editable chord plans with sustained pedal tones for orchestration.
+17. Scale Runs builder with exact endpoints, note counts, directional contours and MIDI export.

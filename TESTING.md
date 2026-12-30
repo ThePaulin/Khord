@@ -126,6 +126,17 @@ run.
   view. Try an overlapping move in an Individual players lane and check
   that the whole edit is rejected.
 
+## Runs builder acceptance
+
+- Build ascending and descending runs and an up-and-down run with a mid
+  note. Check exact endpoints, note counts and turn pitch. The harmony
+  suite checks skipped degrees, octatonic membership, one-note runs and
+  impossible counts or directions.
+- Open Runs builder, choose a new key and mode, set triplet timing and
+  apply the run as a source. The processor suite checks the generated score,
+  note-on and note-off events in the raw MIDI, and settings on reopening.
+  An invalid turning note disables generation and leaves the score available.
+
 ## Piano reduction and voicing acceptance
 
 - Compare the [three chord arrangements](docs/ORCHESTRATION.md) on the

@@ -213,33 +213,60 @@ juce::Result prepareChordPlan(const juce::String& rows, Harmony harmony, int bpm
     return juce::Result::ok();
 }
 
-bool writeChordPlan(juce::OutputStream& stream, const ChordPlan& plan)
+namespace
 {
-    const auto& sketch = plan.sketch;
+void addSketchNote(juce::MidiMessageSequence& track, const Note& note, int channel)
+{
+    track.addEvent(juce::MidiMessage::noteOn(channel, note.pitch, static_cast<juce::uint8>(note.velocity)), note.start);
+    track.addEvent(juce::MidiMessage::noteOff(channel, note.pitch), note.end);
+}
+
+bool writeSketch(juce::OutputStream& stream, const Sketch& sketch, const char* name, std::optional<Note> pedal = {})
+{
     if (sketch.notes.empty()) return false;
     juce::MidiFile file;
     file.setTicksPerQuarterNote(sketch.ticksPerQuarter);
     auto conductor = sketch.conductor;
     conductor.addEvent(juce::MidiMessage::endOfTrack(), sketch.endTick);
     file.addTrack(conductor);
-
-    const auto addNote = [](juce::MidiMessageSequence& track, const Note& note, int channel)
+    juce::MidiMessageSequence track;
+    track.addEvent(juce::MidiMessage::textMetaEvent(3, name));
+    for (const auto& note : sketch.notes) addSketchNote(track, note, 1);
+    file.addTrack(track);
+    if (pedal)
     {
-        track.addEvent(juce::MidiMessage::noteOn(channel, note.pitch, static_cast<juce::uint8>(note.velocity)), note.start);
-        track.addEvent(juce::MidiMessage::noteOff(channel, note.pitch), note.end);
-    };
-    juce::MidiMessageSequence chords;
-    chords.addEvent(juce::MidiMessage::textMetaEvent(3, "Chords"));
-    for (const auto& note : sketch.notes) addNote(chords, note, 1);
-    file.addTrack(chords);
-    if (plan.pedal)
-    {
-        juce::MidiMessageSequence pedal;
-        pedal.addEvent(juce::MidiMessage::textMetaEvent(3, "Pedal"));
-        addNote(pedal, *plan.pedal, 2);
-        file.addTrack(pedal);
+        juce::MidiMessageSequence bass;
+        bass.addEvent(juce::MidiMessage::textMetaEvent(3, "Pedal"));
+        addSketchNote(bass, *pedal, 2);
+        file.addTrack(bass);
     }
     return file.writeTo(stream, 1);
+}
+}
+
+bool writeChordPlan(juce::OutputStream& stream, const ChordPlan& plan)
+{
+    return writeSketch(stream, plan.sketch, "Chords", plan.pedal);
+}
+
+Sketch fromRun(const Run& run, int notesPerQuarter)
+{
+    Sketch sketch;
+    if (run.error != RunError::none || notesPerQuarter <= 0 || notesPerQuarter > sketch.ticksPerQuarter) return sketch;
+    const int duration = sketch.ticksPerQuarter / notesPerQuarter;
+    sketch.conductor.addEvent(juce::MidiMessage::tempoMetaEvent(500000));
+    sketch.conductor.addEvent(juce::MidiMessage::timeSignatureMetaEvent(4, 4));
+    for (const auto pitch : run.pitches)
+    {
+        sketch.notes.push_back({sketch.endTick, sketch.endTick + duration, pitch, 92});
+        sketch.endTick += duration;
+    }
+    return sketch;
+}
+
+bool writeRun(juce::OutputStream& stream, const Sketch& sketch)
+{
+    return writeSketch(stream, sketch, "Run");
 }
 
 std::size_t partSlot(const std::vector<Part>& parts, std::size_t index)

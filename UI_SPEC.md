@@ -114,6 +114,24 @@ pedal's exact pitch and duration as its own track alongside the chord
 track, with the chosen tempo and a 4/4 meter. The draft stays available for
 the life of the current plug-in instance.
 
+### Runs builder
+
+Open **Runs builder** in Orchestration. Choose the **Key**, musical
+**Mode**, **Starting note**, **End note**, **Note count**, and **Direction**.
+**Up** and **Down** move strictly in that direction. **Up and down**
+includes the selected **Mid note** once as the highest pitch, then descends
+to the chosen end note. The count includes the endpoints and mid note.
+The builder shows the pitches in order and spreads skipped scale degrees
+across each leg. It reports when a pitch is outside the scale or the
+selected range cannot fit the requested count.
+
+Choose eighth notes, sixteenth notes, sixteenth-note triplets, or
+thirty-second notes. **Use run as source** replaces the source and arranges
+the run with the current settings. **Save run MIDI** writes the exact
+pitches as a single note track at 120 BPM. The builder starts with the
+Performance key and scale and keeps its own settings for the life of the
+plug-in instance.
+
 ### Piano reduction moods in Orchestration
 
 **Processional brass** starts with doubling on. **Pastoral winds** starts

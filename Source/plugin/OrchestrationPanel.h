@@ -28,6 +28,7 @@ public:
 private:
     class PartRow;
     class ChordPlanEditor;
+    class RunsEditor;
     class DragButton final : public juce::TextButton
     {
     public:
@@ -42,7 +43,7 @@ private:
     void browseForMidi();
     void loadFile(const juce::File&);
     void useHistory();
-    void applyChordPlan(khord::orchestration::ChordPlan);
+    void applyGeneratedSource(khord::orchestration::Sketch, const juce::String& name);
     void saveMidi(juce::MemoryBlock, const juce::String& filename, const juce::String& title);
     void regenerate();
     void refreshScore();
@@ -75,8 +76,9 @@ private:
     bool resumeAfterSeek = false;
     std::vector<std::unique_ptr<PartRow>> rows;
     juce::Label sourceHeading, sourceName, moodHeading, moodDescription, partsHeading, emptyScore, status, channelHeading;
-    juce::TextButton browse, useCaptured, planChords, exportScore;
+    juce::TextButton browse, useCaptured, planChords, buildRuns, exportScore;
     std::unique_ptr<ChordPlanEditor> chordPlanEditor;
+    std::unique_ptr<RunsEditor> runsEditor;
     DragButton dragScore;
     juce::ToggleButton doubling, counter, individualPlayers;
     juce::ComboBox mood;

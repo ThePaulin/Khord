@@ -357,7 +357,8 @@ private:
             return;
         }
         setVisible(false);
-        panel.applyChordPlan(std::move(plan));
+        if (plan.pedal) plan.sketch.notes.insert(plan.sketch.notes.begin(), *plan.pedal);
+        panel.applyGeneratedSource(std::move(plan.sketch), "Chord plan");
     }
 
     OrchestrationPanel& panel;
@@ -365,6 +366,196 @@ private:
     juce::TextEditor rows, tempo;
     juce::ComboBox pedal;
     juce::TextButton cancel, apply, save;
+};
+
+class OrchestrationPanel::RunsEditor final : public juce::Component
+{
+public:
+    explicit RunsEditor(OrchestrationPanel& owner) : panel(owner)
+    {
+        setName("Runs builder editor");
+        label(heading, "Runs builder", 21, true);
+        label(instructions, "Choose pitches from the scale and a note count for the full run.", 14);
+        label(resultLabel, {}, 14);
+        identify(resultLabel, "Run preview", "Pitches in order, or a message explaining an invalid setting.");
+
+        field(key, keyLabel, "Key", "Run key");
+        field(scale, scaleLabel, "Mode", "Run mode");
+        field(start, startLabel, "Starting note", "Run starting note");
+        field(end, endLabel, "End note", "Run end note");
+        field(turn, turnLabel, "Mid note", "Run mid note");
+        field(direction, directionLabel, "Direction", "Run direction");
+        field(count, countLabel, "Note count", "Run note count");
+        field(rate, rateLabel, "Note value", "Run note value");
+        count.setInputRestrictions(3, "0123456789");
+
+        for (int pitch = 0; pitch < 12; ++pitch)
+            key.addItem(khord::pitchNames[static_cast<std::size_t>(pitch)], pitch + 1);
+        for (std::size_t i = 0; i < khord::scaleNames.size(); ++i)
+            scale.addItem(khord::scaleNames[i], static_cast<int>(i) + 1);
+        for (int pitch = 0; pitch < 128; ++pitch)
+        {
+            const auto name = pitchName(pitch) + " (" + juce::String(pitch) + ")";
+            for (auto* menu : {&start, &end, &turn}) menu->addItem(name, pitch + 1);
+        }
+        direction.addItem("Up", 1);
+        direction.addItem("Down", 2);
+        direction.addItem("Up and down", 3);
+        rate.addItem("Eighth notes", 2);
+        rate.addItem("Sixteenth notes", 4);
+        rate.addItem("Sixteenth triplets", 6);
+        rate.addItem("Thirty-second notes", 8);
+
+        for (auto* menu : {&key, &scale, &start, &end, &turn, &direction, &rate})
+            menu->onChange = [this] { refresh(); };
+        count.onTextChange = [this] { refresh(); };
+        button(closeButton, "Close runs", "Close Runs builder and keep its settings.", [this] { refresh(); setVisible(false); });
+        button(apply, "Use run as source", "Replace the orchestration source with this run.", [this] { submit(false); });
+        button(save, "Save run MIDI", "Save the exact pitches and rhythm as MIDI.", [this] { submit(true); });
+        apply.setColour(juce::TextButton::buttonColourId, teal.darker(0.56f));
+        for (auto* child : std::array<juce::Component*, 6>{&heading, &instructions, &resultLabel, &closeButton, &apply, &save})
+            addAndMakeVisible(*child);
+    }
+
+    void show()
+    {
+        if (!panel.session.runOptions)
+        {
+            const auto harmony = panel.processor.readSettings().harmony;
+            const int tonic = 60 + harmony.tonic;
+            panel.session.runOptions = khord::RunOptions{harmony.tonic, harmony.scale, tonic, tonic + 12, tonic + 24,
+                                                        static_cast<int>(khord::scaleIntervals(harmony.scale).size) + 1};
+        }
+        const auto& options = *panel.session.runOptions;
+        key.setSelectedId(options.tonic + 1, juce::dontSendNotification);
+        scale.setSelectedId(static_cast<int>(options.scale) + 1, juce::dontSendNotification);
+        start.setSelectedId(options.start + 1, juce::dontSendNotification);
+        end.setSelectedId(options.end + 1, juce::dontSendNotification);
+        turn.setSelectedId(options.turn + 1, juce::dontSendNotification);
+        count.setText(juce::String(options.count), false);
+        direction.setSelectedId(static_cast<int>(options.direction) + 1, juce::dontSendNotification);
+        rate.setSelectedId(panel.session.runNotesPerQuarter, juce::dontSendNotification);
+        refresh();
+        setVisible(true);
+        toFront(false);
+    }
+
+    void resized() override
+    {
+        auto area = getLocalBounds().reduced(16);
+        auto title = area.removeFromTop(29);
+        closeButton.setBounds(title.removeFromRight(100));
+        heading.setBounds(title);
+        instructions.setBounds(area.removeFromTop(23));
+        area.removeFromTop(8);
+        const auto pair = [&](juce::Label& leftLabel, juce::Component& left, juce::Label& rightLabel, juce::Component& right)
+        {
+            auto row = area.removeFromTop(39).withTrimmedBottom(8);
+            auto leftArea = row.removeFromLeft(row.getWidth() / 2).withTrimmedRight(12);
+            leftLabel.setBounds(leftArea.removeFromLeft(91));
+            left.setBounds(leftArea);
+            rightLabel.setBounds(row.removeFromLeft(75));
+            right.setBounds(row);
+        };
+        pair(keyLabel, key, scaleLabel, scale);
+        pair(startLabel, start, endLabel, end);
+        pair(directionLabel, direction, turnLabel, turn);
+        pair(countLabel, count, rateLabel, rate);
+        auto actions = area.removeFromBottom(30);
+        apply.setBounds(actions.removeFromRight(148));
+        actions.removeFromRight(8);
+        save.setBounds(actions.removeFromRight(126));
+        resultLabel.setBounds(area.reduced(0, 4));
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.setColour(charcoal.brighter(0.1f));
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), 5);
+        g.setColour(ivory.withAlpha(0.45f));
+        g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 5, 1);
+    }
+
+private:
+    void field(juce::Component& control, juce::Label& caption, const char* title, const char* name)
+    {
+        label(caption, title, 14);
+        identify(control, name, title);
+        addAndMakeVisible(caption);
+        addAndMakeVisible(control);
+    }
+
+    static juce::String pitchName(int pitch)
+    {
+        return juce::String(khord::pitchNames[static_cast<std::size_t>(pitch % 12)]) + juce::String(pitch / 12 - 1);
+    }
+
+    static juce::String runMessage(const khord::Run& run)
+    {
+        switch (run.error)
+        {
+            case khord::RunError::scale: return "Choose a key and mode.";
+            case khord::RunError::endpoint: return "The starting note and end note must be in the selected scale.";
+            case khord::RunError::turningNote: return "The mid note must be in the scale and above both endpoints.";
+            case khord::RunError::direction: return "The end note must follow the selected direction.";
+            case khord::RunError::count:
+                return run.minimum == run.maximum ? "These pitches need " + juce::String(run.minimum) + " notes."
+                    : "Choose " + juce::String(run.minimum) + " to " + juce::String(run.maximum) + " notes for these pitches.";
+            case khord::RunError::none: break;
+        }
+        juce::StringArray names;
+        for (std::size_t i = 0; i < std::min<std::size_t>(12, run.pitches.size()); ++i)
+            names.add(pitchName(run.pitches[i]));
+        if (run.pitches.size() > 12)
+        {
+            names.add("...");
+            names.add(pitchName(run.pitches.back()));
+        }
+        return names.joinIntoString("  ");
+    }
+
+    khord::Run refresh()
+    {
+        const khord::RunOptions options {key.getSelectedId() - 1, static_cast<khord::Scale>(scale.getSelectedId() - 1),
+            start.getSelectedId() - 1, end.getSelectedId() - 1, turn.getSelectedId() - 1, count.getText().getIntValue(),
+            static_cast<khord::RunDirection>(direction.getSelectedId() - 1)};
+        panel.session.runOptions = options;
+        panel.session.runNotesPerQuarter = rate.getSelectedId();
+        const bool useTurn = options.direction == khord::RunDirection::upAndDown;
+        turn.setEnabled(useTurn);
+        turnLabel.setEnabled(useTurn);
+        auto run = khord::buildRun(options);
+        const bool valid = run.error == khord::RunError::none;
+        resultLabel.setColour(juce::Label::textColourId, valid ? ivory : amber);
+        resultLabel.setText(runMessage(run), juce::dontSendNotification);
+        apply.setEnabled(valid);
+        save.setEnabled(valid);
+        return run;
+    }
+
+    void submit(bool exportRun)
+    {
+        auto run = refresh();
+        if (run.error != khord::RunError::none) return;
+        auto sketch = orch::fromRun(run, panel.session.runNotesPerQuarter);
+        if (exportRun)
+        {
+            juce::MemoryOutputStream data;
+            if (orch::writeRun(data, sketch))
+                panel.saveMidi(data.getMemoryBlock(), "Khord run.mid", "Save run MIDI");
+            else resultLabel.setText("Could not prepare the run MIDI.", juce::dontSendNotification);
+            return;
+        }
+        setVisible(false);
+        panel.applyGeneratedSource(std::move(sketch), "Run");
+    }
+
+    OrchestrationPanel& panel;
+    juce::Label heading, instructions, resultLabel, keyLabel, scaleLabel, startLabel, endLabel, turnLabel,
+        directionLabel, countLabel, rateLabel;
+    juce::ComboBox key, scale, start, end, turn, direction, rate;
+    juce::TextEditor count;
+    juce::TextButton closeButton, apply, save;
 };
 
 OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
@@ -388,7 +579,9 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
     button(browse, "Browse MIDI", "Open a .mid or .midi file.", [this] { browseForMidi(); });
     button(useCaptured, "Use chord history", "Use Khord chord history as the MIDI sketch.", [this] { useHistory(); });
     button(planChords, "Plan chords", "Build an orchestration source from chord symbols or scale degrees.",
-           [this] { chordPlanEditor->show(); });
+           [this] { runsEditor->setVisible(false); chordPlanEditor->show(); });
+    button(buildRuns, "Runs builder", "Build an ascending, descending or up-and-down scale run.",
+           [this] { chordPlanEditor->setVisible(false); runsEditor->show(); });
     button(exportScore, "Export full score", "Export every part in one multitrack MIDI file.", [this] { exportMidi(-1); });
     exportScore.setColour(juce::TextButton::buttonColourId, teal.darker(0.56f));
     dragScore.setButtonText("Drag MIDI");
@@ -467,7 +660,7 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
         regenerate();
     };
 
-    for (auto* item : std::array<juce::Component*, 15>{&sourceHeading, &sourceName, &browse, &useCaptured, &planChords, &moodHeading,
+    for (auto* item : std::array<juce::Component*, 16>{&sourceHeading, &sourceName, &browse, &useCaptured, &planChords, &buildRuns, &moodHeading,
              &mood, &moodDescription, &doubling, &counter, &partsHeading, &emptyScore, &exportScore, &dragScore, &status})
         addAndMakeVisible(*item);
     addChildComponent(individualPlayers);
@@ -479,6 +672,8 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
     addChildComponent(noteEditor);
     chordPlanEditor = std::make_unique<ChordPlanEditor>(*this);
     addChildComponent(*chordPlanEditor);
+    runsEditor = std::make_unique<RunsEditor>(*this);
+    addChildComponent(*runsEditor);
     noteEditor.setHasLayers(false, 0);
     noteEditor.closed = [this] { selectPart(-1); };
     noteEditor.seek = [this](int tick, bool finished)
@@ -546,6 +741,8 @@ void OrchestrationPanel::resized()
     useCaptured.setBounds(left.removeFromTop(33));
     left.removeFromTop(5);
     planChords.setBounds(left.removeFromTop(33));
+    left.removeFromTop(5);
+    buildRuns.setBounds(left.removeFromTop(33));
     left.removeFromTop(19);
     moodHeading.setBounds(left.removeFromTop(27));
     mood.setBounds(left.removeFromTop(33));
@@ -569,7 +766,9 @@ void OrchestrationPanel::resized()
     if (!rows.empty())
         channelHeading.setBounds(rows.front()->channelBounds().withY(headings.getY()).withHeight(headings.getHeight()));
     if (session.selected >= 0) noteEditor.setBounds(right.withTrimmedTop(7));
-    chordPlanEditor->setBounds(scoreArea.reduced(12).withHeight(365));
+    const auto builderBounds = scoreArea.reduced(12).withHeight(365);
+    chordPlanEditor->setBounds(builderBounds);
+    runsEditor->setBounds(builderBounds);
     repaint();
 }
 
@@ -639,18 +838,18 @@ void OrchestrationPanel::useHistory()
     regenerate();
 }
 
-void OrchestrationPanel::applyChordPlan(orch::ChordPlan plan)
+void OrchestrationPanel::applyGeneratedSource(orch::Sketch sketch, const juce::String& name)
 {
     replaceSource();
-    session.sketch = std::move(plan.sketch);
-    if (plan.pedal) session.sketch.notes.insert(session.sketch.notes.begin(), *plan.pedal);
-    session.sourceName = session.sourceStem = "Chord plan";
+    session.sketch = std::move(sketch);
+    session.sourceName = session.sourceStem = name;
     regenerate();
 }
 
 void OrchestrationPanel::replaceSource()
 {
     chordPlanEditor->setVisible(false);
+    runsEditor->setVisible(false);
     selectPart(-1);
     session.edits = {};
     session.sectionEdits = {};
@@ -787,6 +986,7 @@ void OrchestrationPanel::refreshScore()
     refreshRouting();
     selectPart(session.selected);
     if (chordPlanEditor->isVisible()) chordPlanEditor->toFront(false);
+    if (runsEditor->isVisible()) runsEditor->toFront(false);
 }
 
 void OrchestrationPanel::refreshRouting()
@@ -843,7 +1043,7 @@ void OrchestrationPanel::updatePlayback(preview::Position next)
 
 int OrchestrationPanel::contentHeight() const
 {
-    return std::max(490, 155 + rowHeight * static_cast<int>(rows.size()) + (session.selected >= 0 ? 277 : 0));
+    return std::max(530, 155 + rowHeight * static_cast<int>(rows.size()) + (session.selected >= 0 ? 277 : 0));
 }
 
 void OrchestrationPanel::updateTimeline()
