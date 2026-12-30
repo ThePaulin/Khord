@@ -281,9 +281,13 @@ public:
 
     void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override
     {
-        if (seeking || selecting || dragging >= 0 || wheel.deltaY == 0.0f) return;
-        const int next = std::clamp(owner.zoom.getSelectedId() + (wheel.deltaY > 0.0f ? 1 : -1),
+        if (seeking || selecting || dragging >= 0 || wheel.isInertial || wheel.deltaY == 0.0f) return;
+        if (wheel.isSmooth) smoothWheelDelta += wheel.deltaY;
+        else smoothWheelDelta = wheel.deltaY;
+        if (wheel.isSmooth && std::abs(smoothWheelDelta) < 0.12f) return;
+        const int next = std::clamp(owner.zoom.getSelectedId() + (smoothWheelDelta > 0.0f ? 1 : -1),
                                     1, static_cast<int>(zoomFactors.size()));
+        smoothWheelDelta = 0.0f;
         if (next == owner.zoom.getSelectedId()) return;
         const double fraction = timeFraction(event.position.x);
         const double anchor = viewStart + fraction * viewSpan;
@@ -303,12 +307,13 @@ public:
 
     bool keyPressed(const juce::KeyPress& key) override
     {
+        if (dragging >= 0 || selecting || seeking) return true;
         if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)
         {
             if (owner.remove.isEnabled()) owner.remove.onClick();
             return true;
         }
-        if (key.getModifiers().isCommandDown() && (key.getTextCharacter() == 'a' || key.getTextCharacter() == 'A'))
+        if (key.getModifiers().isCommandDown() && (key.isKeyCode('A') || key.isKeyCode('a')))
         {
             for (int row = 0; row < static_cast<int>(owner.notes().size()); ++row)
                 owner.selection.insert(row);
@@ -417,6 +422,7 @@ private:
     bool seeking = false;
     int seekTick = 0;
     int low = 60, high = 71, viewStart = 0, viewSpan = 1, dragging = -1;
+    float smoothWheelDelta = 0.0f;
     bool selecting = false, collapseOnClick = false;
     juce::Rectangle<float> marquee;
     std::set<int> priorSelection;
@@ -707,11 +713,16 @@ void MidiNoteEditor::syncSelection()
 
 void MidiNoteEditor::refresh()
 {
-    const auto row = selected < static_cast<int>(notes().size()) ? selected : static_cast<int>(notes().size()) - 1;
-    for (auto it = selection.lower_bound(static_cast<int>(notes().size())); it != selection.end();)
-        it = selection.erase(it);
-    selected = isSelected(row) ? row : selection.empty() ? -1 : *selection.begin();
-    selectionChanged();
+    roll->cancelEditGesture();
+    const int count = static_cast<int>(notes().size());
+    if (selection.size() == 1 && selected >= count)
+        select(count - 1);
+    else
+    {
+        selection.erase(selection.lower_bound(count), selection.end());
+        if (!isSelected(selected)) selected = selection.empty() ? -1 : *selection.begin();
+        selectionChanged();
+    }
     roll->fitPitch();
     reset.setEnabled(edit != nullptr);
     undo.setEnabled(history && !history->undo.empty());

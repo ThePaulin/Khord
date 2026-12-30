@@ -1,6 +1,7 @@
 #include "OrchestrationMidi.h"
 
 #include <algorithm>
+#include <cmath>
 #include <deque>
 #include <map>
 #include <tuple>
@@ -111,6 +112,136 @@ Sketch fromHistory(const HistorySnapshot& history)
     return sketch;
 }
 
+namespace
+{
+Chord parsePlanChord(const juce::String& symbol, Harmony harmony)
+{
+    const auto degrees = scaleIntervals(harmony.scale);
+    if (symbol.length() == 1 && symbol[0] >= '1' && symbol[0] <= '8')
+    {
+        const auto index = static_cast<std::size_t>(symbol[0] - '1');
+        if (index >= degrees.size) return {};
+        harmony.mode = Mode::diatonic;
+        harmony.quality = Quality::major;
+        return makeChord(60 + (harmony.tonic + degrees.notes[index]) % 12, harmony);
+    }
+
+    const int letter = juce::String("ABCDEFG").indexOfChar(juce::CharacterFunctions::toUpperCase(symbol[0]));
+    if (letter < 0) return {};
+    constexpr std::array roots {9, 11, 0, 2, 4, 5, 7};
+    int root = roots[static_cast<std::size_t>(letter)];
+    int suffix = 1;
+    if (symbol[1] == '#' || symbol[1] == 0x266f) { ++root; ++suffix; }
+    else if (symbol[1] == 'b' || symbol[1] == 0x266d) { --root; ++suffix; }
+
+    constexpr std::array qualities {
+        "", "m", "dim", "aug", "sus2", "sus4", "6", "m6", "maj7", "m7", "7", "m7b5", "dim7",
+        "maj9", "m9", "9", "maj11", "m11", "11", "maj13", "m13", "13"};
+    static_assert(qualities.size() == static_cast<std::size_t>(Quality::count));
+    const auto kind = symbol.substring(suffix);
+    const auto found = std::find_if(qualities.begin(), qualities.end(), [&](const char* quality)
+    {
+        return kind.compare(quality) == 0;
+    });
+    if (found == qualities.end()) return {};
+    return {60 + (root + 12) % 12, formula(static_cast<Quality>(found - qualities.begin()))};
+}
+}
+
+juce::Result prepareChordPlan(const juce::String& rows, Harmony harmony, int bpm, int pedalPitch, ChordPlan& result)
+{
+    if (bpm < 20 || bpm > 300) return juce::Result::fail("Tempo must be between 20 and 300 BPM.");
+    if (pedalPitch != -1 && (pedalPitch < 24 || pedalPitch > 47))
+        return juce::Result::fail("Choose a pedal between C1 and B2.");
+    if (!valid(harmony) || rows.length() > 4096) return juce::Result::fail("The chord plan is too large or invalid.");
+
+    ChordPlan plan;
+    auto& sketch = plan.sketch;
+    Pitches previous;
+    Voicing voicing;
+    voicing.smooth = true;
+    int count = 0;
+    const auto lines = juce::StringArray::fromLines(rows);
+    for (int line = 0; line < lines.size(); ++line)
+    {
+        const auto text = lines[line].trim();
+        if (text.isEmpty()) continue;
+        if (++count > 64) return juce::Result::fail("Use up to 64 chords or rests.");
+        const auto error = [line](const juce::String& message)
+        {
+            return juce::Result::fail("Line " + juce::String(line + 1) + ". " + message);
+        };
+        auto words = juce::StringArray::fromTokens(text, " \t", {});
+        words.removeEmptyStrings();
+        if (words.size() > 2) return error("Enter a chord or rest, then its length in beats.");
+        double beats = 4;
+        if (words.size() == 2)
+        {
+            const auto duration = words[1];
+            beats = duration.getDoubleValue();
+            if (!duration.containsOnly("0123456789.") || duration.indexOfChar('.') != duration.lastIndexOfChar('.')
+                || !std::isfinite(beats) || beats < 0.25 || beats > 32)
+                return error("Length must be between 0.25 and 32 beats.");
+        }
+
+        const int start = sketch.endTick;
+        sketch.endTick += juce::roundToInt(beats * sketch.ticksPerQuarter);
+        if (words[0].equalsIgnoreCase("rest")) continue;
+        const auto chord = parsePlanChord(words[0], harmony);
+        if (chord.root < 0) return error("Unknown chord or scale degree.");
+        auto pitches = voice(chord, voicing, previous).harmony;
+        if (pitches.size == 0) return error("This chord cannot be voiced.");
+        const int floor = std::max(48, pedalPitch + 1);
+        if (pitches.notes[0] < floor)
+        {
+            const int shift = 12 * ((floor - pitches.notes[0] + 11) / 12);
+            for (std::size_t index = 0; index < pitches.size; ++index)
+            {
+                if (pitches.notes[index] + shift > 127) return error("This chord will not fit above the pedal.");
+                pitches.notes[index] = static_cast<std::uint8_t>(pitches.notes[index] + shift);
+            }
+        }
+        for (std::size_t index = 0; index < pitches.size; ++index)
+            sketch.notes.push_back({start, sketch.endTick, pitches.notes[index], 92});
+        previous = pitches;
+    }
+    if (sketch.notes.empty()) return juce::Result::fail("Enter at least one chord.");
+    if (pedalPitch >= 0) plan.pedal = Note{0, sketch.endTick, pedalPitch, 82};
+    sketch.conductor.addEvent(juce::MidiMessage::tempoMetaEvent(juce::roundToInt(60000000.0 / bpm)));
+    sketch.conductor.addEvent(juce::MidiMessage::timeSignatureMetaEvent(4, 4));
+    result = std::move(plan);
+    return juce::Result::ok();
+}
+
+bool writeChordPlan(juce::OutputStream& stream, const ChordPlan& plan)
+{
+    const auto& sketch = plan.sketch;
+    if (sketch.notes.empty()) return false;
+    juce::MidiFile file;
+    file.setTicksPerQuarterNote(sketch.ticksPerQuarter);
+    auto conductor = sketch.conductor;
+    conductor.addEvent(juce::MidiMessage::endOfTrack(), sketch.endTick);
+    file.addTrack(conductor);
+
+    const auto addNote = [](juce::MidiMessageSequence& track, const Note& note, int channel)
+    {
+        track.addEvent(juce::MidiMessage::noteOn(channel, note.pitch, static_cast<juce::uint8>(note.velocity)), note.start);
+        track.addEvent(juce::MidiMessage::noteOff(channel, note.pitch), note.end);
+    };
+    juce::MidiMessageSequence chords;
+    chords.addEvent(juce::MidiMessage::textMetaEvent(3, "Chords"));
+    for (const auto& note : sketch.notes) addNote(chords, note, 1);
+    file.addTrack(chords);
+    if (plan.pedal)
+    {
+        juce::MidiMessageSequence pedal;
+        pedal.addEvent(juce::MidiMessage::textMetaEvent(3, "Pedal"));
+        addNote(pedal, *plan.pedal, 2);
+        file.addTrack(pedal);
+    }
+    return file.writeTo(stream, 1);
+}
+
 std::size_t partSlot(const std::vector<Part>& parts, std::size_t index)
 {
     const auto& part = parts[index];
@@ -175,6 +306,7 @@ bool writeScore(juce::OutputStream& stream, const Sketch& sketch, const std::vec
     file.setTicksPerQuarterNote(sketch.ticksPerQuarter);
     juce::MidiMessageSequence conductor = sketch.conductor;
     conductor.addEvent(juce::MidiMessage::textMetaEvent(3, "Khord Orchestration"));
+    if (sketch.endTick > 0) conductor.addEvent(juce::MidiMessage::endOfTrack(), sketch.endTick);
     file.addTrack(conductor);
     for (int index = 0; index < static_cast<int>(parts.size()); ++index)
     {

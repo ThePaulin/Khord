@@ -56,6 +56,13 @@ Turn on **Individual players** for separate single-note instrument
 parts, including multiple flutes or string divisi. The planner favors
 comfortable registers and connected lines. [Individual player workflow](UI_SPEC.md#individual-players)
 
+For film cues, choose **Octatonic (half-whole)** or **Octatonic (whole-half)**
+under **Scale**. Use **Orchestration → Plan chords** to lay out chord
+symbols, scale degrees and rests in beats. Add a bass pedal to sustain one
+pitch through the cue. **Use as source** orchestrates the sketch with the
+selected mood. **Save plan MIDI** exports the chords and the sustained
+pedal on separate tracks. [Chord plan controls](UI_SPEC.md#chord-planning)
+
 Adjust the instrument on any part, toggle
 doubling and countermelody, and select a part to edit its notes. Use **Play Score** or solo a part,
 then save or drag a single part or the full edited score into your DAW. Reopening the same plug-in window keeps
@@ -75,6 +82,8 @@ Both pages preview through the DAW's MIDI routing. Play doubles as Pause and
 Resume. Click or drag the amber playhead in the piano roll to cue playback.
 Use **Shared Preview** for one destination or choose a MIDI channel beside a
 Palette clip, harmonization layer or Orchestration part.
+Drag a selection box or Shift-click notes to edit several together.
+Use the mouse wheel over the piano roll to zoom around the pointer.
 [Preview and editing controls](UI_SPEC.md#midi-previews-and-note-editing)
 
 - [Milestone status and evidence](docs/IMPLEMENTATION_PLAN.md)

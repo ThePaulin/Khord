@@ -7,7 +7,7 @@
 namespace khord
 {
 enum class Mode { free, guided, diatonic };
-enum class Scale { ionian, dorian, phrygian, lydian, mixolydian, aeolian, locrian, harmonicMinor, count };
+enum class Scale { ionian, dorian, phrygian, lydian, mixolydian, aeolian, locrian, harmonicMinor, octatonicHalfWhole, octatonicWholeHalf, count };
 enum class Mood { off, calm, bright, melancholy, tense, wonder, suspense, heroic, bittersweet, intimate, uncanny, count };
 enum class Quality
 {
@@ -18,8 +18,10 @@ enum class Quality
 };
 
 inline constexpr std::array<const char*, 3> modeNames { "Free", "Guided", "Diatonic" };
-inline constexpr std::array<const char*, 8> scaleNames
-    { "Major", "Dorian", "Phrygian", "Lydian", "Mixolydian", "Natural minor", "Locrian", "Harmonic minor" };
+inline constexpr std::array scaleNames
+    { "Major", "Dorian", "Phrygian", "Lydian", "Mixolydian", "Natural minor", "Locrian", "Harmonic minor",
+      "Octatonic (half-whole)", "Octatonic (whole-half)" };
+static_assert(scaleNames.size() == static_cast<std::size_t>(Scale::count));
 inline constexpr std::array moodNames
     { "Off", "Calm", "Bright", "Melancholy", "Tense", "Wonder", "Suspense", "Heroic", "Bittersweet", "Intimate", "Uncanny" };
 static_assert(moodNames.size() == static_cast<std::size_t>(Mood::count));
@@ -71,6 +73,7 @@ struct VoicedChord
 bool valid(const Harmony&) noexcept;
 bool valid(const Voicing&) noexcept;
 Pitches formula(Quality) noexcept;
+Pitches scaleIntervals(Scale) noexcept;
 bool inScale(int note, const Harmony&) noexcept;
 Chord makeChord(int note, const Harmony&) noexcept;
 VoicedChord voice(const Chord&, const Voicing&, const Pitches& previous = {}) noexcept;

@@ -665,6 +665,70 @@ static void testNoteEditorGroup()
     CHECK(zoom.getSelectedId() == 1 && scroll.getValue() == 0);
 }
 
+static void testChordPlan()
+{
+    namespace orch = khord::orchestration;
+    const auto processor = std::make_unique<PerformanceProcessor>(juce::File{});
+    auto settings = processor->readSettings();
+    settings.harmony.scale = khord::Scale::octatonicHalfWhole;
+    CHECK(processor->updateSettings(settings));
+
+    juce::MemoryBlock state;
+    processor->getStateInformation(state);
+    const auto restored = std::make_unique<PerformanceProcessor>(juce::File{});
+    restored->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    CHECK(restored->readSettings().harmony.scale == khord::Scale::octatonicHalfWhole);
+
+    const juce::String text = "1 1.5\n8 .5\nrest 1\nEbmaj7 2\nrest";
+    orch::ChordPlan plan;
+    CHECK(orch::prepareChordPlan(text, settings.harmony, 96, 36, plan).wasOk());
+    CHECK(plan.sketch.endTick == 4320 && plan.sketch.notes.size() == 10);
+    CHECK(plan.sketch.notes[0].pitch == 60 && plan.sketch.notes[1].pitch == 63
+          && plan.sketch.notes[2].pitch == 66 && plan.sketch.notes[2].end == 720);
+    CHECK(plan.sketch.notes[3].pitch % 12 == 10 && plan.sketch.notes[3].start == 720
+          && plan.sketch.notes[3].end == 960);
+    CHECK(plan.sketch.notes[6].pitch % 12 == 3 && plan.sketch.notes[6].start == 1440);
+    CHECK(plan.pedal && plan.pedal->start == 0 && plan.pedal->end == 4320 && plan.pedal->pitch == 36);
+    CHECK(orch::prepareChordPlan("1 1\nCm 2.5.3", settings.harmony, 96, 36, plan)
+          .getErrorMessage().startsWith("Line 2."));
+    CHECK(orch::prepareChordPlan("8", {}, 96, -1, plan).failed());
+    CHECK(orch::prepareChordPlan("rest 2", settings.harmony, 96, 36, plan).failed());
+
+    juce::MemoryOutputStream exported;
+    CHECK(orch::writeChordPlan(exported, plan));
+    juce::MemoryInputStream input(exported.getMemoryBlock());
+    juce::MidiFile file;
+    int type = 0;
+    CHECK(file.readFrom(input, true, &type) && type == 1 && file.getNumTracks() == 3);
+    CHECK(hasNote(*file.getTrack(1), {0, 720, 60, 92}, 1));
+    CHECK(hasNote(*file.getTrack(2), {0, 4320, 36, 82}, 2));
+    CHECK(file.getTrack(0)->getEndTime() == 4320 && file.getTrack(2)->getNumEvents() == 4);
+
+    {
+        OrchestrationPanel panel(*processor);
+        panel.setSize(820, 600);
+        button(panel, "Plan chords").onClick();
+        auto* editor = find(panel, "Chord plan editor");
+        CHECK(editor && editor->isVisible());
+        auto& rows = dynamic_cast<juce::TextEditor&>(*find(panel, "Chord plan rows"));
+        rows.setText(text, false);
+        choose(panel, "Chord plan pedal", 14); // C2 / MIDI 36.
+        button(panel, "Use as source").onClick();
+        auto& session = processor->orchestrationSession();
+        CHECK(!editor->isVisible() && session.sketch.notes.size() == 11 && !session.parts.empty());
+        CHECK(session.sketch.notes.front().pitch == 36 && session.sketch.notes.front().end == 4320);
+        button(panel, "Plan chords").onClick();
+        rows.setText("Hminor", false);
+        button(panel, "Use as source").onClick();
+        CHECK(editor->isVisible() && session.sketch.notes.size() == 11);
+        rows.setText(text, false);
+        button(panel, "Use as source").onClick();
+    }
+    OrchestrationPanel reopened(*processor);
+    button(reopened, "Plan chords").onClick();
+    CHECK(dynamic_cast<juce::TextEditor&>(*find(reopened, "Chord plan rows")).getText() == text);
+}
+
 static void testPaletteEditor(const juce::File& temporary, const juce::File& screenshotDirectory)
 {
     namespace palette = khord::palette;
@@ -1478,6 +1542,7 @@ int main(int argc, char** argv)
     testMidiPreview();
     testNoteEditorRoll();
     testNoteEditorGroup();
+    testChordPlan();
     // Several fixtures coexist. Keep their fixed-capacity MIDI buffers off the test thread stack.
     const auto instance = std::make_unique<PerformanceProcessor>(juce::File{});
     auto& processor = *instance;

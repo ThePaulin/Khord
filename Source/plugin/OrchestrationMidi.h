@@ -3,6 +3,7 @@
 #include "engine/History.h"
 #include "MidiLane.h"
 #include <juce_audio_basics/juce_audio_basics.h>
+#include <optional>
 
 namespace khord::orchestration
 {
@@ -11,7 +12,17 @@ struct Sketch
     int ticksPerQuarter = 480;
     std::vector<Note> notes;
     juce::MidiMessageSequence conductor;
+    int endTick = 0;
 };
+
+struct ChordPlan
+{
+    Sketch sketch;
+    std::optional<Note> pedal;
+};
+
+juce::Result prepareChordPlan(const juce::String& rows, Harmony, int bpm, int pedalPitch, ChordPlan&);
+bool writeChordPlan(juce::OutputStream&, const ChordPlan&);
 
 class DragExports;
 using PartEdits = std::array<NoteEdit, 15>;
@@ -37,6 +48,9 @@ struct Session
     preview::Routing& activeRouting() { return displayedBank >= playerBankStart ? playerRouting : routing; }
     int selected = -1;
     juce::String sourceName, sourceStem, status;
+    juce::String chordPlanRows = "Cm 2\nAb 2\nFm 2\nG7 2";
+    juce::String chordPlanBpm = "100";
+    int chordPlanPedal = -1;
     std::shared_ptr<DragExports> dragExports;
     bool statusIsError = false;
     bool pageOpen = false;

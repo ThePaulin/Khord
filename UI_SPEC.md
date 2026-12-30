@@ -93,6 +93,27 @@ Inputs accept type 0 and type 1 MIDI with ticks-per-quarter timing, up to
 The arrangement uses note timing and velocity. It omits the source’s
 controller, pitch bend and program change messages.
 
+### Chord planning
+
+Choose **Plan chords** in Orchestration. Enter one chord symbol, scale
+degree, or `rest` per line, followed by an optional length in quarter-note
+beats. For example, `Cm 2`, `F#dim7 1.5`, and `rest 0.5` fill one bar.
+Omit the length for four beats. Lengths from 0.25 to 32 beats and up to 64
+entries are supported. Chord symbols include `m`, `dim`, `aug`, `sus2`,
+`sus4`, `6`, `m6`, `maj7`, `m7`, `7`, `m7b5`, `dim7` and the
+major, minor, or dominant ninth, eleventh and thirteenth suffixes.
+A plain note name gives a major triad. Roots accept sharps and flats.
+A degree alone uses a triad stacked from the Performance key and scale.
+
+Set a tempo between 20 and 300 BPM and optionally choose a **Bass pedal**
+from C1 to B2. The pedal begins at tick zero and sustains through every
+chord and rest. **Use as source** arranges the sketch using the current
+orchestration settings and starts a new score. The arranger can revoice
+the pedal with the rest of the source. **Save plan MIDI** preserves the
+pedal's exact pitch and duration as its own track alongside the chord
+track, with the chosen tempo and a 4/4 meter. The draft stays available for
+the life of the current plug-in instance.
+
 ### Piano reduction moods in Orchestration
 
 **Processional brass** starts with doubling on. **Pastoral winds** starts

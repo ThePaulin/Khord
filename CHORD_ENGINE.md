@@ -5,6 +5,22 @@ Proposed first implementation: last-trigger priority, one active chord; track he
 
 Strum/arp schedule sample-offset MIDI events across blocks; cancel stale pending events on release/retrigger/panic. Humanization bounded and seedable for tests. Suggestions rank in-key and borrowed candidates using harmonic function and voice-leading distance, no automatic playback. History stores chord identity, exact voicing, optional relative timing and velocity; bounded buffer. Replay through same note ownership path. These detailed defaults are proposals, not user-approved exact Orchid behavior.
 
+## Octatonic scales
+
+Both forms alternate semitones and whole tones from the selected tonic.
+
+| Scale | Semitone offsets from the tonic |
+| --- | --- |
+| Octatonic (half-whole) | 0, 1, 3, 4, 6, 7, 9, 10 |
+| Octatonic (whole-half) | 0, 2, 3, 5, 6, 8, 9, 11 |
+
+Guided mode indicates the eight scale pitches. Diatonic mode stacks
+alternate scale degrees. For either form, the resulting triads are
+diminished and the sevenths are fully diminished. Extended chords can
+repeat pitch classes in higher octaves as the stack wraps. Progression
+endings follow the existing numbered scale degrees. Chord plans can also
+use all eight degrees. Existing presets retain their scale selections.
+
 ## Mood suggestions
 
 Set **Mood** in the **Suggestions** row. **Mood off** uses the standard

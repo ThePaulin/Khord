@@ -236,6 +236,137 @@ private:
     DragButton drag;
 };
 
+class OrchestrationPanel::ChordPlanEditor final : public juce::Component
+{
+public:
+    explicit ChordPlanEditor(OrchestrationPanel& owner) : panel(owner)
+    {
+        setName("Chord plan editor");
+        label(heading, "Chord plan", 21, true);
+        label(instructions, "One chord per line. Try Cm 2, F#dim7 1.5, rest 1 or a scale degree.", 14);
+        label(keyAndScale, {}, 14);
+        label(tempoLabel, "Tempo (BPM)", 14);
+        label(pedalLabel, "Bass pedal", 14);
+        label(message, {}, 14);
+        message.setColour(juce::Label::textColourId, amber);
+        rows.setMultiLine(true);
+        rows.setReturnKeyStartsNewLine(true);
+        rows.setInputRestrictions(4096);
+        rows.setFont(juce::FontOptions(16));
+        rows.setColour(juce::TextEditor::backgroundColourId, charcoal.darker(0.28f));
+        rows.setColour(juce::TextEditor::textColourId, ivory);
+        identify(rows, "Chord plan rows", "Enter chord symbols, scale degrees or rests. Add a length in beats after each entry.");
+        identify(tempo, "Chord plan tempo", "Tempo in beats per minute, between 20 and 300.");
+        tempo.setInputRestrictions(3, "0123456789");
+        identify(pedal, "Chord plan pedal", "Hold one bass pitch across the plan, including rests.");
+        pedal.addItem("Off", 1);
+        for (int note = 24; note <= 47; ++note)
+            pedal.addItem(juce::String(khord::pitchNames[static_cast<std::size_t>(note % 12)])
+                          + juce::String(note / 12 - 1), note - 22);
+
+        rows.setText(panel.session.chordPlanRows, false);
+        tempo.setText(panel.session.chordPlanBpm, false);
+        pedal.setSelectedId(panel.session.chordPlanPedal < 0 ? 1 : panel.session.chordPlanPedal - 22,
+                            juce::dontSendNotification);
+        rows.onTextChange = [this] { panel.session.chordPlanRows = rows.getText(); };
+        tempo.onTextChange = [this] { panel.session.chordPlanBpm = tempo.getText(); };
+        pedal.onChange = [this] { panel.session.chordPlanPedal = pedalPitch(); };
+
+        button(cancel, "Close plan", "Close the plan and keep the draft.", [this] { setVisible(false); });
+        button(apply, "Use as source", "Replace the orchestration source with this plan.", [this] { submit(false); });
+        button(save, "Save plan MIDI", "Save the chords and an optional sustained pedal as separate MIDI tracks.",
+               [this] { submit(true); });
+        apply.setColour(juce::TextButton::buttonColourId, teal.darker(0.56f));
+
+        for (auto* item : std::array<juce::Component*, 12>{&heading, &instructions, &keyAndScale, &tempoLabel,
+                 &pedalLabel, &message, &rows, &tempo, &pedal, &cancel, &apply, &save})
+            addAndMakeVisible(*item);
+    }
+
+    void show()
+    {
+        const auto harmony = panel.processor.readSettings().harmony;
+        const auto key = juce::String(khord::pitchNames[static_cast<std::size_t>(harmony.tonic)]);
+        const auto scale = juce::String(khord::scaleNames[static_cast<std::size_t>(harmony.scale)]);
+        const int degrees = static_cast<int>(khord::scaleIntervals(harmony.scale).size);
+        keyAndScale.setText("Degrees 1 to " + juce::String(degrees) + " use " + key + " " + scale
+                            + " triads. Default length is 4 beats.", juce::dontSendNotification);
+        message.setText({}, juce::dontSendNotification);
+        setVisible(true);
+        toFront(false);
+        if (isShowing()) rows.grabKeyboardFocus();
+    }
+
+    void resized() override
+    {
+        auto area = getLocalBounds().reduced(16);
+        auto title = area.removeFromTop(29);
+        cancel.setBounds(title.removeFromRight(94));
+        heading.setBounds(title);
+        instructions.setBounds(area.removeFromTop(23));
+        keyAndScale.setBounds(area.removeFromTop(22));
+        area.removeFromTop(8);
+        auto options = area.removeFromTop(27);
+        tempoLabel.setBounds(options.removeFromLeft(92));
+        tempo.setBounds(options.removeFromLeft(60));
+        options.removeFromLeft(18);
+        pedalLabel.setBounds(options.removeFromLeft(76));
+        pedal.setBounds(options.removeFromLeft(104));
+        area.removeFromTop(8);
+        auto actions = area.removeFromBottom(30);
+        apply.setBounds(actions.removeFromRight(126));
+        actions.removeFromRight(8);
+        save.setBounds(actions.removeFromRight(126));
+        message.setBounds(area.removeFromBottom(34));
+        rows.setBounds(area);
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        g.setColour(charcoal.brighter(0.1f));
+        g.fillRoundedRectangle(getLocalBounds().toFloat(), 5);
+        g.setColour(ivory.withAlpha(0.45f));
+        g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 5, 1);
+    }
+
+private:
+    int pedalPitch() const { return pedal.getSelectedId() > 1 ? pedal.getSelectedId() + 22 : -1; }
+
+    void submit(bool exportPlan)
+    {
+        panel.session.chordPlanRows = rows.getText();
+        panel.session.chordPlanBpm = tempo.getText();
+        panel.session.chordPlanPedal = pedalPitch();
+        orch::ChordPlan plan;
+        const auto result = orch::prepareChordPlan(rows.getText(), panel.processor.readSettings().harmony,
+                                                  tempo.getText().getIntValue(), pedalPitch(), plan);
+        if (result.failed())
+        {
+            message.setText(result.getErrorMessage(), juce::dontSendNotification);
+            return;
+        }
+        if (exportPlan)
+        {
+            juce::MemoryOutputStream data;
+            if (orch::writeChordPlan(data, plan))
+            {
+                message.setText({}, juce::dontSendNotification);
+                panel.saveMidi(data.getMemoryBlock(), "Khord chord plan.mid", "Save chord plan MIDI");
+            }
+            else message.setText("Could not prepare the plan MIDI.", juce::dontSendNotification);
+            return;
+        }
+        setVisible(false);
+        panel.applyChordPlan(std::move(plan));
+    }
+
+    OrchestrationPanel& panel;
+    juce::Label heading, instructions, keyAndScale, tempoLabel, pedalLabel, message;
+    juce::TextEditor rows, tempo;
+    juce::ComboBox pedal;
+    juce::TextButton cancel, apply, save;
+};
+
 OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
     : processor(p), session(p.orchestrationSession()), playback(p.midiPreview())
 {
@@ -249,13 +380,15 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
     label(partsHeading, "Instrument parts", 21, true);
     label(channelHeading, "MIDI ch", 12, true);
     channelHeading.setJustificationType(juce::Justification::centred);
-    label(emptyScore, "Drop a MIDI sketch or use chord history to generate parts.", 15);
+    label(emptyScore, "Choose a MIDI source to generate instrument parts.", 15);
     emptyScore.setJustificationType(juce::Justification::centred);
     label(status, {}, 14);
     status.setName("Orchestration status");
 
     button(browse, "Browse MIDI", "Open a .mid or .midi file.", [this] { browseForMidi(); });
     button(useCaptured, "Use chord history", "Use Khord chord history as the MIDI sketch.", [this] { useHistory(); });
+    button(planChords, "Plan chords", "Build an orchestration source from chord symbols or scale degrees.",
+           [this] { chordPlanEditor->show(); });
     button(exportScore, "Export full score", "Export every part in one multitrack MIDI file.", [this] { exportMidi(-1); });
     exportScore.setColour(juce::TextButton::buttonColourId, teal.darker(0.56f));
     dragScore.setButtonText("Drag MIDI");
@@ -334,7 +467,7 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
         regenerate();
     };
 
-    for (auto* item : std::array<juce::Component*, 14>{&sourceHeading, &sourceName, &browse, &useCaptured, &moodHeading,
+    for (auto* item : std::array<juce::Component*, 15>{&sourceHeading, &sourceName, &browse, &useCaptured, &planChords, &moodHeading,
              &mood, &moodDescription, &doubling, &counter, &partsHeading, &emptyScore, &exportScore, &dragScore, &status})
         addAndMakeVisible(*item);
     addChildComponent(individualPlayers);
@@ -344,6 +477,8 @@ OrchestrationPanel::OrchestrationPanel(PerformanceProcessor& p)
     addAndMakeVisible(playback);
     addAndMakeVisible(channelHeading);
     addChildComponent(noteEditor);
+    chordPlanEditor = std::make_unique<ChordPlanEditor>(*this);
+    addChildComponent(*chordPlanEditor);
     noteEditor.setHasLayers(false, 0);
     noteEditor.closed = [this] { selectPart(-1); };
     noteEditor.seek = [this](int tick, bool finished)
@@ -409,6 +544,8 @@ void OrchestrationPanel::resized()
     browse.setBounds(left.removeFromTop(33));
     left.removeFromTop(5);
     useCaptured.setBounds(left.removeFromTop(33));
+    left.removeFromTop(5);
+    planChords.setBounds(left.removeFromTop(33));
     left.removeFromTop(19);
     moodHeading.setBounds(left.removeFromTop(27));
     mood.setBounds(left.removeFromTop(33));
@@ -432,6 +569,7 @@ void OrchestrationPanel::resized()
     if (!rows.empty())
         channelHeading.setBounds(rows.front()->channelBounds().withY(headings.getY()).withHeight(headings.getHeight()));
     if (session.selected >= 0) noteEditor.setBounds(right.withTrimmedTop(7));
+    chordPlanEditor->setBounds(scoreArea.reduced(12).withHeight(365));
     repaint();
 }
 
@@ -501,8 +639,18 @@ void OrchestrationPanel::useHistory()
     regenerate();
 }
 
+void OrchestrationPanel::applyChordPlan(orch::ChordPlan plan)
+{
+    replaceSource();
+    session.sketch = std::move(plan.sketch);
+    if (plan.pedal) session.sketch.notes.insert(session.sketch.notes.begin(), *plan.pedal);
+    session.sourceName = session.sourceStem = "Chord plan";
+    regenerate();
+}
+
 void OrchestrationPanel::replaceSource()
 {
+    chordPlanEditor->setVisible(false);
     selectPart(-1);
     session.edits = {};
     session.sectionEdits = {};
@@ -638,6 +786,7 @@ void OrchestrationPanel::refreshScore()
     playScore.setEnabled(!rows.empty());
     refreshRouting();
     selectPart(session.selected);
+    if (chordPlanEditor->isVisible()) chordPlanEditor->toFront(false);
 }
 
 void OrchestrationPanel::refreshRouting()
@@ -694,12 +843,12 @@ void OrchestrationPanel::updatePlayback(preview::Position next)
 
 int OrchestrationPanel::contentHeight() const
 {
-    return std::max(450, 155 + rowHeight * static_cast<int>(rows.size()) + (session.selected >= 0 ? 277 : 0));
+    return std::max(490, 155 + rowHeight * static_cast<int>(rows.size()) + (session.selected >= 0 ? 277 : 0));
 }
 
 void OrchestrationPanel::updateTimeline()
 {
-    endTick = 1;
+    endTick = std::max(1, session.sketch.endTick);
     for (const auto& note : session.sketch.notes) endTick = std::max(endTick, note.end);
     std::vector<std::vector<orch::Note>> notes;
     for (std::size_t i = 0; i < session.parts.size(); ++i)
@@ -780,12 +929,16 @@ void OrchestrationPanel::exportMidi(int index)
         return;
     }
 
-    const auto suggested = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
-        .getChildFile(midiFilename(index));
-    chooser = std::make_unique<juce::FileChooser>("Export orchestration MIDI", suggested, "*.mid;*.midi");
+    saveMidi(data.getMemoryBlock(), midiFilename(index), "Export orchestration MIDI");
+}
+
+void OrchestrationPanel::saveMidi(juce::MemoryBlock data, const juce::String& filename, const juce::String& title)
+{
+    const auto suggested = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile(filename);
+    chooser = std::make_unique<juce::FileChooser>(title, suggested, "*.mid;*.midi");
     chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                          | juce::FileBrowserComponent::warnAboutOverwriting,
-        [safe = juce::Component::SafePointer<OrchestrationPanel>(this), bytes = data.getMemoryBlock()]
+        [safe = juce::Component::SafePointer<OrchestrationPanel>(this), bytes = std::move(data)]
         (const juce::FileChooser& selection)
         {
             if (safe == nullptr) return;

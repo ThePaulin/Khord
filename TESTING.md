@@ -104,6 +104,28 @@ checked against MIDI output and project and workspace recall. See
 [MIDI preview verification](docs/MIDI_PREVIEW_RESULTS.md) for results and
 the manual DAW procedure.
 
+## Film-scoring controls
+
+All seven suites passed in a local Apple Silicon Release build with the
+pinned JUCE revision. The processor suite applies a plan through the
+Orchestration panel, reopens the draft, and checks the exported chord and
+pedal events and timeline length. It also checks octatonic project recall
+and the group editor's undo and zoom. Cubase results are pending the owner
+run.
+
+- Select both octatonic forms and compare membership and stacked chord
+  tones, including extended chords that wrap the scale. Save and restore
+  the selection. The existing mood suite exercises every available scale.
+- In Orchestration, open Plan chords. Apply a mix of symbols, scale degrees,
+  fractional lengths and rests. Enable a pedal and verify that its raw
+  export is a single note on a dedicated track through the end of the cue.
+  Check that malformed input leaves the current score available.
+- In either piano roll, select a group with a box, move it in pitch and
+  time, change its length or velocity, delete it, and undo. Check that
+  other notes stay in place and wheel zoom keeps the cursor's tick in
+  view. Try an overlapping move in an Individual players lane and check
+  that the whole edit is rejected.
+
 ## Piano reduction and voicing acceptance
 
 - Compare the [three chord arrangements](docs/ORCHESTRATION.md) on the

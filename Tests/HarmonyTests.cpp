@@ -59,6 +59,17 @@ int main()
     harmony.tonic = 2;
     CHECK(inScale(61, harmony) && !inScale(60, harmony));
 
+    expect(scaleIntervals(Scale::octatonicHalfWhole), {0, 1, 3, 4, 6, 7, 9, 10});
+    expect(scaleIntervals(Scale::octatonicWholeHalf), {0, 2, 3, 5, 6, 8, 9, 11});
+    harmony = {0, Scale::octatonicHalfWhole, Mode::diatonic, Quality::major13};
+    expect(makeChord(70, harmony).intervals, {0, 3, 6, 9, 12, 15, 18});
+    CHECK(makeChord(62, harmony).intervals.size == 0);
+    harmony.tonic = 11;
+    harmony.scale = Scale::octatonicWholeHalf;
+    harmony.quality = Quality::major7;
+    expect(voice(makeChord(71, harmony), {}).pitches, {71, 74, 77, 80});
+    CHECK(inScale(61, harmony) && !inScale(60, harmony));
+
     harmony = {};
     settings = {};
     settings.autoBass = true;

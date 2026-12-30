@@ -18,18 +18,20 @@ constexpr std::array<Pitches, static_cast<std::size_t>(Quality::count)> formulas
     {{0, 4, 7, 11, 14, 17, 21}, 7}, {{0, 3, 7, 10, 14, 17, 21}, 7},
     {{0, 4, 7, 10, 14, 17, 21}, 7}
 }};
-constexpr std::array<std::array<int, 7>, static_cast<std::size_t>(Scale::count)> scales {{
-    {{0, 2, 4, 5, 7, 9, 11}}, {{0, 2, 3, 5, 7, 9, 10}}, {{0, 1, 3, 5, 7, 8, 10}},
-    {{0, 2, 4, 6, 7, 9, 11}}, {{0, 2, 4, 5, 7, 9, 10}}, {{0, 2, 3, 5, 7, 8, 10}},
-    {{0, 1, 3, 5, 6, 8, 10}}, {{0, 2, 3, 5, 7, 8, 11}}
+constexpr std::array<Pitches, static_cast<std::size_t>(Scale::count)> scales {{
+    {{0, 2, 4, 5, 7, 9, 11}, 7}, {{0, 2, 3, 5, 7, 9, 10}, 7}, {{0, 1, 3, 5, 7, 8, 10}, 7},
+    {{0, 2, 4, 6, 7, 9, 11}, 7}, {{0, 2, 4, 5, 7, 9, 10}, 7}, {{0, 2, 3, 5, 7, 8, 10}, 7},
+    {{0, 1, 3, 5, 6, 8, 10}, 7}, {{0, 2, 3, 5, 7, 8, 11}, 7},
+    {{0, 1, 3, 4, 6, 7, 9, 10}, 8}, {{0, 2, 3, 5, 6, 8, 9, 11}, 8}
 }};
 
 int degreeOf(int note, const Harmony& h) noexcept
 {
     const auto& scale = scales[static_cast<std::size_t>(h.scale)];
     const auto pitch = (note + 12 - h.tonic) % 12;
-    const auto found = std::find(scale.begin(), scale.end(), pitch);
-    return found == scale.end() ? -1 : static_cast<int>(found - scale.begin());
+    const auto end = scale.notes.begin() + scale.size;
+    const auto found = std::find(scale.notes.begin(), end, pitch);
+    return found == end ? -1 : static_cast<int>(found - scale.notes.begin());
 }
 
 using Layout = std::array<int, 7>;
@@ -138,6 +140,11 @@ Pitches formula(Quality q) noexcept
     return q >= Quality::major && q < Quality::count ? formulas[static_cast<std::size_t>(q)] : Pitches {};
 }
 
+Pitches scaleIntervals(Scale scale) noexcept
+{
+    return scale >= Scale::ionian && scale < Scale::count ? scales[static_cast<std::size_t>(scale)] : Pitches {};
+}
+
 bool inScale(int note, const Harmony& h) noexcept
 {
     return note >= 0 && note <= 127 && valid(h) && degreeOf(note, h) >= 0;
@@ -154,8 +161,9 @@ Chord makeChord(int note, const Harmony& h) noexcept
     const auto sixth = h.quality == Quality::sixth || h.quality == Quality::minor6;
     for (std::size_t i = 1; i < chord.intervals.size; ++i)
     {
-        const int step = degree + (sixth && i == 3 ? 5 : 2 * static_cast<int>(i));
-        chord.intervals.notes[i] = static_cast<std::uint8_t>(scale[step % 7] + 12 * (step / 7) - scale[degree]);
+        const auto step = static_cast<std::size_t>(degree) + (sixth && i == 3 ? 5 : 2 * i);
+        chord.intervals.notes[i] = static_cast<std::uint8_t>(scale.notes[step % scale.size] + 12 * (step / scale.size)
+                                                              - scale.notes[static_cast<std::size_t>(degree)]);
     }
     return chord;
 }
